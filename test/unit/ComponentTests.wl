@@ -277,7 +277,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the record holds what the declaration states, and the storage of the binding *)
     KeyDrop[VariableRecord[compTestM], "Components"],
-    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "DerivativeOf" -> None, "TimeDerivativeOf" -> None, "Storage" -> "Grid"|>,
+    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "Relation" -> None, "Base" -> None, "Storage" -> "Grid"|>,
     TestID -> "Bind-Record-DeclaredFactsAndStorage"
   ]
 ];
@@ -290,7 +290,7 @@ AppendTo[$AllTests,
       KeyDrop[DeclaredVariable[compTestM], {"Storage", "Components"}] === ParseVar[compTestGridVarlist[[2]]],
       Keys[DeclaredVariable[compTestM]]
     },
-    {True, True, {"Head", "Name", "Slots", "Pairs", "PrintAs", "DerivativeOf", "TimeDerivativeOf", "Storage", "Components"}},
+    {True, True, {"Head", "Name", "Slots", "Pairs", "PrintAs", "Relation", "Base", "Storage", "Components"}},
     TestID -> "Bind-ExtendsTheDeclaredRecord"
   ]
 ];
@@ -429,7 +429,7 @@ AppendTo[$AllTests,
     },
     {
       $Failed,
-      <|"Head" -> compTestD, "Name" -> "compTestD", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> None, "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>
+      <|"Head" -> compTestD, "Name" -> "compTestD", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>
     },
     {DefineTensor::EExists},
     TestID -> "Bind-ExistingTensor-Stops"
@@ -618,19 +618,19 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a print call walks the records of its varlist, in order: an initialization gets the records, *)
-    (* an equation the component in xAct's notation *)
+    (* a print call walks the records of its varlist, in order: an initialization gets the records *)
+    (* of the variable and of the component, an equation the component in xAct's notation *)
     ResetContext[];
     Block[{PrintComponentInitialization, PrintComponentEquation, compTestPrinted = {}},
-      PrintComponentInitialization[variable_, component_, base_] := AppendTo[compTestPrinted, {"Init", GetInitializationsMode[], variable === VariableRecord[variable["Head"]], component, base}];
+      PrintComponentInitialization[variable_, component_] := AppendTo[compTestPrinted, {"Init", GetInitializationsMode[], variable === VariableRecord[variable["Head"]], component}];
       PrintComponentEquation[coordinate_, compname_, rules_] := AppendTo[compTestPrinted, {"Eqn", GetEquationsMode[], coordinate, compname, rules}];
       PrintInitializations[{Mode -> "MainIn"}, Take[compTestGridVarlist, 2]];
       PrintEquations[{Mode -> "Temp", ExtraReplaceRules -> {compTestX -> 1}}, compTestTempVarlist];
       compTestPrinted
     ],
     Join[
-      {"Init", "MainIn", True, #, None}& /@ VariableRecord[compTestS]["Components"],
-      {"Init", "MainIn", True, #, None}& /@ VariableRecord[compTestM]["Components"],
+      {"Init", "MainIn", True, #}& /@ VariableRecord[compTestS]["Components"],
+      {"Init", "MainIn", True, #}& /@ VariableRecord[compTestM]["Components"],
       {
         {"Eqn", "Temp", testCart, compTestV[{1, testCart}], {compTestX -> 1}},
         {"Eqn", "Temp", testCart, compTestV[{2, testCart}], {compTestX -> 1}},
@@ -746,7 +746,7 @@ ResetContext[];
 (* The index of each component of a bound variable, as a print call would have it *)
 compTestSuffixes[head_] :=
   With[{variable = VariableRecord[head]},
-    IndexSuffix[variable, #, BaseRecord[variable]]& /@ variable["Components"]
+    IndexSuffix[variable, #]& /@ variable["Components"]
   ];
 
 (* The slots 0 to count - 1 as one index, and as the two indices [c][d], which for the slot v = n d + c are [v mod n][v div n] *)
@@ -765,7 +765,7 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* first derivatives of a scalar, a symmetric matrix and a vector: N is 1, 6 and 3 *)
+    (* first derivatives of a scalar, a symmetric matrix and a vector: one index for the scalar, then N is 6 and 3 *)
     {compTestSuffixes[compTestDW], compTestSuffixes[compTestDG], compTestSuffixes[compTestDB]},
     {compTestOneIndex[3], compTestTwoIndices[18, 6], compTestTwoIndices[9, 3]},
     TestID -> "IndexSuffix-FirstDerivatives"
@@ -786,8 +786,8 @@ AppendTo[$AllTests,
     (* the index is [component of the differentiated variable][derivative]: *)
     (* d_2 G_13 is component 2 of G in direction 1, and d_2 d_3 B^1 is component 0 of B in the pair 4 *)
     {
-      IndexSuffix[VariableRecord[compTestDG], ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]], VariableRecord[compTestG]],
-      IndexSuffix[VariableRecord[compTestDDB], ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]], VariableRecord[compTestB]]
+      IndexSuffix[VariableRecord[compTestDG], ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]]],
+      IndexSuffix[VariableRecord[compTestDDB], ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]]]
     },
     {"[2][1]", "[0][4]"},
     TestID -> "IndexSuffix-ComponentThenDerivative"
@@ -800,6 +800,15 @@ AppendTo[$AllTests,
     compTestSuffixes[compTestDtB],
     compTestOneIndex[3],
     TestID -> "IndexSuffix-TimeDerivative"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the layout reads the record of the derivative alone, so the variable it names need not be bound *)
+    compTestSuffixes[compTestDUB],
+    compTestTwoIndices[9, 3],
+    TestID -> "IndexSuffix-DerivativeOfUnboundVariable"
   ]
 ];
 
@@ -873,7 +882,7 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the split reads what the two variables declare, so the variable a relation names need not be bound *)
+    (* the split reads the record of the derivative alone, so the variable a relation names need not be bound *)
     {compTestFields[compTestDUB, "Indices"], compTestFields[compTestDUB, "BaseSlot"]},
     {Flatten[Table[{d, c}, {d, 3}, {c, 3}], 1], Flatten[Table[Range[0, 2], {3}]]},
     TestID -> "Bind-DerivativeOfUnboundVariableSplits"
@@ -935,10 +944,10 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a print call hands the backend the record a relation names; the options that stated the layout are accepted *)
+    (* a backend follows the relation of the record it is handed to the variable it names; the options that stated the layout are accepted *)
     ResetContext[];
     Block[{PrintComponentInitialization, compTestPrinted = {}},
-      PrintComponentInitialization[variable_, component_, base_] := AppendTo[compTestPrinted, {component["Name"], base["Head"]}];
+      PrintComponentInitialization[variable_, component_] := AppendTo[compTestPrinted, {component["Name"], BaseRecord[variable]["Head"]}];
       PrintInitializations[{Mode -> "Derivs", TensorType -> "Vect", DerivsOrder -> 1, DerivsAccuracy -> 4}, Take[compTestDVarlist, 1]];
       PrintInitializations[{Mode -> "MainOut"}, compTestDtVarlist];
       compTestPrinted
@@ -947,7 +956,7 @@ AppendTo[$AllTests,
       {"compTestDW1", compTestW}, {"compTestDW2", compTestW}, {"compTestDW3", compTestW},
       {"compTestDtB1", compTestB}, {"compTestDtB2", compTestB}, {"compTestDtB3", compTestB}
     },
-    TestID -> "PrintCalls-HandTheBaseRecord"
+    TestID -> "PrintCalls-RecordLeadsToTheBase"
   ]
 ];
 
@@ -957,7 +966,7 @@ AppendTo[$AllTests,
     (* the first var of the list declares one and is not printed either *)
     ResetContext[];
     Block[{PrintComponentInitialization, compTestPrinted = {}},
-      PrintComponentInitialization[variable_, component_, base_] := AppendTo[compTestPrinted, component["Name"]];
+      PrintComponentInitialization[variable_, component_] := AppendTo[compTestPrinted, component["Name"]];
       {
         Catch[
           PrintInitializations[{Mode -> "Derivs", StorageType -> "Tile", TensorType -> "Vect"}, Join[Take[compTestDVarlist, 1], compTestTileVarlist]];
@@ -984,7 +993,7 @@ AppendTo[$AllTests,
     (* and one that declares it is printed whatever TensorType says *)
     ResetContext[];
     Block[{PrintComponentInitialization, compTestPrinted = {}},
-      PrintComponentInitialization[variable_, component_, base_] := AppendTo[compTestPrinted, component["Name"]];
+      PrintComponentInitialization[variable_, component_] := AppendTo[compTestPrinted, component["Name"]];
       PrintInitializations[{Mode -> "Derivs", StorageType -> "Tile"}, compTestTileVarlist];
       PrintInitializations[{Mode -> "Derivs", StorageType -> "Tile", TensorType -> "Scal"}, compTestTileVarlist];
       PrintInitializations[{Mode -> "Derivs", StorageType -> "Tile", TensorType -> "Smat"}, Take[compTestDDVarlist, 1]];

@@ -97,7 +97,7 @@ PrintInitializations[OptionsPattern[], varlist_?ListQ] :=
       Scan[
         Function[var,
           With[{variable = VariableRecord[var]},
-            If[variable["DerivativeOf"] === None,
+            If[variable["Relation"] =!= "DerivativeOf",
               Stop[PrintInitializations::ETensorType, variable["Head"], tensortype]
             ]
           ]

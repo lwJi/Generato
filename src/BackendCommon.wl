@@ -21,7 +21,7 @@ GetGFIndexNameMix2nd::usage = "GetGFIndexNameMix2nd[index1, index2] creates mixe
 GetInterfaceName::usage = "GetInterfaceName[compname] returns the interface name for a component.";
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, extrareplacerules] computes the RHS value for an equation.";
 PrintEquationByMode::usage = "PrintEquationByMode[compToValue, rhssToValue, mainFormatter, tempFormatter] prints equation based on current EquationsMode. tempFormatter is optional (defaults to Automatic for standard Temp output).";
-IndexSuffix::usage = "IndexSuffix[variable, component, base] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[c][d]\" for a derivative, where c is the slot of the component it differentiates and d the slot of its direction, or \"[d]\" when the variable it differentiates has one component. base is the record DerivativeOf names.";
+IndexSuffix::usage = "IndexSuffix[variable, component] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[c][d]\" for a derivative, where c is the slot of the component it differentiates and d the slot of its direction, or \"[d]\" when the variable it differentiates is a scalar.";
 BaseComponent::usage = "BaseComponent[component, base] returns the component record of base that a component of one of its derivatives differentiates: the one at the \"BaseSlot\" of the component. base is the record the relation of its variable names.";
 RequireRelation::usage = "RequireRelation[variable, relation, mode] stops the run, with a pointer to the rule to add, if the variable record declares no relation of that name. mode is the mode it is loaded with.";
 
@@ -148,27 +148,30 @@ Protect[PrintEquationByMode];
 
     v = the component's slot
     c = the slot of the component it differentiates, d = the slot of its
-    direction, N = the number of components of the variable it differentiates
+    direction
 
     no DerivativeOf:   ""  for a scalar, [v] otherwise
-    DerivativeOf:      [d] when N is 1, [c][d] otherwise
+    DerivativeOf:      [d] for the derivative of a scalar, [c][d] otherwise
 
   c and d are fields of the component record, "BaseSlot" and
-  "DirectionSlot", which the binding writes when it builds the components
+  "DirectionSlot", which the binding writes when it reads the components
   of a derivative as directions times components (ComponentSplits in
   Component.wl). Nothing here takes a slot apart.
+  A derivative of a scalar is one whose slots are all derivative slots,
+  which its own record says: the rule reads no other record, so the
+  variable a derivative names need not be bound for it to be laid out.
   A time derivative has the components of its variable and is laid out like
   it, so TimeDerivativeOf plays no part here.
 *)
-IndexSuffix[variable_Association, component_Association, base_] :=
-  If[variable["DerivativeOf"] === None,
+IndexSuffix[variable_Association, component_Association] :=
+  If[variable["Relation"] =!= "DerivativeOf",
     If[variable["Slots"] === {},
       ""
       ,
       "[" <> ToString[component["Slot"]] <> "]"
     ]
     ,
-    If[Length[base["Components"]] == 1,
+    If[Length[variable["Slots"]] == variable["Order"],
       "[" <> ToString[component["DirectionSlot"]] <> "]"
       ,
       "[" <> ToString[component["BaseSlot"]] <> "][" <> ToString[component["DirectionSlot"]] <> "]"
@@ -195,7 +198,7 @@ Protect[BaseComponent];
 $RelationPhrase = <|"DerivativeOf" -> "derivative", "TimeDerivativeOf" -> "time derivative"|>;
 
 RequireRelation[variable_Association, relation_String, mode_String] :=
-  If[Lookup[variable, relation, None] === None,
+  If[variable["Relation"] =!= relation,
     Stop[RequireRelation::EMissing, variable["Head"], mode, relation, $RelationPhrase[relation]]
   ];
 

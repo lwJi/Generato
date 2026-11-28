@@ -12,14 +12,13 @@ GetInitialComp[slots_List] :=
     Print initialization of each component of a tensor
 
     variable, component: the records of the variable and of the component.
-    base: the record of the variable a declared relation names, or None.
 
     A variable is read at the index of its first component plus the slot of
     the component. A right-hand side is stored at the index of the variable
     it is the time derivative of, so "MainOut" needs TimeDerivativeOf.
 *)
 
-PrintComponentInitialization[variable_, component_, base_] :=
+PrintComponentInitialization[variable_, component_] :=
   Module[{mode = GetInitializationsMode[], name = component["Name"], initialcomp, offset},
     initialcomp = GetInitialComp[variable["Slots"]];
     offset =
@@ -32,7 +31,7 @@ PrintComponentInitialization[variable_, component_, base_] :=
       Which[
         mode === "MainOut",
           RequireRelation[variable, "TimeDerivativeOf", mode];
-          "double *" <> name <> " = Vard(node, Vind(vlr," <> ToString[GetProject[]] <> "->i_" <> base["Name"] <> initialcomp <> offset <> "));"
+          "double *" <> name <> " = Vard(node, Vind(vlr," <> ToString[GetProject[]] <> "->i_" <> BaseRecord[variable]["Name"] <> initialcomp <> offset <> "));"
         ,
         mode === "MainIn",
           "double *" <> name <> " = Vard(node, Vind(vlu," <> ToString[GetProject[]] <> "->i_" <> variable["Name"] <> initialcomp <> offset <> "));"

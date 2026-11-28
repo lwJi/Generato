@@ -10,7 +10,6 @@
 (******************************************************************************)
 (**
  * \param variable, component: the records of the variable and of the component.
- * \param base: the record of the variable a declared relation names, or None.
  *
  * A variable is read from the array of its name, at the index the layout
  * rule gives. A derivative that is not stored on a tile is computed from
@@ -19,25 +18,25 @@
  * and the component it differentiates.
  *)
 
-PrintComponentInitialization[variable_, component_, base_] :=
+PrintComponentInitialization[variable_, component_] :=
   Module[{mode = GetInitializationsMode[], name = component["Name"]},
     pr[
       Which[
         mode === "MainIn" || mode === "MainOut",
-          "auto &" <> name <> " = " <> variable["Name"] <> IndexSuffix[variable, component, base] <> ";"
+          "auto &" <> name <> " = " <> variable["Name"] <> IndexSuffix[variable, component] <> ";"
         ,
         mode === "Derivs" && GetStorageType[] === "Tile",
-          "const auto " <> name <> " = tl_" <> variable["Name"] <> IndexSuffix[variable, component, base] <> ".ptr;"
+          "const auto " <> name <> " = tl_" <> variable["Name"] <> IndexSuffix[variable, component] <> ".ptr;"
         ,
         mode === "Derivs",
           RequireRelation[variable, "DerivativeOf", mode];
           "const auto " <> name
           <> " = calcderivs" <> ToString[variable["Order"]] <> "_"
           <> StringJoin[ToString /@ component["Directions"]]
-          <> "(" <> BaseComponent[component, base]["Name"] <> ", p.i, p.j, p.k);"
+          <> "(" <> BaseComponent[component, BaseRecord[variable]]["Name"] <> ", p.i, p.j, p.k);"
         ,
         mode === "Temp",
-          "const auto &" <> name <> " = " <> variable["Name"] <> IndexSuffix[variable, component, base] <> ";"
+          "const auto &" <> name <> " = " <> variable["Name"] <> IndexSuffix[variable, component] <> ";"
         ,
         True,
           Stop[PrintComponentInitialization::EMode]

@@ -14,13 +14,13 @@ If[Environment["QUIET"] =!= "1",
   System`Print["------------------------------------------------------------"];
 ];
 
-ParseVar::usage = "ParseVar[var] returns the variable record of a var spec, with the fields \"Head\", \"Name\", \"Slots\", \"Pairs\", \"PrintAs\", \"DerivativeOf\" and \"TimeDerivativeOf\".";
+ParseVar::usage = "ParseVar[var] returns the variable record of a var spec, with the fields \"Head\", \"Name\", \"Slots\", \"Pairs\", \"PrintAs\", \"Relation\" and \"Base\".";
 
 DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the variable as a spatial derivative, of order 1 or 2, of the declared variable head. The derivative indices are the leading ones, and the indices after them are those of head. The symmetry follows from the relation and is left out of the spec.";
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
 
-DefineTensor::usage = "DefineTensor[variable] defines the xAct tensor of a variable record, stores the record and returns it. A record that declares a relation is stored with the symmetry the relation gives it and with \"Order\", its number of derivative indices. It stops the run if the head is a tensor already, or if a relation of the record names a variable that is not declared or whose rank, indices or symmetry do not fit.";
+DefineTensor::usage = "DefineTensor[variable] defines the xAct tensor of a variable record, stores the record and returns it. A record that declares a relation is stored with the symmetry the relation gives it and with \"Order\", its number of derivative indices. It stops the run if the head is a tensor already, or if the relation of the record names a variable that is not declared or whose rank, indices or symmetry do not fit.";
 
 DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without binding them to storage, and returns the var specs.";
 
@@ -45,24 +45,27 @@ Begin["`Private`"];
     {dgamt[-k, -i, -j], DerivativeOf -> gamt, PrintAs -> "dgamt"}
     <|"Head" -> dgamt, "Name" -> "dgamt", "Slots" -> {-k, -i, -j},
       "Pairs" -> {}, "PrintAs" -> "dgamt",
-      "DerivativeOf" -> gamt, "TimeDerivativeOf" -> None|>
+      "Relation" -> "DerivativeOf", "Base" -> gamt|>
 
   "Name" is the head as C code names it: without the suffix that keeps a head
   apart from a system symbol (Pi$Upt is "Pi").
   "Pairs" is the symmetry, in the one form it is kept in:
   {first slot, second slot, 1 symmetric | -1 antisymmetric}. The enumeration
   of components reads it, and xAct is given the generating set it spells.
-  "DerivativeOf" and "TimeDerivativeOf" are the head of the variable this one
-  is a derivative of. Nothing else says what a variable differentiates: its
-  name carries no meaning. A field the spec does not state is None.
+  "Relation" is the relation the spec states, "DerivativeOf" or
+  "TimeDerivativeOf", and "Base" is the head of the variable it names, the
+  one this variable is a derivative of. A record has one of each, so a
+  variable names at most one other. Nothing else says what a variable
+  differentiates: its name carries no meaning. A field the spec does not
+  state is None.
 
   A relation fixes the shape of the variable that declares it. A spatial
   derivative has one or two derivative slots, which commute, and after them
   the slots of its variable with their symmetry; a time derivative has the
   slots and the symmetry of its variable. So the components of a derivative
   are its derivative indices times the components of its variable, in that
-  order, and the binding builds them as that product (ComponentSplits in
-  Component.wl): a component record keeps its direction and the component
+  order, and the binding reads that product off their list (ComponentSplits
+  in Component.wl): a component record keeps its direction and the component
   it differentiates, which an index layout and a stencil call read.
   The spec of such a variable leaves the symmetry out, and DefineTensor
   stores the record with the "Pairs" and the "Order" the relation gives:
@@ -159,7 +162,7 @@ SymmetryPairs[GenSet[cycles__], slots_List] :=
 SymmetryPairs[_, _List] := $Failed;
 
 ParseVar[var_List] :=
-  Module[{kinds, rules, tensor, symmetry, pairs},
+  Module[{kinds, rules, tensor, symmetry, pairs, relation},
     kinds = FeatureKind /@ var;
     Scan[Stop[ParseVar::EVar, #, var]&, Pick[var, kinds, None]];
     (* a rule is told apart by its key: the print name, or one of the two relations *)
@@ -183,14 +186,16 @@ ParseVar[var_List] :=
     If[pairs === $Failed,
       Stop[ParseVar::ESymmetryType, symmetry, tensor]
     ];
+    (* the one relation the spec states, as its name and the variable it names *)
+    relation = FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}];
     <|
       "Head" -> Head[tensor],
       "Name" -> StringTrim[ToString[Head[tensor]], GetSuffixUnprotected[]],
       "Slots" -> List @@ tensor,
       "Pairs" -> pairs,
       "PrintAs" -> FirstCase[rules, (PrintAs -> printas_) :> printas, None],
-      "DerivativeOf" -> FirstCase[rules, (DerivativeOf -> base_) :> base, None],
-      "TimeDerivativeOf" -> FirstCase[rules, (TimeDerivativeOf -> base_) :> base, None]
+      "Relation" -> First[relation],
+      "Base" -> Last[relation]
     |>
   ];
 
@@ -235,25 +240,29 @@ DerivativePairs[order_Integer, basepairs_List] :=
   RelationShape - a relation is checked where it is declared, and gives the
   record its symmetry.
   The variable it names must be declared already, and the order, the number
-  of slots the record has more, must be one the relation takes. The slots
+  of slots the record has more, must be one the relation takes: a spatial
+  derivative has one or two slots more than the variable it differentiates,
+  a time derivative as many. The slots
   after the derivative slots must be those of that variable, up or down and
   spatial or not as there, under any letters. The symmetry is then
   DerivativePairs: a spec that leaves it out gets it, and one that states
   another stops the run. The order is stored as "Order", so a later stage
   reads it and does not count slots again.
-  A record that states no such relation is returned as it is.
+  A record that states no relation is returned as it is.
 *)
-RelationShape[variable_Association, relation_String, orders_List] :=
-  If[Lookup[variable, relation, None] === None,
+$RelationOrders = <|"DerivativeOf" -> {1, 2}, "TimeDerivativeOf" -> {0}|>;
+
+RelationShape[variable_Association] :=
+  If[variable["Relation"] === None,
     variable
     ,
-    Module[{shaped = variable, head = variable["Head"], basehead = variable[relation], slots = variable["Slots"], base, order, pairs},
+    Module[{shaped = variable, head = variable["Head"], relation = variable["Relation"], basehead = variable["Base"], slots = variable["Slots"], base, order, pairs},
       base = DeclaredVariable[basehead];
       If[MissingQ[base],
         Stop[DefineTensor::EBase, head, relation, basehead]
       ];
       order = Length[slots] - Length[base["Slots"]];
-      If[!MemberQ[orders, order],
+      If[!MemberQ[$RelationOrders[relation], order],
         With[{tag = "E" <> relation},
           Stop[MessageName[DefineTensor, tag], head, basehead, Length[slots], Length[base["Slots"]]]
         ]
@@ -273,7 +282,7 @@ RelationShape[variable_Association, relation_String, orders_List] :=
 
 (*
   DefineTensor - gives xAct the tensor of a variable record, and stores the record.
-  The relations are checked first, so a record that fails leaves no tensor behind.
+  The relation is checked first, so a record that fails leaves no tensor behind.
   xAct is given the symmetry as the generating set the pairs spell.
   An empty PrintAs is not handed on: xAct then prints the tensor by its head.
 *)
@@ -282,9 +291,7 @@ DefineTensor[parsed_Association] :=
     If[xTensorQ[head],
       Stop[DefineTensor::EExists, head]
     ];
-    (* a spatial derivative has one or two slots more than the variable it differentiates, a time derivative as many *)
-    variable = RelationShape[parsed, "DerivativeOf", {1, 2}];
-    variable = RelationShape[variable, "TimeDerivativeOf", {0}];
+    variable = RelationShape[parsed];
     DefTensor @@
       Join[
         {head @@ variable["Slots"], GetDefaultManifold[]},

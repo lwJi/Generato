@@ -10,7 +10,6 @@
 (******************************************************************************)
 (**
  * \param variable, component: the records of the variable and of the component.
- * \param base: the record of the variable a declared relation names, or None.
  *
  * A grid function is read from gf_<variable> and a tile from tl_<variable>,
  * at the index the layout rule gives. A derivative that is not stored on a
@@ -19,22 +18,22 @@
  * its directions and the component it differentiates.
  *)
 
-PrintComponentInitialization[variable_, component_, base_] :=
+PrintComponentInitialization[variable_, component_] :=
   Module[{mode = GetInitializationsMode[], name = component["Name"]},
     pr[
       Which[
         (mode === "MainIn" || mode === "MainOut" || mode === "Derivs") && GetStorageType[] === "Tile",
-          "const auto " <> name <> " = tl_" <> variable["Name"] <> IndexSuffix[variable, component, base] <> ".ptr;"
+          "const auto " <> name <> " = tl_" <> variable["Name"] <> IndexSuffix[variable, component] <> ".ptr;"
         ,
         mode === "MainIn" || mode === "MainOut",
-          "const auto " <> name <> " = gf_" <> variable["Name"] <> IndexSuffix[variable, component, base] <> ";"
+          "const auto " <> name <> " = gf_" <> variable["Name"] <> IndexSuffix[variable, component] <> ";"
         ,
         mode === "Derivs",
           RequireRelation[variable, "DerivativeOf", mode];
           "const auto " <> name
           <> " = calcderivs" <> ToString[variable["Order"]] <> "_"
           <> StringJoin[ToString /@ component["Directions"]]
-          <> "(" <> BaseComponent[component, base]["Name"] <> ", p.i, p.j, p.k);"
+          <> "(" <> BaseComponent[component, BaseRecord[variable]]["Name"] <> ", p.i, p.j, p.k);"
         ,
         mode === "Temp",
           "auto " <> name <> ";"
