@@ -513,6 +513,18 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* the record has the order, the number of derivative slots; a time derivative has 0, and a record without a relation has none *)
+    {
+      DeclaredVariable[#]["Order"]& /@ {varShpDVec, varShpDSym, varShpDDScalar, varShpDDVec, varShpDDSym, varShpDtSym},
+      KeyExistsQ[DeclaredVariable[varRelSym], "Order"]
+    },
+    {{1, 1, 2, 2, 2, 0}, False},
+    TestID -> "DefineTensor-Relation-GivesTheOrder"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* xAct has the symmetry the relation gives, and a spec that states it is the same declaration *)
     {
       varShpDSym[-k, -j, -i] // ToCanonical,

@@ -20,7 +20,7 @@ DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the 
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
 
-DefineTensor::usage = "DefineTensor[variable] defines the xAct tensor of a variable record, stores the record and returns it. A record that declares a relation is stored with the symmetry the relation gives it. It stops the run if the head is a tensor already, or if a relation of the record names a variable that is not declared or whose rank, indices or symmetry do not fit.";
+DefineTensor::usage = "DefineTensor[variable] defines the xAct tensor of a variable record, stores the record and returns it. A record that declares a relation is stored with the symmetry the relation gives it and with \"Order\", its number of derivative indices. It stops the run if the head is a tensor already, or if a relation of the record names a variable that is not declared or whose rank, indices or symmetry do not fit.";
 
 DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without binding them to storage, and returns the var specs.";
 
@@ -63,9 +63,11 @@ Begin["`Private`"];
   are its derivative indices times the components of its variable, in that
   order, which is what an index layout and a stencil call read off a slot.
   The spec of such a variable leaves the symmetry out, and DefineTensor
-  stores the record with the "Pairs" the relation gives:
+  stores the record with the "Pairs" and the "Order" the relation gives:
       "Pairs" -> {{2, 3, 1}}          gamt is symmetric
-  A symmetry that is stated must be that one.
+      "Order" -> 1                    one derivative slot; a time derivative has 0
+  A symmetry that is stated must be that one. A record that declares no
+  relation has no "Order".
 
   The store: head -> record, one per declared variable. It is private to
   this file and has two writers, one per stage. DefineTensor writes the
@@ -235,7 +237,8 @@ DerivativePairs[order_Integer, basepairs_List] :=
   after the derivative slots must be those of that variable, up or down and
   spatial or not as there, under any letters. The symmetry is then
   DerivativePairs: a spec that leaves it out gets it, and one that states
-  another stops the run.
+  another stops the run. The order is stored as "Order", so a later stage
+  reads it and does not count slots again.
   A record that states no such relation is returned as it is.
 *)
 RelationShape[variable_Association, relation_String, orders_List] :=
@@ -261,6 +264,7 @@ RelationShape[variable_Association, relation_String, orders_List] :=
         Stop[DefineTensor::ESymmetry, head, relation, basehead]
       ];
       shaped["Pairs"] = pairs;
+      shaped["Order"] = order;
       shaped
     ]
   ];

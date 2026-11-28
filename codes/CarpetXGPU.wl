@@ -15,8 +15,8 @@
  * A grid function is read from gf_<variable> and a tile from tl_<variable>,
  * at the index the layout rule gives. A derivative that is not stored on a
  * tile is computed from the variable it differentiates, so it must declare
- * DerivativeOf: its order is the number of slots it has more, and the
- * derivative directions are its leading indices.
+ * DerivativeOf: its record then has the order, and the derivative
+ * directions are its leading indices.
  *)
 
 PrintComponentInitialization[variable_, component_, base_] :=
@@ -31,7 +31,7 @@ PrintComponentInitialization[variable_, component_, base_] :=
         ,
         mode === "Derivs",
           RequireRelation[variable, "DerivativeOf", mode];
-          order = Length[variable["Slots"]] - Length[base["Slots"]];
+          order = variable["Order"];
           "const auto " <> name
           <> " = calcderivs" <> ToString[order] <> "_"
           <> StringJoin[ToString /@ Take[component["Indices"], order]]
