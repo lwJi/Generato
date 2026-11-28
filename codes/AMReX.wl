@@ -15,12 +15,12 @@
  * A variable is read from the array of its name, at the index the layout
  * rule gives. A derivative that is not stored on a tile is computed from
  * the variable it differentiates, so it must declare DerivativeOf: its
- * record then has the order, and the derivative directions are its
- * leading indices.
+ * record then has the order, and each component record its directions
+ * and the component it differentiates.
  *)
 
 PrintComponentInitialization[variable_, component_, base_] :=
-  Module[{mode = GetInitializationsMode[], name = component["Name"], order},
+  Module[{mode = GetInitializationsMode[], name = component["Name"]},
     pr[
       Which[
         mode === "MainIn" || mode === "MainOut",
@@ -31,10 +31,9 @@ PrintComponentInitialization[variable_, component_, base_] :=
         ,
         mode === "Derivs",
           RequireRelation[variable, "DerivativeOf", mode];
-          order = variable["Order"];
           "const auto " <> name
-          <> " = calcderivs" <> ToString[order] <> "_"
-          <> StringJoin[ToString /@ Take[component["Indices"], order]]
+          <> " = calcderivs" <> ToString[variable["Order"]] <> "_"
+          <> StringJoin[ToString /@ component["Directions"]]
           <> "(" <> BaseComponent[component, base]["Name"] <> ", p.i, p.j, p.k);"
         ,
         mode === "Temp",

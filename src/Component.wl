@@ -70,6 +70,15 @@ Protect[IndependentIndices];
   list, counted from 0 as C does. "Name" is the bare C identifier and "Expr"
   is what an equation refers to, which carries the point index of the storage.
 
+  A component of a variable that declares a relation also keeps how it
+  splits, into a direction and a component of the variable the relation
+  names (ComponentSplits). dgamt123, the derivative 1 of gamt23:
+      "Directions" -> {1}, "DirectionSlot" -> 0, "BaseSlot" -> 4
+  "Directions" are its derivative indices, "DirectionSlot" is their position
+  among the directions and "BaseSlot" is the "Slot" of that component. An
+  index layout and a stencil call read the three, and no stage splits
+  "Indices" or "Slot" again. A time derivative has the one direction {}.
+
   VariableRecord is what a print call reads. A variable that is declared and
   not bound has a record without "Storage", and nothing to print.
   ComponentRecord finds one component record from the component in xAct's
@@ -107,9 +116,12 @@ ComponentRecord::EComponent = "`1` is not an independent component of the bound 
 
 Protect[ComponentRecord];
 
-(* A var spec states at most one relation, so a variable has at most one such record *)
+(* A var spec states at most one relation, so a variable names at most one other *)
+BaseHead[variable_Association] :=
+  FirstCase[Lookup[variable, {"DerivativeOf", "TimeDerivativeOf"}, None], Except[None], None];
+
 BaseRecord[variable_Association] :=
-  With[{head = FirstCase[Lookup[variable, {"DerivativeOf", "TimeDerivativeOf"}, None], Except[None], None]},
+  With[{head = BaseHead[variable]},
     If[head === None,
       None
       ,
@@ -183,17 +195,66 @@ ZeroValuedQ[slots_List, indices_List] :=
   ];
 
 (*
+  ComponentIndices - the index tuples of the components a tensor has: the
+  independent ones, without those that hold a 0 on a spatial slot.
+*)
+ComponentIndices[slots_List, pairs_List] :=
+  Select[IndependentIndices[Length[slots], pairs, ComponentIndexRange[]], ZeroSpatialSlots[slots, #] === {}&];
+
+(*
+  ComponentSplits - the components of a declared variable, in slot order,
+  each as its index tuple and how it splits.
+  A variable that declares no relation has its index tuples and no split.
+  One that declares a relation is built as the product its shape is
+  (RelationShape in Variable.wl): each direction, a tuple of its "Order"
+  leading indices, with each component of the variable it names. The
+  position in the list is N d + c for the direction d and the component c of
+  N, and the record keeps d and c, so no later stage takes a slot apart.
+  It reads what the two variables declare, so the variable a relation names
+  need not be bound.
+    gamt                       ->  {<|"Indices" -> {1, 1}|>, ...}
+    dgamt, order 1 of gamt     ->  {<|"Indices" -> {1, 1, 1}, "Directions" -> {1}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
+    dtgamt, order 0 of gamt    ->  {<|"Indices" -> {1, 1}, "Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
+*)
+ComponentSplits[variable_Association] :=
+  If[!KeyExistsQ[variable, "Order"],
+    <|"Indices" -> #|>& /@ ComponentIndices[variable["Slots"], variable["Pairs"]]
+    ,
+    Module[{order = variable["Order"], base = DeclaredVariable[BaseHead[variable]], directions, baseindices},
+      (* the pairs of the record that lie in its derivative slots *)
+      directions = ComponentIndices[Take[variable["Slots"], order], Select[variable["Pairs"], #[[2]] <= order&]];
+      baseindices = ComponentIndices[base["Slots"], base["Pairs"]];
+      Flatten[
+        Table[
+          <|
+            "Indices" -> Join[directions[[d]], baseindices[[c]]],
+            "Directions" -> directions[[d]],
+            "DirectionSlot" -> d - 1,
+            "BaseSlot" -> c - 1
+          |>
+          ,
+          {d, Length[directions]}, {c, Length[baseindices]}
+        ]
+        ,
+        1
+      ]
+    ]
+  ];
+
+(*
   BindVariable - declares one var, gives it storage and its component records.
   A var whose head is declared already cannot be bound yet: DefineTensor
   stops at a tensor that exists.
   The record that is bound is the one DefineTensor stores, which has the
   symmetry a declared relation gives it.
-  The independent components are one filter over the index tuples, and the
-  tuples with a 0 on a spatial slot are a second filter on the same list.
+  The components are ComponentSplits, numbered in that order, and a
+  component record keeps the split of its variable's relation.
   xAct keeps one copy of what the records say: ToValues needs the rule from
   a component to its C expression when a right-hand side is evaluated. The
   rules are written here, from the records, and nothing reads a fact back
-  out of them.
+  out of them. A component that is dropped for a 0 on a spatial slot has no
+  record, so the ones among them that are the number 0 are found in the
+  independent index tuples.
 *)
 BindVariable[binding_Symbol, storage_String, var_] :=
   Module[{variable = ParseVar[var], head, slots, coordinate, indices, components},
@@ -207,9 +268,9 @@ BindVariable[binding_Symbol, storage_String, var_] :=
     indices = IndependentIndices[Length[slots], variable["Pairs"], ComponentIndexRange[]];
     components =
       MapIndexed[
-        NewComponentRecord[variable, storage, coordinate, #1, First[#2] - 1]&
+        Join[NewComponentRecord[variable, storage, coordinate, #1["Indices"], First[#2] - 1], KeyDrop[#1, "Indices"]]&
         ,
-        Select[indices, ZeroSpatialSlots[slots, #] === {}&]
+        ComponentSplits[variable]
       ];
     PrintVerbose["  Bind ", head, " as ", storage, " in ", coordinate, ": ", Length[components], " components"];
     Scan[ComponentValue[ComponentName[variable, #, coordinate], 0]&, Select[indices, ZeroValuedQ[slots, #]&]];

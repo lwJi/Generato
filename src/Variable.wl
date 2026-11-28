@@ -61,7 +61,9 @@ Begin["`Private`"];
   the slots of its variable with their symmetry; a time derivative has the
   slots and the symmetry of its variable. So the components of a derivative
   are its derivative indices times the components of its variable, in that
-  order, which is what an index layout and a stencil call read off a slot.
+  order, and the binding builds them as that product (ComponentSplits in
+  Component.wl): a component record keeps its direction and the component
+  it differentiates, which an index layout and a stencil call read.
   The spec of such a variable leaves the symmetry out, and DefineTensor
   stores the record with the "Pairs" and the "Order" the relation gives:
       "Pairs" -> {{2, 3, 1}}          gamt is symmetric
