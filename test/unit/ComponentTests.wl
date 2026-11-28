@@ -685,13 +685,13 @@ AppendTo[$AllTests,
       compTestWrite["compTestKeep", PrintInitializations[{Mode -> "MainIn"}, Take[compTestGridVarlist, 2]]],
       #["Component"]& /@ compTestStatements,
       #["Variable"]& /@ compTestStatements,
-      Union[KeyTake[#, {"Kind", "Mode", "Base"}]& /@ compTestStatements]
+      Union[KeyTake[#, {"Kind", "Mode"}]& /@ compTestStatements]
     },
     {
       {"In compTestS", "In compTestM11", "In compTestM12", "In compTestM13", "In compTestM22", "In compTestM23", "In compTestM33"},
       Join[VariableRecord[compTestS]["Components"], VariableRecord[compTestM]["Components"]],
       Join[{VariableRecord[compTestS]}, ConstantArray[VariableRecord[compTestM], 6]],
-      {<|"Kind" -> "Load", "Mode" -> "In", "Base" -> None|>}
+      {<|"Kind" -> "Load", "Mode" -> "In"|>}
     },
     TestID -> "PrintInitializations-OneLoadStatementPerComponent"
   ]
@@ -699,8 +699,8 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a Load statement has these keys and no other: it has no right-hand side, *)
-    (* and its "Config" is a copy of the user configuration *)
+    (* a formatter that is not marked is handed a Load statement with these keys and no other: *)
+    (* it has no right-hand side and no "Base", and its "Config" is a copy of the user configuration *)
     ResetContext[];
     SetProject["compTestProject"];
     compTestWrite["compTestKeep", PrintInitializations[{Mode -> "MainIn"}, Take[compTestGridVarlist, 1]]];
@@ -709,7 +709,7 @@ AppendTo[$AllTests,
       First[compTestStatements]["Config"] === GetConfiguration[],
       First[compTestStatements]["Config", "Project"]
     },
-    {{"Kind", "Mode", "Variable", "Component", "Base", "Config"}, True, "compTestProject"},
+    {{"Kind", "Mode", "Variable", "Component", "Config"}, True, "compTestProject"},
     TestID -> "PrintInitializations-StatementIsSelfContained"
   ]
 ];
@@ -885,13 +885,13 @@ AppendTo[$AllTests,
     {
       compTestWrite["compTestKeep", PrintEquations[{Mode -> "Temp"}, compTestTempVarlist]],
       #["Component"]& /@ compTestStatements,
-      Union[KeyTake[#, {"Kind", "Mode", "Variable", "Base"}]& /@ compTestStatements],
+      Union[KeyTake[#, {"Kind", "Mode", "Variable"}]& /@ compTestStatements],
       CText[#["RHS"]]& /@ compTestStatements
     },
     {
       {"Temp compTestV1", "Temp compTestV2", "Temp compTestV3"},
       VariableRecord[compTestV]["Components"],
-      {<|"Kind" -> "Store", "Mode" -> "Temp", "Variable" -> VariableRecord[compTestV], "Base" -> None|>},
+      {<|"Kind" -> "Store", "Mode" -> "Temp", "Variable" -> VariableRecord[compTestV]|>},
       {"compTestS[ijk]*compTestT1[tI]", "compTestS[ijk]*compTestT2[tI]", "compTestS[ijk]*compTestT3[tI]"}
     },
     TestID -> "PrintEquations-OneStoreStatementPerComponent"
@@ -900,7 +900,8 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a statement has these keys and no other, and its "Config" is a copy of the user configuration *)
+    (* a formatter that is not marked is handed a Store statement with these keys and no other, *)
+    (* and its "Config" is a copy of the user configuration *)
     ResetContext[];
     SetTempVariableType["vreal"];
     SetProject["compTestProject"];
@@ -912,7 +913,7 @@ AppendTo[$AllTests,
       Keys[First[compTestStatements]["Config"]]
     },
     {
-      {"Kind", "Mode", "Variable", "Component", "Base", "RHS", "Config"},
+      {"Kind", "Mode", "Variable", "Component", "RHS", "Config"},
       True,
       <|"TempVariableType" -> "vreal", "Project" -> "compTestProject", "GridPointIndex" -> ""|>,
       {
@@ -1397,11 +1398,23 @@ AppendTo[$AllTests,
   ]
 ];
 
+(*
+  A backend whose loads read a relation and say so, as codes/CarpetXGPU.wl
+  and codes/Nmesh.wl do, and whose "Out" store says so too
+*)
+DefineBackend["compTestRelation", <|
+  "Load" -> <|
+    "Derivs" -> <|"Temp" -> Requires["DerivativeOf", compTestKeep]|>,
+    "Out" -> <|"Grid" -> Requires["TimeDerivativeOf", compTestKeep]|>
+  |>,
+  "Store" -> <|"Out" -> <|All -> Requires["TimeDerivativeOf", compTestKeep]|>|>
+|>];
+
 AppendTo[$AllTests,
   VerificationTest[
-    (* a Load statement carries the record a relation names; the options that stated the layout are accepted *)
+    (* a formatter marked with Requires is handed the record the relation names; the options that stated the layout are accepted *)
     ResetContext[];
-    compTestWrite["compTestKeep",
+    compTestWrite["compTestRelation",
       PrintInitializations[{Mode -> "Derivs", TensorType -> "Vect", DerivsOrder -> 1, DerivsAccuracy -> 4}, Take[compTestDVarlist, 1]];
       PrintInitializations[{Mode -> "MainOut"}, compTestDtVarlist]
     ];
@@ -1419,14 +1432,6 @@ AppendTo[$AllTests,
     TestID -> "PrintCalls-RecordLeadsToTheBase"
   ]
 ];
-
-(* A backend whose loads read a relation and say so, as codes/CarpetXGPU.wl and codes/Nmesh.wl do *)
-DefineBackend["compTestRelation", <|
-  "Load" -> <|
-    "Derivs" -> <|"Temp" -> Requires["DerivativeOf", compTestKeep]|>,
-    "Out" -> <|"Grid" -> Requires["TimeDerivativeOf", compTestKeep]|>
-  |>
-|>];
 
 AppendTo[$AllTests,
   VerificationTest[
@@ -1467,16 +1472,25 @@ SetEQN[compTestDUB[i_, j_], compTestDB[i, j]];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a Store statement carries the record a relation names, as a load is handed it; *)
-    (* no store formatter reads it, so a derivative of a variable that is not bound is stored, with no record *)
+    (* a Store statement carries the record a relation names, and a store formatter that is marked is handed it; *)
+    (* one that is not marked is handed no "Base", bound or not, so a derivative of a variable that is not bound is stored *)
     ResetContext[];
     {
-      compTestWrite["compTestKeep", PrintEquations[{Mode -> "MainOut"}, compTestDtVarlist]],
+      compTestWrite["compTestRelation", PrintEquations[{Mode -> "MainOut"}, compTestDtVarlist]],
       Union[#["Base"]& /@ compTestStatements] === {VariableRecord[compTestB]},
+      compTestWrite["compTestKeep", PrintEquations[{Mode -> "MainOut"}, compTestDtVarlist]],
+      Union[KeyExistsQ[#, "Base"]& /@ compTestStatements],
       Length[compTestWrite["compTestKeep", PrintEquations[{Mode -> "Temp"}, compTestDUBVarlist]]],
-      Union[{#["Mode"], #["Base"]}& /@ compTestStatements]
+      Union[{#["Mode"], KeyExistsQ[#, "Base"]}& /@ compTestStatements]
     },
-    {{"Out compTestDtB1", "Out compTestDtB2", "Out compTestDtB3"}, True, 9, {{"Temp", None}}},
+    {
+      {"Out compTestDtB1", "Out compTestDtB2", "Out compTestDtB3"},
+      True,
+      {"Out compTestDtB1", "Out compTestDtB2", "Out compTestDtB3"},
+      {False},
+      9,
+      {{"Temp", False}}
+    },
     TestID -> "PrintEquations-StatementCarriesTheBaseRecord"
   ]
 ];
@@ -1488,7 +1502,7 @@ AppendTo[$AllTests,
     ResetContext[];
     {
       Length[compTestWrite["compTestKeep", PrintInitializations[{Mode -> "Temp"}, compTestDUBVarlist]]],
-      Union[{#["Mode"], #["Base"]}& /@ compTestStatements],
+      Union[{#["Mode"], KeyExistsQ[#, "Base"]}& /@ compTestStatements],
       Catch[
         compTestWrite["compTestRelation", PrintInitializations[{Mode -> "Derivs"}, compTestDUBVarlist]];
         "NoThrow",
@@ -1496,7 +1510,7 @@ AppendTo[$AllTests,
       ],
       compTestStatements
     },
-    {9, {{"Temp", None}}, $Failed, {}},
+    {9, {{"Temp", False}}, $Failed, {}},
     {Requires::EBase},
     TestID -> "PrintInitializations-BaseNotBound-StopsWhereItIsRead"
   ]

@@ -84,9 +84,9 @@ Protect[IndependentIndices];
   ComponentRecord finds one component record from the component in xAct's
   notation, through its head. BaseRecord follows a declared relation to the
   record of the variable it names. It does not stop at one that is not
-  bound: only a formatter marked with Requires reads the record, and Render
-  stops there (Backend.wl), so a variable is printed without the one its
-  relation names wherever that one is not read.
+  bound: only a formatter marked with Requires is handed the record, and
+  Render stops there (Backend.wl), so a variable is printed without the one
+  its relation names wherever that one is not read.
 *)
 BoundQ[variable_] :=
   AssociationQ[variable] && KeyExistsQ[variable, "Storage"];

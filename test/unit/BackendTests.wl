@@ -592,7 +592,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a statement without the record of the variable its relation names stops at a marked formatter, *)
-    (* which is handed nothing; a formatter that is not marked is handed the same statement *)
+    (* which is handed nothing; a formatter that is not marked renders the same statement *)
     backendTestCalled = {};
     {
       Catch[
@@ -614,6 +614,28 @@ AppendTo[$AllTests,
     {$Failed, $Failed, {}, {"free backendTestDG213"}},
     {Requires::EBase, Requires::EBase},
     TestID -> "Requires-BaseNotBound-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* only a marked formatter is handed "Base": one that is not marked gets the statement without the key, *)
+    (* whether the record is there or not, and with every other key as it was *)
+    Module[{handed = {}, keep, statement},
+      keep = Function[given, AppendTo[handed, given]; {"kept"}];
+      statement = backendTestLoad["Derivs", "Temp", backendTestDMatrix, backendTestDMatrixComponent, backendTestMatrix];
+      Render[
+        <|"Name" -> "backendTestLiteral", "Load" -> <|"Derivs" -> <|"Temp" -> Requires["DerivativeOf", keep]|>|>|>,
+        {statement}
+      ];
+      Render[
+        <|"Name" -> "backendTestLiteral", "Load" -> <|"Derivs" -> <|"Temp" -> keep|>|>|>,
+        {statement, ReplacePart[statement, "Base" -> None]}
+      ];
+      {handed[[1]] === statement, handed[[2]] === KeyDrop[statement, "Base"], handed[[3]] === KeyDrop[statement, "Base"]}
+    ],
+    {True, True, True},
+    TestID -> "Requires-OnlyAMarkedFormatterIsHandedTheBase"
   ]
 ];
 
