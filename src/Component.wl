@@ -32,8 +32,6 @@ BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variab
 
 RequireChart::usage = "RequireChart[variable, component, coordinate] stops the run if a component record of the variable is not a component in the chart coordinate. The records of a variable are its components in the chart it was bound in; the component of a scalar carries no chart.";
 
-Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
-
 Begin["`Private`"];
 
 (*
@@ -62,8 +60,8 @@ Protect[IndependentIndices];
   kept here.
 
     <|"Head" -> gam, "Name" -> "gam", "Slots" -> {-i, -j},                    declared
-      "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "gam",
-      "DerivativeOf" -> None, "TimeDerivativeOf" -> None,
+      "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "gam",
+      "Relation" -> None, "Base" -> None,
       "Storage" -> "Grid",                                                     bound
       "Components" -> {<|"Comp" -> gam[{1, -cart}, {1, -cart}], "Indices" -> {1, 1}, "Slot" -> 0,
                          "Name" -> "gam11", "Expr" -> gam11[[ijk]]|>, ...}|>
@@ -71,6 +69,15 @@ Protect[IndependentIndices];
   "Comp" is the component in xAct's notation. "Slot" is its position in the
   list, counted from 0 as C does. "Name" is the bare C identifier and "Expr"
   is what an equation refers to, which carries the point index of the storage.
+
+  A component of a variable that declares a relation also keeps how it
+  splits, into a direction and a component of the variable the relation
+  names (ComponentSplits). dgamt123, the derivative 1 of gamt23:
+      "Directions" -> {1}, "DirectionSlot" -> 0, "BaseSlot" -> 4
+  "Directions" are its derivative indices, "DirectionSlot" is their position
+  among the directions and "BaseSlot" is the "Slot" of that component. An
+  index layout and a stencil call read the three, and no stage splits
+  "Indices" or "Slot" again. A time derivative has the one direction {}.
 
   VariableRecord is what a print call reads. A variable that is declared and
   not bound has a record without "Storage", and nothing to print.
@@ -109,9 +116,8 @@ ComponentRecord::EComponent = "`1` is not an independent component of the bound 
 
 Protect[ComponentRecord];
 
-(* A var spec states at most one relation, so a variable has at most one such record *)
 BaseRecord[variable_Association] :=
-  With[{head = FirstCase[Lookup[variable, {"DerivativeOf", "TimeDerivativeOf"}, None], Except[None], None]},
+  With[{head = variable["Base"]},
     If[head === None,
       None
       ,
@@ -185,15 +191,62 @@ ZeroValuedQ[slots_List, indices_List] :=
   ];
 
 (*
+  ComponentSplits - the components of a declared variable, in slot order,
+  each as its index tuple and how it splits. indices are the index tuples of
+  its components, as the one enumeration gives them.
+  A variable that declares no relation has its index tuples and no split.
+  One that declares a relation has the shape of a product (RelationShape in
+  Variable.wl): its "Order" leading slots are the direction, and the slots
+  after them are those of the variable it names, with its symmetry. The
+  enumeration runs the first slot slowest, so the tuples come as one block
+  per direction, and each block lists the components of that variable in
+  their own order. The split is read off the blocks: d counts the block and
+  c the place in it. The record keeps both, so no later stage takes a slot
+  apart.
+  It reads the record of the variable alone, so the variable a relation
+  names need not be bound.
+    gamt                       ->  {<|"Indices" -> {1, 1}|>, ...}
+    dgamt, order 1 of gamt     ->  {<|"Indices" -> {1, 1, 1}, "Directions" -> {1}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
+    dtgamt, order 0 of gamt    ->  {<|"Indices" -> {1, 1}, "Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
+*)
+ComponentSplits[variable_Association, indices_List] :=
+  If[!KeyExistsQ[variable, "Order"],
+    <|"Indices" -> #|>& /@ indices
+    ,
+    With[{order = variable["Order"]},
+      Catenate[
+        MapIndexed[
+          <|
+            "Indices" -> #1,
+            "Directions" -> Take[#1, order],
+            "DirectionSlot" -> #2[[1]] - 1,
+            "BaseSlot" -> #2[[2]] - 1
+          |>&
+          ,
+          GatherBy[indices, Take[#, order]&]
+          ,
+          {2}
+        ]
+      ]
+    ]
+  ];
+
+(*
   BindVariable - declares one var, gives it storage and its component records.
   A var whose head is declared already cannot be bound yet: DefineTensor
   stops at a tensor that exists.
-  The independent components are one filter over the index tuples, and the
-  tuples with a 0 on a spatial slot are a second filter on the same list.
+  The record that is bound is the one DefineTensor stores, which has the
+  symmetry a declared relation gives it.
+  The independent index tuples are enumerated once. The components are the
+  tuples that hold no 0 on a spatial slot, as ComponentSplits gives them,
+  numbered in that order, and a component record keeps the split of its
+  variable's relation.
   xAct keeps one copy of what the records say: ToValues needs the rule from
   a component to its C expression when a right-hand side is evaluated. The
   rules are written here, from the records, and nothing reads a fact back
-  out of them.
+  out of them. A tuple that is dropped for a 0 on a spatial slot has no
+  record, so the ones among them that are the number 0 are found in the
+  same enumeration.
 *)
 BindVariable[binding_Symbol, storage_String, var_] :=
   Module[{variable = ParseVar[var], head, slots, coordinate, indices, components},
@@ -202,14 +255,14 @@ BindVariable[binding_Symbol, storage_String, var_] :=
     If[BoundQ[DeclaredVariable[head]],
       Stop[MessageName[binding, "EBound"], head, DeclaredVariable[head]["Storage"]]
     ];
-    DefineTensor[variable];
+    variable = DefineTensor[variable];
     coordinate = GetDefaultChart[];
     indices = IndependentIndices[Length[slots], variable["Pairs"], ComponentIndexRange[]];
     components =
       MapIndexed[
-        NewComponentRecord[variable, storage, coordinate, #1, First[#2] - 1]&
+        Join[NewComponentRecord[variable, storage, coordinate, #1["Indices"], First[#2] - 1], KeyDrop[#1, "Indices"]]&
         ,
-        Select[indices, ZeroSpatialSlots[slots, #] === {}&]
+        ComponentSplits[variable, Select[indices, ZeroSpatialSlots[slots, #] === {}&]]
       ];
     PrintVerbose["  Bind ", head, " as ", storage, " in ", coordinate, ": ", Length[components], " components"];
     Scan[ComponentValue[ComponentName[variable, #, coordinate], 0]&, Select[indices, ZeroValuedQ[slots, #]&]];
@@ -275,11 +328,6 @@ RequireChart[variable_Association, component_Association, coordinate_] :=
 RequireChart::EChart = "Variable `1` has no components in chart `2`: it is bound in the default chart.";
 
 Protect[RequireChart];
-
-Is3DAbstractIndex[idx_] :=
-  Module[{},
-    LetterNumber[StringPart[ToString[idx /. {Times[-1, x_] :> x}], 1]] >= LetterNumber["i"]
-  ];
 
 End[];
 

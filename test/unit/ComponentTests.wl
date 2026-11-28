@@ -278,7 +278,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the record holds what the declaration states, and the storage of the binding *)
     KeyDrop[VariableRecord[compTestM], "Components"],
-    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "DerivativeOf" -> None, "TimeDerivativeOf" -> None, "Storage" -> "Grid"|>,
+    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "Relation" -> None, "Base" -> None, "Storage" -> "Grid"|>,
     TestID -> "Bind-Record-DeclaredFactsAndStorage"
   ]
 ];
@@ -291,7 +291,7 @@ AppendTo[$AllTests,
       KeyDrop[DeclaredVariable[compTestM], {"Storage", "Components"}] === ParseVar[compTestGridVarlist[[2]]],
       Keys[DeclaredVariable[compTestM]]
     },
-    {True, True, {"Head", "Name", "Slots", "Symmetry", "Pairs", "PrintAs", "DerivativeOf", "TimeDerivativeOf", "Storage", "Components"}},
+    {True, True, {"Head", "Name", "Slots", "Pairs", "PrintAs", "Relation", "Base", "Storage", "Components"}},
     TestID -> "Bind-ExtendsTheDeclaredRecord"
   ]
 ];
@@ -430,7 +430,7 @@ AppendTo[$AllTests,
     },
     {
       $Failed,
-      <|"Head" -> compTestD, "Name" -> "compTestD", "Slots" -> {i}, "Symmetry" -> None, "Pairs" -> {}, "PrintAs" -> None, "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>
+      <|"Head" -> compTestD, "Name" -> "compTestD", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>
     },
     {DefineTensor::EExists},
     TestID -> "Bind-ExistingTensor-Stops"
@@ -497,6 +497,36 @@ Block[{$Manifolds = {TestM4}},
       {compTestH4[-k4, -a4]},
       {compTestU4[i4, -k4]}
     ]
+];
+
+(* Derivatives in 4D: a spatial direction of a spacetime variable, and a spacetime direction of a spatial one *)
+Block[{$Manifolds = {TestM4}},
+  TempTensors[
+    {compTestDG4[-k4, -a4, -b4], DerivativeOf -> compTestG4},
+    {compTestDB4[-a4, i4], DerivativeOf -> compTestB4}
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the components of a derivative are its directions times the components of its variable, *)
+    (* where a direction and a component each drop the 0 of a spatial letter *)
+    {
+      compTestFields[compTestDG4, "Indices"] === Flatten[Outer[Join, {{1}, {2}, {3}}, compTestFields[compTestG4, "Indices"], 1], 1],
+      compTestFields[compTestDG4, "BaseSlot"] === Flatten[Table[Range[0, 9], {3}]],
+      compTestFields[compTestDB4, "Indices"],
+      compTestFields[compTestDB4, "DirectionSlot"],
+      compTestFields[compTestDB4, "BaseSlot"]
+    },
+    {
+      True,
+      True,
+      {{0, 1}, {0, 2}, {0, 3}, {1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2}, {2, 3}, {3, 1}, {3, 2}, {3, 3}},
+      {0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3},
+      {0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2}
+    },
+    TestID -> "Bind-4D-DerivativeIsDirectionsTimesComponents"
+  ]
 ];
 
 AppendTo[$AllTests,
@@ -1164,8 +1194,8 @@ compTestDDVarlist =
 
 compTestDtVarlist = GridTensors[{compTestDtB[i], TimeDerivativeOf -> compTestB}];
 
-(* A derivative declared without the symmetry of its variable, and one of a variable that is not bound *)
-compTestOddVarlist = TempTensors[{compTestDGn[-k, -i, -j], DerivativeOf -> compTestG}];
+(* A derivative whose spec leaves the symmetry out, and one of a variable that is not bound *)
+compTestBareVarlist = TileTensors[{compTestDGn[-k, -i, -j], DerivativeOf -> compTestG}];
 
 DefTensors[{compTestUB[i]}];
 
@@ -1176,10 +1206,10 @@ ResetContext[];
 (* The index of each component of a bound variable, as a print call would have it *)
 compTestSuffixes[head_] :=
   With[{variable = VariableRecord[head]},
-    IndexSuffix[variable, #, BaseRecord[variable]]& /@ variable["Components"]
+    IndexSuffix[variable, #]& /@ variable["Components"]
   ];
 
-(* The slots 0 to count - 1 as one index, and as the two indices [v mod n][v div n] *)
+(* The slots 0 to count - 1 as one index, and as the two indices [c][d], which for the slot v = n d + c are [v mod n][v div n] *)
 compTestOneIndex[count_] := Table["[" <> ToString[v] <> "]", {v, 0, count - 1}];
 
 compTestTwoIndices[count_, n_] := Table["[" <> ToString[Mod[v, n]] <> "][" <> ToString[Quotient[v, n]] <> "]", {v, 0, count - 1}];
@@ -1195,7 +1225,7 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* first derivatives of a scalar, a symmetric matrix and a vector: N is 1, 6 and 3 *)
+    (* first derivatives of a scalar, a symmetric matrix and a vector: one index for the scalar, then N is 6 and 3 *)
     {compTestSuffixes[compTestDW], compTestSuffixes[compTestDG], compTestSuffixes[compTestDB]},
     {compTestOneIndex[3], compTestTwoIndices[18, 6], compTestTwoIndices[9, 3]},
     TestID -> "IndexSuffix-FirstDerivatives"
@@ -1216,8 +1246,8 @@ AppendTo[$AllTests,
     (* the index is [component of the differentiated variable][derivative]: *)
     (* d_2 G_13 is component 2 of G in direction 1, and d_2 d_3 B^1 is component 0 of B in the pair 4 *)
     {
-      IndexSuffix[VariableRecord[compTestDG], ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]], VariableRecord[compTestG]],
-      IndexSuffix[VariableRecord[compTestDDB], ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]], VariableRecord[compTestB]]
+      IndexSuffix[VariableRecord[compTestDG], ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]]],
+      IndexSuffix[VariableRecord[compTestDDB], ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]]]
     },
     {"[2][1]", "[0][4]"},
     TestID -> "IndexSuffix-ComponentThenDerivative"
@@ -1230,6 +1260,15 @@ AppendTo[$AllTests,
     compTestSuffixes[compTestDtB],
     compTestOneIndex[3],
     TestID -> "IndexSuffix-TimeDerivative"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the layout reads the record of the derivative alone, so the variable it names need not be bound *)
+    compTestSuffixes[compTestDUB],
+    compTestTwoIndices[9, 3],
+    TestID -> "IndexSuffix-DerivativeOfUnboundVariable"
   ]
 ];
 
@@ -1263,7 +1302,56 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a derivative component differentiates the component at its trailing indices *)
+    (* a component of a derivative keeps its split: its derivative indices, their slot among the directions, *)
+    (* and the slot of the component it differentiates. The slot of the component is N d + c *)
+    {
+      compTestFields[compTestDG, "Directions"],
+      compTestFields[compTestDG, "DirectionSlot"],
+      compTestFields[compTestDG, "BaseSlot"],
+      DeleteDuplicates[compTestFields[compTestDDB, "Directions"]],
+      compTestFields[compTestDDB, "DirectionSlot"],
+      compTestFields[compTestDDB, "BaseSlot"],
+      compTestFields[compTestDDB, "Slot"] === 3 compTestFields[compTestDDB, "DirectionSlot"] + compTestFields[compTestDDB, "BaseSlot"]
+    },
+    {
+      Flatten[Table[{d}, {d, 3}, {6}], 1],
+      Flatten[Table[d, {d, 0, 2}, {6}]],
+      Flatten[Table[Range[0, 5], {3}]],
+      {{1, 1}, {1, 2}, {1, 3}, {2, 2}, {2, 3}, {3, 3}},
+      Flatten[Table[d, {d, 0, 5}, {3}]],
+      Flatten[Table[Range[0, 2], {6}]],
+      True
+    },
+    TestID -> "Bind-DerivativeComponentKeepsItsSplit"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a time derivative has the one direction {}, and a variable without a relation has no split *)
+    {
+      compTestFields[compTestDtB, "Directions"],
+      compTestFields[compTestDtB, "DirectionSlot"],
+      compTestFields[compTestDtB, "BaseSlot"],
+      Keys[First[VariableRecord[compTestG]["Components"]]]
+    },
+    {{{}, {}, {}}, {0, 0, 0}, {0, 1, 2}, {"Comp", "Indices", "Slot", "Name", "Expr"}},
+    TestID -> "Bind-TimeDerivativeAndNoRelationSplits"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the split reads the record of the derivative alone, so the variable a relation names need not be bound *)
+    {compTestFields[compTestDUB, "Indices"], compTestFields[compTestDUB, "BaseSlot"]},
+    {Flatten[Table[{d, c}, {d, 3}, {c, 3}], 1], Flatten[Table[Range[0, 2], {3}]]},
+    TestID -> "Bind-DerivativeOfUnboundVariableSplits"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a derivative component differentiates the component at its "BaseSlot", the one at its trailing indices *)
     {
       BaseComponent[ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]], VariableRecord[compTestG]]["Name"],
       BaseComponent[ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]], VariableRecord[compTestB]]["Name"],
@@ -1276,18 +1364,19 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a derivative without the symmetry of its variable has components the variable has none for *)
+    (* a derivative that leaves its symmetry out is bound with the one its relation gives: *)
+    (* the components, the index layout and the differentiated components of the spec that states it, *)
+    (* and xAct has the symmetry, so a dependent component gives the independent one (the tile point index is empty here) *)
     {
-      BaseComponent[ComponentRecord[compTestDGn[{1, -testCart}, {1, -testCart}, {2, -testCart}]], VariableRecord[compTestG]]["Name"],
-      Catch[
-        BaseComponent[ComponentRecord[compTestDGn[{1, -testCart}, {2, -testCart}, {1, -testCart}]], VariableRecord[compTestG]];
-        "NoThrow",
-        GeneratoFailure
-      ]
+      VariableRecord[compTestDGn]["Pairs"],
+      compTestFields[compTestDGn, "Indices"] === compTestFields[compTestDG, "Indices"],
+      compTestSuffixes[compTestDGn] === compTestSuffixes[compTestDG],
+      BaseComponent[#, VariableRecord[compTestG]]["Name"]& /@ VariableRecord[compTestDGn]["Components"] ===
+        Flatten[Table[compTestFields[compTestG, "Name"], {3}]],
+      compTestDGn[{1, -testCart}, {3, -testCart}, {2, -testCart}] // ToValues // ToString
     },
-    {"compTestG12", $Failed},
-    {BaseComponent::EComponent},
-    TestID -> "BaseComponent-NoSuchComponent-Stops"
+    {{{2, 3, 1}}, True, True, True, "compTestDGn123"},
+    TestID -> "Bind-DerivativeWithoutStatedSymmetry"
   ]
 ];
 
@@ -1332,7 +1421,7 @@ AppendTo[$AllTests,
       },
       True
     },
-    TestID -> "PrintCalls-HandTheBaseRecord"
+    TestID -> "PrintCalls-RecordLeadsToTheBase"
   ]
 ];
 

@@ -34,9 +34,9 @@ DeclareAssignPlain::usage = "DeclareAssignPlain[statement] is a \"Store\" format
 
 DeclareAssign::usage = "DeclareAssign[statement] is a \"Store\" formatter: \"const\", the temporary type and the bare name of the component, \"=\", the right-hand side, \";\".";
 
-IndexSuffix::usage = "IndexSuffix[variable, component, base] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[v mod N][v div N]\" for a derivative of a variable with N components. base is the record DerivativeOf names. A formatter calls it on the \"Variable\", \"Component\" and \"Base\" of its statement.";
+IndexSuffix::usage = "IndexSuffix[variable, component] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[c][d]\" for a derivative, where c is the slot of the component it differentiates and d the slot of its direction, or \"[d]\" when the variable it differentiates is a scalar. A formatter calls it on the \"Variable\" and \"Component\" of its statement.";
 
-BaseComponent::usage = "BaseComponent[component, base] returns the component record of base that a component of one of its derivatives differentiates: the one at the trailing indices.";
+BaseComponent::usage = "BaseComponent[component, base] returns the component record of base that a component of one of its derivatives differentiates: the one at the \"BaseSlot\" of the component. base is the record the relation of its variable names.";
 
 Begin["`Private`"];
 
@@ -94,55 +94,46 @@ Protect[Assign, AddAssign, DeclareAssignPlain, DeclareAssign];
 (*
   IndexSuffix - the layout rule: where a component is in the storage of its variable.
 
-    v = the component's slot, N = the number of independent components of
-    the variable it is a derivative of
+    v = the component's slot
+    c = the slot of the component it differentiates, d = the slot of its
+    direction
 
     no DerivativeOf:   ""  for a scalar, [v] otherwise
-    DerivativeOf:      [v] when N is 1, [v mod N][v div N] otherwise
+    DerivativeOf:      [d] for the derivative of a scalar, [c][d] otherwise
 
-  The derivative slots lead, so v = N d + c for the derivative index d and
-  the component c of the differentiated variable, and the index is [c][d].
+  c and d are fields of the component record, "BaseSlot" and
+  "DirectionSlot", which the binding writes when it reads the components
+  of a derivative as directions times components (ComponentSplits in
+  Component.wl). Nothing here takes a slot apart.
+  A derivative of a scalar is one whose slots are all derivative slots,
+  which its own record says: the rule reads no other record.
   A time derivative has the components of its variable and is laid out like
   it, so TimeDerivativeOf plays no part here.
 *)
-IndexSuffix[variable_Association, component_Association, base_] :=
-  With[{slot = component["Slot"]},
-    If[variable["DerivativeOf"] === None,
-      If[variable["Slots"] === {},
-        ""
-        ,
-        "[" <> ToString[slot] <> "]"
-      ]
+IndexSuffix[variable_Association, component_Association] :=
+  If[variable["Relation"] =!= "DerivativeOf",
+    If[variable["Slots"] === {},
+      ""
       ,
-      With[{count = Length[base["Components"]]},
-        If[count == 1,
-          "[" <> ToString[slot] <> "]"
-          ,
-          "[" <> ToString[Mod[slot, count]] <> "][" <> ToString[Quotient[slot, count]] <> "]"
-        ]
-      ]
+      "[" <> ToString[component["Slot"]] <> "]"
+    ]
+    ,
+    If[Length[variable["Slots"]] == variable["Order"],
+      "[" <> ToString[component["DirectionSlot"]] <> "]"
+      ,
+      "[" <> ToString[component["BaseSlot"]] <> "][" <> ToString[component["DirectionSlot"]] <> "]"
     ]
   ];
 
 Protect[IndexSuffix];
 
 (*
-  BaseComponent - the component a derivative component differentiates.
-  The slots of the differentiated variable are the trailing ones, so its
-  component is the one at the trailing indices: dgamt123 differentiates
-  gamt23. A derivative declared with less symmetry than its variable has
-  components for which there is none, say dgamt132.
+  BaseComponent - the component a derivative component differentiates:
+  dgamt123 differentiates gamt23. The component record names it by its
+  slot, "BaseSlot", and a slot counts the components of base from 0.
 *)
 BaseComponent[component_Association, base_Association] :=
-  Module[{indices = Take[component["Indices"], -Length[base["Slots"]]], basecomponent},
-    basecomponent = SelectFirst[base["Components"], #["Indices"] === indices&, None];
-    If[basecomponent === None,
-      Stop[BaseComponent::EComponent, component["Name"], base["Head"], indices]
-    ];
-    basecomponent
-  ];
-
-BaseComponent::EComponent = "`1` is a derivative of the component of `2` at the indices `3`, and `2` has no independent component there. Declare the derivative with the symmetry of `2`.";
+  base["Components"][[component["BaseSlot"] + 1]];
 
 Protect[BaseComponent];
 
@@ -234,7 +225,7 @@ Formatter[table_Association, statement_Association] :=
 $RelationPhrase = <|"DerivativeOf" -> "derivative", "TimeDerivativeOf" -> "time derivative"|>;
 
 RequireRelation[variable_Association, relation_String, mode_String] :=
-  If[Lookup[variable, relation, None] === None,
+  If[variable["Relation"] =!= relation,
     Stop[RequireRelation::EMissing, variable["Head"], mode, relation, $RelationPhrase[relation]]
   ];
 
