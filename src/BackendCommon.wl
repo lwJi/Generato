@@ -152,8 +152,10 @@ Protect[PrintEquationByMode];
     no DerivativeOf:   ""  for a scalar, [v] otherwise
     DerivativeOf:      [v] when N is 1, [v mod N][v div N] otherwise
 
-  The derivative slots lead, so v = N d + c for the derivative index d and
-  the component c of the differentiated variable, and the index is [c][d].
+  The derivative slots lead and the slots after them are those of the
+  differentiated variable, with its symmetry (RelationShape in Variable.wl),
+  so v = N d + c for the derivative index d and the component c of that
+  variable, and the index is [c][d].
   A time derivative has the components of its variable and is laid out like
   it, so TimeDerivativeOf plays no part here.
 *)
@@ -182,8 +184,9 @@ Protect[IndexSuffix];
   BaseComponent - the component a derivative component differentiates.
   The slots of the differentiated variable are the trailing ones, so its
   component is the one at the trailing indices: dgamt123 differentiates
-  gamt23. A derivative declared with less symmetry than its variable has
-  components for which there is none, say dgamt132.
+  gamt23. The declaration gives a derivative the slots and the symmetry of
+  its variable, so the component is there for the base its record names; a
+  record that is not the base of the component stops the run.
 *)
 BaseComponent[component_Association, base_Association] :=
   Module[{indices = Take[component["Indices"], -Length[base["Slots"]]], basecomponent},
@@ -194,7 +197,7 @@ BaseComponent[component_Association, base_Association] :=
     basecomponent
   ];
 
-BaseComponent::EComponent = "`1` is a derivative of the component of `2` at the indices `3`, and `2` has no independent component there. Declare the derivative with the symmetry of `2`.";
+BaseComponent::EComponent = "`1` is a derivative of the component of `2` at the indices `3`, and `2` has no independent component there.";
 
 Protect[BaseComponent];
 

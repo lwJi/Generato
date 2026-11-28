@@ -2,7 +2,8 @@
 
 (* VariableTests.wl *)
 (* Unit tests for Generato`Variable`: a var spec becomes a variable record and an xAct tensor *)
-(* Tests: ParseVar, DefineTensor, DefTensors, DeclaredVariable, RecordBinding, and the relations DerivativeOf and TimeDerivativeOf *)
+(* Tests: ParseVar, DefineTensor, DefTensors, DeclaredVariable, RecordBinding, and the relations DerivativeOf and TimeDerivativeOf, *)
+(* with the shape a relation gives the variable that declares it *)
 (* The store of the records lasts as long as the kernel, like the xAct tensors, so each test uses heads of its own *)
 
 If[Environment["QUIET"] =!= "1", Print["Loading VariableTests.wl..."]];
@@ -36,7 +37,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a vector with a print name *)
     ParseVar[{varTestVec[i], PrintAs -> "vtv"}],
-    <|"Head" -> varTestVec, "Name" -> "varTestVec", "Slots" -> {i}, "Symmetry" -> None, "Pairs" -> {}, "PrintAs" -> "vtv", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
+    <|"Head" -> varTestVec, "Name" -> "varTestVec", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "vtv", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
     TestID -> "ParseVar-Vector-Record"
   ]
 ];
@@ -45,16 +46,16 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a scalar has no slots, and a field the spec does not state is None *)
     ParseVar[{varTestScalar[]}],
-    <|"Head" -> varTestScalar, "Name" -> "varTestScalar", "Slots" -> {}, "Symmetry" -> None, "Pairs" -> {}, "PrintAs" -> None, "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
+    <|"Head" -> varTestScalar, "Name" -> "varTestScalar", "Slots" -> {}, "Pairs" -> {}, "PrintAs" -> None, "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
     TestID -> "ParseVar-Scalar-Record"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the symmetry is kept as stated, and normalised to a pair of slots *)
+    (* the symmetry is kept as the pair of slots it names *)
     ParseVar[{varTestSym[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vts"}],
-    <|"Head" -> varTestSym, "Name" -> "varTestSym", "Slots" -> {-i, -j}, "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "vts", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
+    <|"Head" -> varTestSym, "Name" -> "varTestSym", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "vts", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
     TestID -> "ParseVar-Symmetric-Record"
   ]
 ];
@@ -63,7 +64,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the features of a var spec come in any order *)
     ParseVar[{PrintAs -> "order", Symmetric[{-i, -j}], varTestOrder[-i, -j]}],
-    <|"Head" -> varTestOrder, "Name" -> "varTestOrder", "Slots" -> {-i, -j}, "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "order", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
+    <|"Head" -> varTestOrder, "Name" -> "varTestOrder", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "order", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
     TestID -> "ParseVar-OrderIndependence"
   ]
 ];
@@ -86,7 +87,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a rule is told apart by its key: DerivativeOf names the variable a derivative is taken of *)
     ParseVar[{varTestD[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> varTestBase, PrintAs -> "d"}],
-    <|"Head" -> varTestD, "Name" -> "varTestD", "Slots" -> {-k, -i, -j}, "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{2, 3, 1}}, "PrintAs" -> "d",
+    <|"Head" -> varTestD, "Name" -> "varTestD", "Slots" -> {-k, -i, -j}, "Pairs" -> {{2, 3, 1}}, "PrintAs" -> "d",
       "DerivativeOf" -> varTestBase, "TimeDerivativeOf" -> None|>,
     TestID -> "ParseVar-DerivativeOf-Record"
   ]
@@ -96,7 +97,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* TimeDerivativeOf names the variable a time derivative is taken of; the relation is a rule like the print name, in any place *)
     ParseVar[{TimeDerivativeOf -> varTestBase, varTestDt[-i, -j], Symmetric[{-i, -j}]}],
-    <|"Head" -> varTestDt, "Name" -> "varTestDt", "Slots" -> {-i, -j}, "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> None,
+    <|"Head" -> varTestDt, "Name" -> "varTestDt", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> None,
       "DerivativeOf" -> None, "TimeDerivativeOf" -> varTestBase|>,
     TestID -> "ParseVar-TimeDerivativeOf-Record"
   ]
@@ -327,7 +328,7 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the symmetry reaches xAct as the spec states it *)
+    (* the symmetry reaches xAct, as the generating set the pairs spell *)
     DefineTensor[ParseVar[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}]];
     {xTensorQ[varDefTest2], varDefTest2[-j, -i] // ToCanonical},
     {True, varDefTest2[-i, -j]},
@@ -490,6 +491,112 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
+(* Test: DefineTensor - a relation gives the variable its shape *)
+(* ========================================= *)
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a spec leaves the symmetry out: derivative slots commute, and the slots after them have the symmetry of the variable *)
+    DefTensors[
+      {varShpDVec[-k, i], DerivativeOf -> varRelVec},
+      {varShpDSym[-k, -i, -j], DerivativeOf -> varRelSym},
+      {varShpDDScalar[-i, -j], DerivativeOf -> varRelScalar},
+      {varShpDDVec[-i, -j, k], DerivativeOf -> varRelVec},
+      {varShpDDSym[-l, -m, -i, -j], DerivativeOf -> varRelSym},
+      {varShpDtSym[-l, -m], TimeDerivativeOf -> varRelSym}
+    ];
+    DeclaredVariable[#]["Pairs"]& /@ {varShpDVec, varShpDSym, varShpDDScalar, varShpDDVec, varShpDDSym, varShpDtSym},
+    {{}, {{2, 3, 1}}, {{1, 2, 1}}, {{1, 2, 1}}, {{1, 2, 1}, {3, 4, 1}}, {{1, 2, 1}}},
+    TestID -> "DefineTensor-Relation-GivesTheSymmetry"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* xAct has the symmetry the relation gives, and a spec that states it is the same declaration *)
+    {
+      varShpDSym[-k, -j, -i] // ToCanonical,
+      varShpDDSym[-m, -l, -j, -i] // ToCanonical,
+      varShpDtSym[-j, -i] // ToCanonical,
+      SymmetryGroupOfTensor[varShpDSym] === SymmetryGroupOfTensor[varRelDSym],
+      DeclaredVariable[varShpDSym]["Pairs"] === DeclaredVariable[varRelDSym]["Pairs"]
+    },
+    {varShpDSym[-k, -i, -j], varShpDDSym[-l, -m, -i, -j], varShpDtSym[-i, -j], True, True},
+    TestID -> "DefineTensor-Relation-SymmetryReachesXAct"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a symmetry that is stated must be the one the relation gives: not a pair across the derivative slot, *)
+    (* and not another symmetry of the right pair. The var that fails is not declared *)
+    {
+      Catch[DefTensors[{varShpBad1[-k, -i, -j], Symmetric[{-k, -i}], DerivativeOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varShpBad2[-k, -i, -j], Antisymmetric[{-i, -j}], DerivativeOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      xTensorQ /@ {varShpBad1, varShpBad2},
+      DeclaredVariable[varShpBad1]
+    },
+    {$Failed, $Failed, {False, False}, Missing["NotDeclared", varShpBad1]},
+    {DefineTensor::ESymmetry, DefineTensor::ESymmetry},
+    TestID -> "DefineTensor-DerivativeOf-OtherSymmetry-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* derivative slots commute, and a time derivative has the symmetry of its variable *)
+    {
+      Catch[DefTensors[{varShpBad3[-k, -l, i], Antisymmetric[{-k, -l}], DerivativeOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varShpBad4[-i, -j], Antisymmetric[{-i, -j}], TimeDerivativeOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      xTensorQ /@ {varShpBad3, varShpBad4}
+    },
+    {$Failed, $Failed, {False, False}},
+    {DefineTensor::ESymmetry, DefineTensor::ESymmetry},
+    TestID -> "DefineTensor-Relation-OtherSymmetry-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the slots after the derivative slots are those of the variable: up or down, and spatial or not, under any letters *)
+    {
+      Catch[DefTensors[{varShpDown[-k, -i], DerivativeOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varShpLetter[-k, a], DerivativeOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      xTensorQ /@ {varShpDown, varShpLetter}
+    },
+    {$Failed, $Failed, {False, False}},
+    {DefineTensor::ESlots, DefineTensor::ESlots},
+    TestID -> "DefineTensor-DerivativeOf-OtherSlots-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the same holds for a time derivative, which has the slots of its variable *)
+    {
+      Catch[DefTensors[{varShpDtDown[-i], TimeDerivativeOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      xTensorQ[varShpDtDown]
+    },
+    {$Failed, False},
+    {DefineTensor::ESlots},
+    TestID -> "DefineTensor-TimeDerivativeOf-OtherSlots-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a derivative has one or two derivative slots *)
+    {
+      Catch[DefTensors[{varShpD3[-k, -l, -m], DerivativeOf -> varRelScalar}]; "NoThrow", GeneratoFailure],
+      xTensorQ[varShpD3]
+    },
+    {$Failed, False},
+    {DefineTensor::EDerivativeOf},
+    TestID -> "DefineTensor-DerivativeOf-Order3-Stops"
+  ]
+];
+
+(* ========================================= *)
 (* Test: DefTensors *)
 (* ========================================= *)
 
@@ -518,7 +625,7 @@ AppendTo[$AllTests,
       DeclaredVariable[varDefsTest2] === ParseVar[{varDefsTest2[-i, -j], Symmetric[{-i, -j}]}]
     },
     {
-      <|"Head" -> varDefsTest1, "Name" -> "varDefsTest1", "Slots" -> {i}, "Symmetry" -> None, "Pairs" -> {}, "PrintAs" -> "a", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
+      <|"Head" -> varDefsTest1, "Name" -> "varDefsTest1", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "a", "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>,
       True
     },
     TestID -> "DefTensors-DeclaredHasARecordWithoutStorage"
@@ -558,7 +665,7 @@ AppendTo[$AllTests,
     DefTensors[{varStoreTest1[i], PrintAs -> "s1"}];
     RecordBinding[varStoreTest1, "Temp", {<|"Slot" -> 0|>}];
     DeclaredVariable[varStoreTest1],
-    <|"Head" -> varStoreTest1, "Name" -> "varStoreTest1", "Slots" -> {i}, "Symmetry" -> None, "Pairs" -> {}, "PrintAs" -> "s1", "DerivativeOf" -> None, "TimeDerivativeOf" -> None,
+    <|"Head" -> varStoreTest1, "Name" -> "varStoreTest1", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "s1", "DerivativeOf" -> None, "TimeDerivativeOf" -> None,
       "Storage" -> "Temp", "Components" -> {<|"Slot" -> 0|>}|>,
     TestID -> "RecordBinding-ExtendsTheDeclaredRecord"
   ]

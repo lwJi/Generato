@@ -277,7 +277,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the record holds what the declaration states, and the storage of the binding *)
     KeyDrop[VariableRecord[compTestM], "Components"],
-    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "DerivativeOf" -> None, "TimeDerivativeOf" -> None, "Storage" -> "Grid"|>,
+    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "DerivativeOf" -> None, "TimeDerivativeOf" -> None, "Storage" -> "Grid"|>,
     TestID -> "Bind-Record-DeclaredFactsAndStorage"
   ]
 ];
@@ -290,7 +290,7 @@ AppendTo[$AllTests,
       KeyDrop[DeclaredVariable[compTestM], {"Storage", "Components"}] === ParseVar[compTestGridVarlist[[2]]],
       Keys[DeclaredVariable[compTestM]]
     },
-    {True, True, {"Head", "Name", "Slots", "Symmetry", "Pairs", "PrintAs", "DerivativeOf", "TimeDerivativeOf", "Storage", "Components"}},
+    {True, True, {"Head", "Name", "Slots", "Pairs", "PrintAs", "DerivativeOf", "TimeDerivativeOf", "Storage", "Components"}},
     TestID -> "Bind-ExtendsTheDeclaredRecord"
   ]
 ];
@@ -429,7 +429,7 @@ AppendTo[$AllTests,
     },
     {
       $Failed,
-      <|"Head" -> compTestD, "Name" -> "compTestD", "Slots" -> {i}, "Symmetry" -> None, "Pairs" -> {}, "PrintAs" -> None, "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>
+      <|"Head" -> compTestD, "Name" -> "compTestD", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> None, "DerivativeOf" -> None, "TimeDerivativeOf" -> None|>
     },
     {DefineTensor::EExists},
     TestID -> "Bind-ExistingTensor-Stops"
@@ -704,8 +704,8 @@ compTestDDVarlist =
 
 compTestDtVarlist = GridTensors[{compTestDtB[i], TimeDerivativeOf -> compTestB}];
 
-(* A derivative declared without the symmetry of its variable, and one of a variable that is not bound *)
-compTestOddVarlist = TempTensors[{compTestDGn[-k, -i, -j], DerivativeOf -> compTestG}];
+(* A derivative whose spec leaves the symmetry out, and one of a variable that is not bound *)
+compTestBareVarlist = TileTensors[{compTestDGn[-k, -i, -j], DerivativeOf -> compTestG}];
 
 DefTensors[{compTestUB[i]}];
 
@@ -816,18 +816,33 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a derivative without the symmetry of its variable has components the variable has none for *)
+    (* a derivative that leaves its symmetry out is bound with the one its relation gives: *)
+    (* the components, the index layout and the differentiated components of the spec that states it, *)
+    (* and xAct has the symmetry, so a dependent component gives the independent one (the tile point index is empty here) *)
     {
-      BaseComponent[ComponentRecord[compTestDGn[{1, -testCart}, {1, -testCart}, {2, -testCart}]], VariableRecord[compTestG]]["Name"],
-      Catch[
-        BaseComponent[ComponentRecord[compTestDGn[{1, -testCart}, {2, -testCart}, {1, -testCart}]], VariableRecord[compTestG]];
-        "NoThrow",
-        GeneratoFailure
-      ]
+      VariableRecord[compTestDGn]["Pairs"],
+      compTestFields[compTestDGn, "Indices"] === compTestFields[compTestDG, "Indices"],
+      compTestSuffixes[compTestDGn] === compTestSuffixes[compTestDG],
+      BaseComponent[#, VariableRecord[compTestG]]["Name"]& /@ VariableRecord[compTestDGn]["Components"] ===
+        Flatten[Table[compTestFields[compTestG, "Name"], {3}]],
+      compTestDGn[{1, -testCart}, {3, -testCart}, {2, -testCart}] // ToValues // ToString
     },
-    {"compTestG12", $Failed},
+    {{{2, 3, 1}}, True, True, True, "compTestDGn123"},
+    TestID -> "Bind-DerivativeWithoutStatedSymmetry"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a record that is not the base of the component has no component at its trailing indices *)
+    Catch[
+      BaseComponent[ComponentRecord[compTestDB[{2, -testCart}, {1, testCart}]], VariableRecord[compTestG]];
+      "NoThrow",
+      GeneratoFailure
+    ],
+    $Failed,
     {BaseComponent::EComponent},
-    TestID -> "BaseComponent-NoSuchComponent-Stops"
+    TestID -> "BaseComponent-NotTheBase-Stops"
   ]
 ];
 

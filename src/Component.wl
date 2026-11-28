@@ -32,8 +32,6 @@ BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variab
 
 PrintComponent::usage = "PrintComponent[coordinate, variable, component, extrareplacerules] prints one component record of a bound variable through the backend, as an initialization or as an equation.";
 
-Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
-
 Begin["`Private`"];
 
 (*
@@ -62,7 +60,7 @@ Protect[IndependentIndices];
   kept here.
 
     <|"Head" -> gam, "Name" -> "gam", "Slots" -> {-i, -j},                    declared
-      "Symmetry" -> Symmetric[{-i, -j}], "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "gam",
+      "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "gam",
       "DerivativeOf" -> None, "TimeDerivativeOf" -> None,
       "Storage" -> "Grid",                                                     bound
       "Components" -> {<|"Comp" -> gam[{1, -cart}, {1, -cart}], "Indices" -> {1, 1}, "Slot" -> 0,
@@ -188,6 +186,8 @@ ZeroValuedQ[slots_List, indices_List] :=
   BindVariable - declares one var, gives it storage and its component records.
   A var whose head is declared already cannot be bound yet: DefineTensor
   stops at a tensor that exists.
+  The record that is bound is the one DefineTensor stores, which has the
+  symmetry a declared relation gives it.
   The independent components are one filter over the index tuples, and the
   tuples with a 0 on a spatial slot are a second filter on the same list.
   xAct keeps one copy of what the records say: ToValues needs the rule from
@@ -202,7 +202,7 @@ BindVariable[binding_Symbol, storage_String, var_] :=
     If[BoundQ[DeclaredVariable[head]],
       Stop[MessageName[binding, "EBound"], head, DeclaredVariable[head]["Storage"]]
     ];
-    DefineTensor[variable];
+    variable = DefineTensor[variable];
     coordinate = GetDefaultChart[];
     indices = IndependentIndices[Length[slots], variable["Pairs"], ComponentIndexRange[]];
     components =
@@ -295,11 +295,6 @@ PrintComponent::EMode = "PrintMode unrecognized!";
 PrintComponent::EChart = "Variable `1` has no components in chart `2`: it is bound in the default chart.";
 
 Protect[PrintComponent];
-
-Is3DAbstractIndex[idx_] :=
-  Module[{},
-    LetterNumber[StringPart[ToString[idx /. {Times[-1, x_] :> x}], 1]] >= LetterNumber["i"]
-  ];
 
 End[];
 
