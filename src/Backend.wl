@@ -18,9 +18,9 @@ DefineBackend::usage = "DefineBackend[name, table] registers a backend under nam
 
 ResolveBackend::usage = "ResolveBackend[name] returns the table of a registered backend, merged key by key, down to the storage, with the backend it extends or with $BackendDefaults. The table carries \"Name\" -> name. It stops the run if no backend of that name is registered.";
 
-Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation.";
+Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation or the variable the relation names is not bound.";
 
-Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\" or \"TimeDerivativeOf\". Render hands formatter a statement only if its variable declares the relation, and stops the run at one that does not.";
+Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\" or \"TimeDerivativeOf\". Render hands formatter a statement only if its variable declares the relation and the statement has the record of the variable the relation names as \"Base\", and stops the run at one that does not. A formatter that is not marked does not read \"Base\".";
 
 RequireRelation::usage = "RequireRelation[variable, relation, mode] stops the run, with a pointer to the rule to add, if the variable record declares no relation of that name. mode is the mode it is loaded with.";
 
@@ -67,7 +67,9 @@ Protect[CText];
   "Kind" is "Load", which brings a component into scope, or "Store", which
   writes its equation; only a "Store" has "RHS". "Variable" and "Component"
   are the records binding wrote, "Base" is the record of the variable a
-  declared relation names, or None, and "Config" is the user configuration.
+  declared relation names, or None if the variable declares none or the one
+  it names is not bound, and "Config" is the user configuration. Only a
+  formatter marked with Requires reads "Base".
   A formatter is a function from one statement to its lines. It reads its
   argument and nothing else: it calls no getter and writes nothing, so it is
   tested by calling it on a literal record.
@@ -106,7 +108,8 @@ Protect[Assign, AddAssign, DeclareAssignPlain, DeclareAssign];
   of a derivative as directions times components (ComponentSplits in
   Component.wl). Nothing here takes a slot apart.
   A derivative of a scalar is one whose slots are all derivative slots,
-  which its own record says: the rule reads no other record.
+  which its own record says: the rule reads no other record, so the
+  variable a derivative names need not be bound for it to be laid out.
   A time derivative has the components of its variable and is laid out like
   it, so TimeDerivativeOf plays no part here.
 *)
@@ -221,6 +224,12 @@ Formatter[table_Association, statement_Association] :=
   variable does not declare the relation never reaches the formatter:
   RequireRelation stops the run with the rule to add. A relation is never
   read out of a name.
+
+  The mark is also the one place the variable a relation names is asked
+  for. A statement carries its record as "Base", or None when that variable
+  is not bound, and only a marked formatter reads it: Render stops at a
+  statement without the record before it applies one. A formatter that is
+  not marked prints a derivative whose variable is declared and not bound.
 *)
 $RelationPhrase = <|"DerivativeOf" -> "derivative", "TimeDerivativeOf" -> "time derivative"|>;
 
@@ -231,12 +240,17 @@ RequireRelation[variable_Association, relation_String, mode_String] :=
 
 RequireRelation::EMissing = "`1` is loaded with \"`2`\" but declares no `3`. Add `3` -> v to its declaration, where v is the variable `1` is the `4` of.";
 
+Requires::EBase = "`1` is loaded with \"`2`\", which reads the variable `3` -> `4` names, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
+
 Protect[Requires, RequireRelation];
 
-(* The lines a formatter gives a statement; one that is marked is given the statement after its relation is checked *)
+(* The lines a formatter gives a statement; one that is marked is given the statement after its relation and its base are checked *)
 FormatterLines[Requires[relation_String, formatter_], statement_Association] :=
-  Module[{},
-    RequireRelation[statement["Variable"], relation, statement["Mode"]];
+  Module[{variable = statement["Variable"]},
+    RequireRelation[variable, relation, statement["Mode"]];
+    If[!AssociationQ[statement["Base"]],
+      Stop[Requires::EBase, variable["Head"], statement["Mode"], relation, variable["Base"]]
+    ];
     formatter[statement]
   ];
 

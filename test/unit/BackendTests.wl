@@ -591,6 +591,34 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* a statement without the record of the variable its relation names stops at a marked formatter, *)
+    (* which is handed nothing; a formatter that is not marked is handed the same statement *)
+    backendTestCalled = {};
+    {
+      Catch[
+        Render[backendTestRequiring, {backendTestLoad["Derivs", "Temp", backendTestDMatrix, backendTestDMatrixComponent, None]}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        Render[backendTestRequiring, {backendTestLoad["Out", "Grid", backendTestDtMatrix, backendTestDtMatrixComponent, None]}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      backendTestCalled,
+      Render[
+        <|"Name" -> "backendTestLiteral", "Load" -> <|"Derivs" -> <|"Temp" -> backendTestMark["free"]|>|>|>,
+        {backendTestLoad["Derivs", "Temp", backendTestDMatrix, backendTestDMatrixComponent, None]}
+      ]
+    },
+    {$Failed, $Failed, {}, {"free backendTestDG213"}},
+    {Requires::EBase, Requires::EBase},
+    TestID -> "Requires-BaseNotBound-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* the mark is merged like any formatter, and a variant that replaces the leaf drops the requirement where it says so *)
     DefineBackend["backendTestRequires", KeyDrop[backendTestRequiring, "Name"]];
     DefineBackend["backendTestRequiresNot", <|"Extends" -> "backendTestRequires", "Load" -> <|"Derivs" -> <|"Temp" -> backendTestMark["free"]|>|>|>];

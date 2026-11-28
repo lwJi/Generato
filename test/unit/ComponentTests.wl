@@ -1288,15 +1288,10 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the variable a relation names must be bound when the relation is read *)
-    Catch[
-      BaseRecord[VariableRecord[compTestDUB]];
-      "NoThrow",
-      GeneratoFailure
-    ],
-    $Failed,
-    {VariableRecord::EUnbound},
-    TestID -> "BaseRecord-UnboundBase-Stops"
+    (* a relation to a variable that is not bound leads to no record, and following it does not stop the run *)
+    {VariableRecord[compTestDUB]["Base"], BaseRecord[VariableRecord[compTestDUB]]},
+    {compTestUB, None},
+    TestID -> "BaseRecord-UnboundBase-None"
   ]
 ];
 
@@ -1473,21 +1468,37 @@ SetEQN[compTestDUB[i_, j_], compTestDB[i, j]];
 AppendTo[$AllTests,
   VerificationTest[
     (* a Store statement carries the record a relation names, as a load is handed it; *)
-    (* so the variable the relation names must be bound when its derivative is stored *)
+    (* no store formatter reads it, so a derivative of a variable that is not bound is stored, with no record *)
     ResetContext[];
     {
       compTestWrite["compTestKeep", PrintEquations[{Mode -> "MainOut"}, compTestDtVarlist]],
       Union[#["Base"]& /@ compTestStatements] === {VariableRecord[compTestB]},
+      Length[compTestWrite["compTestKeep", PrintEquations[{Mode -> "Temp"}, compTestDUBVarlist]]],
+      Union[{#["Mode"], #["Base"]}& /@ compTestStatements]
+    },
+    {{"Out compTestDtB1", "Out compTestDtB2", "Out compTestDtB3"}, True, 9, {{"Temp", None}}},
+    TestID -> "PrintEquations-StatementCarriesTheBaseRecord"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a load whose formatter is not marked prints a derivative of a variable that is not bound; *)
+    (* one whose formatter is marked with Requires stops before the formatter is handed anything *)
+    ResetContext[];
+    {
+      Length[compTestWrite["compTestKeep", PrintInitializations[{Mode -> "Temp"}, compTestDUBVarlist]]],
+      Union[{#["Mode"], #["Base"]}& /@ compTestStatements],
       Catch[
-        compTestWrite["compTestKeep", PrintEquations[{Mode -> "Temp"}, compTestDUBVarlist]];
+        compTestWrite["compTestRelation", PrintInitializations[{Mode -> "Derivs"}, compTestDUBVarlist]];
         "NoThrow",
         GeneratoFailure
       ],
       compTestStatements
     },
-    {{"Out compTestDtB1", "Out compTestDtB2", "Out compTestDtB3"}, True, $Failed, {}},
-    {VariableRecord::EUnbound},
-    TestID -> "PrintEquations-StatementCarriesTheBaseRecord"
+    {9, {{"Temp", None}}, $Failed, {}},
+    {Requires::EBase},
+    TestID -> "PrintInitializations-BaseNotBound-StopsWhereItIsRead"
   ]
 ];
 
