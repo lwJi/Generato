@@ -21,8 +21,9 @@ GetGFIndexNameMix2nd::usage = "GetGFIndexNameMix2nd[index1, index2] creates mixe
 GetInterfaceName::usage = "GetInterfaceName[compname] returns the interface name for a component.";
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, extrareplacerules] computes the RHS value for an equation.";
 PrintEquationByMode::usage = "PrintEquationByMode[compToValue, rhssToValue, mainFormatter, tempFormatter] prints equation based on current EquationsMode. tempFormatter is optional (defaults to Automatic for standard Temp output).";
-GetTensorIndexSubbuf::usage = "GetTensorIndexSubbuf[len, varlistindex] computes subbuf string for tensor component indexing.";
-ExtractComponentInfo::usage = "ExtractComponentInfo[varinfo, compname] extracts {varlistindex, compToValue, varname, symmetry, len} for component initialization.";
+IndexSuffix::usage = "IndexSuffix[variable, component] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[c][d]\" for a derivative, where c is the slot of the component it differentiates and d the slot of its direction, or \"[d]\" when the variable it differentiates is a scalar.";
+BaseComponent::usage = "BaseComponent[component, base] returns the component record of base that a component of one of its derivatives differentiates: the one at the \"BaseSlot\" of the component. base is the record the relation of its variable names.";
+RequireRelation::usage = "RequireRelation[variable, relation, mode] stops the run, with a pointer to the rule to add, if the variable record declares no relation of that name. mode is the mode it is loaded with.";
 
 Begin["`Private`"];
 
@@ -143,73 +144,67 @@ PrintEquationByMode::EMode = "PrintEquationByMode: EquationsMode unrecognized!";
 Protect[PrintEquationByMode];
 
 (*
-  GetTensorIndexSubbuf - Computes subbuf string for tensor component indexing
-  This handles the common Scal/Vect/Smat pattern using varlistindex with
-  bracket notation. Used by AMReX.
-  Note: CarpetXGPU and Nmesh have different indexing schemes
-  and do not use this function.
+  IndexSuffix - the layout rule: where a component is in the storage of its variable.
 
-  For "Scal" TensorType, any tensor length is handled with simple [varlistindex]
-  because TensorType=Scal means each component is treated as independent scalar.
+    v = the component's slot
+    c = the slot of the component it differentiates, d = the slot of its
+    direction
+
+    no DerivativeOf:   ""  for a scalar, [v] otherwise
+    DerivativeOf:      [d] for the derivative of a scalar, [c][d] otherwise
+
+  c and d are fields of the component record, "BaseSlot" and
+  "DirectionSlot", which the binding writes when it reads the components
+  of a derivative as directions times components (ComponentSplits in
+  Component.wl). Nothing here takes a slot apart.
+  A derivative of a scalar is one whose slots are all derivative slots,
+  which its own record says: the rule reads no other record, so the
+  variable a derivative names need not be bound for it to be laid out.
+  A time derivative has the components of its variable and is laid out like
+  it, so TimeDerivativeOf plays no part here.
 *)
-GetTensorIndexSubbuf[len_Integer, varlistindex_Integer] :=
-  Module[{tensorType = GetTensorType[]},
-    Which[
-      tensorType === "Scal",
-        (* Scal treats all components as independent scalars *)
-        If[len == 0, "", "[" <> ToString[varlistindex] <> "]"],
-      tensorType === "Vect",
-        Which[
-          len == 1, "[" <> ToString[varlistindex] <> "]",
-          len == 2,
-            "[" <> ToString[Quotient[varlistindex, 3]] <> "]["
-                <> ToString[Mod[varlistindex, 3]] <> "]",
-          len == 3,
-            "[" <> ToString[Quotient[varlistindex, 3]] <> "]["
-                <> ToString[Mod[varlistindex, 3]] <> "]",
-          True, Stop[GetTensorIndexSubbuf::ELength]
-        ],
-      tensorType === "Smat",
-        Which[
-          len == 2, "[" <> ToString[varlistindex] <> "]",
-          len == 3,
-            "[" <> ToString[Quotient[varlistindex, 6]] <> "]["
-                <> ToString[Mod[varlistindex, 6]] <> "]",
-          len == 4,
-            "[" <> ToString[Quotient[varlistindex, 6]] <> "]["
-                <> ToString[Mod[varlistindex, 6]] <> "]",
-          True, Stop[GetTensorIndexSubbuf::ELength]
-        ],
-      True,
-        Stop[GetTensorIndexSubbuf::ETensorType]
+IndexSuffix[variable_Association, component_Association] :=
+  If[variable["Relation"] =!= "DerivativeOf",
+    If[variable["Slots"] === {},
+      ""
+      ,
+      "[" <> ToString[component["Slot"]] <> "]"
+    ]
+    ,
+    If[Length[variable["Slots"]] == variable["Order"],
+      "[" <> ToString[component["DirectionSlot"]] <> "]"
+      ,
+      "[" <> ToString[component["BaseSlot"]] <> "][" <> ToString[component["DirectionSlot"]] <> "]"
     ]
   ];
 
-GetTensorIndexSubbuf::ELength = "GetTensorIndexSubbuf: Unsupported tensor rank for tensor type.";
-GetTensorIndexSubbuf::ETensorType = "GetTensorIndexSubbuf: Unknown tensor type.";
-
-Protect[GetTensorIndexSubbuf];
+Protect[IndexSuffix];
 
 (*
-  ExtractComponentInfo - Extracts common component information for initialization
-  Returns: {varlistindex, compToValue, varname, symmetry, len}
-
-  Previously duplicated pattern in all 6 backends:
-    varlistindex = GetMapComponentToVarlist[][compname];
-    compToValue = compname // ToValues;
-    {varname, symmetry} = varinfo;
-    len = Length[varname];
+  BaseComponent - the component a derivative component differentiates:
+  dgamt123 differentiates gamt23. The component record names it by its
+  slot, "BaseSlot", and a slot counts the components of base from 0.
 *)
-ExtractComponentInfo[varinfo_, compname_] :=
-  Module[{varlistindex, compToValue, varname, symmetry, len},
-    varlistindex = GetMapComponentToVarlist[][compname];
-    compToValue = compname // ToValues;
-    {varname, symmetry} = varinfo;
-    len = Length[varname];
-    {varlistindex, compToValue, varname, symmetry, len}
+BaseComponent[component_Association, base_Association] :=
+  base["Components"][[component["BaseSlot"] + 1]];
+
+Protect[BaseComponent];
+
+(*
+  RequireRelation - a load that reads a relation needs it declared.
+  A relation is never read out of a name, so a variable that is loaded as a
+  derivative and declares none stops the run.
+*)
+$RelationPhrase = <|"DerivativeOf" -> "derivative", "TimeDerivativeOf" -> "time derivative"|>;
+
+RequireRelation[variable_Association, relation_String, mode_String] :=
+  If[variable["Relation"] =!= relation,
+    Stop[RequireRelation::EMissing, variable["Head"], mode, relation, $RelationPhrase[relation]]
   ];
 
-Protect[ExtractComponentInfo];
+RequireRelation::EMissing = "`1` is loaded with \"`2`\" but declares no `3`. Add `3` -> v to its declaration, where v is the variable `1` is the `4` of.";
+
+Protect[RequireRelation];
 
 End[];
 
