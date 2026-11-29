@@ -769,10 +769,15 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a bound scalar is not taken for one: its C expression may be its own head with a point index *)
+    (* the C expression of a bound scalar is its head with the point index as a part, which is C code. The head *)
+    (* of a tensor applied to anything is none: to component indices, to nothing, or to what is no index *)
     ResetContext[];
-    Sort /@ NonCParts /@ {progTestS[ijk] + 2 progTestU1, progTestDN[] + progTestD[{1, testCart}]},
-    {{}, Sort[{progTestDN[], progTestD[{1, testCart}]}]},
+    Sort /@ NonCParts /@ {
+      progTestS[[ijk]] + 2 progTestU1,
+      progTestDN[] + progTestD[{1, testCart}],
+      progTestS[ijk] + progTestU[1]
+    },
+    {{}, Sort[{progTestDN[], progTestD[{1, testCart}]}], Sort[{progTestS[ijk], progTestU[1]}]},
     TestID -> "NonCParts-ATensorWithComponentIndicesOrNone"
   ]
 ];

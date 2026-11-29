@@ -40,7 +40,7 @@ CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to ve
 
 SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
 
-NonCParts::usage = "NonCParts[rhs] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none: a tensor on indices of any kind, say wU[{1, cart}] or uU[j], a scalar with none, wS[], an expression whose head is no symbol, such as a derivative, CD[{1, -cart}][phi], a function of Wolfram or of xAct that C text is not written for, If[c > 0, a, b], and Null. It returns {} if all of the right-hand side is C code.";
+NonCParts::usage = "NonCParts[rhs] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none: the head of a tensor applied to anything, say wU[{1, cart}], uU[j] or uU[1], or to nothing, wS[], an expression whose head is no symbol, such as a derivative, CD[{1, -cart}][phi], a function of Wolfram or of xAct that C text is not written for, If[c > 0, a, b], and Null. It returns {} if all of the right-hand side is C code.";
 
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
 
@@ -291,21 +291,23 @@ Protect[ComputeRHSValue];
     none: it is what a right-hand side that ends in ";" evaluates to;
   - head[arguments] whose head is a symbol and whose arguments are C code,
     where the head is a numeric one (NumericHeadQ) or belongs to neither
-    Wolfram nor xAct:
-    the C expression of a component, gam11[ijk], or a function of the C code.
+    Wolfram nor xAct: a function of the C code.
     A function of Wolfram that is still there was left unevaluated, say an If
     whose condition is neither True nor False;
-  - and no tensor on indices of any kind, or on none. ToValues puts the C
-    expression of a component in its place, and the values are written where
-    a variable is bound (BindVariable in Component.wl). A tensor that is
-    still there on component indices, or a scalar, was given no value: it is
-    a variable that is declared and not bound, or a tensor defined outside
-    Generato that ComponentValue was not called for. One on an abstract
-    index is on an index the left-hand side does not name, which is no
-    dummy, so no component was put in its place. What an index is, is asked
-    of xAct: GIndexQ is its test of an index of any kind. The C expression
-    of a bound scalar may be its own head with a point index, s[ijk], which
-    is no index, so it is not taken for one.
+  - and never the head of a tensor applied to anything, or to nothing.
+    ToValues puts the C expression of a component in its place, and the
+    values are written where a variable is bound (BindVariable in
+    Component.wl). A tensor that is still there on component indices, or a
+    scalar, was given no value: it is a variable that is declared and not
+    bound, or a tensor defined outside Generato that ComponentValue was not
+    called for. One on an abstract index is on an index the left-hand side
+    does not name, which is no dummy, so no component was put in its place.
+    One on anything else, uU[1], is no component at all. The C expression of
+    a component is never of this shape: it is a name of its own, gam11, or
+    for a scalar the head alone, s, and a point index is written after it as
+    a part, gam11[[ijk]] or s[[ijk]] (NewComponentRecord in Component.wl).
+    A point index set as "[ijk]" would make a bound scalar read s[ijk],
+    which stops here; every script sets it as a part, or as "".
   An expression whose head is no symbol is no C code, as C has no call of a
   call: that is every derivative, CD[{1, -cart}][phi] or LieD[uU[k]][phi],
   and none of them is named here. A derivative an equation reads is a
@@ -337,7 +339,7 @@ NonCParts[_?AtomQ] :=
   {};
 
 NonCParts[expr : head_Symbol[arguments___]] :=
-  If[CHeadQ[head] && !(xTensorQ[head] && AllTrue[{arguments}, GIndexQ]),
+  If[CHeadQ[head] && !xTensorQ[head],
     Join @@ (NonCParts /@ {arguments})
     ,
     {expr}
