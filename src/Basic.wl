@@ -40,6 +40,8 @@ CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to ve
 
 SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
 
+UnvaluedComponents::usage = "UnvaluedComponents[rhs] returns the components an evaluated right-hand side still holds in xAct's notation, say wU[{1, cart}] or the scalar wS[]: the ones that have no value, {} if every component became its C expression.";
+
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
 
 GetGFIndexName::usage = "GetGFIndexName[index] converts integer index to GF index name (p1, m1, c0, etc.).";
@@ -277,6 +279,23 @@ ComputeRHSValue[coordinate_, compname_, suffix_String, extrareplacerules_] :=
   ];
 
 Protect[ComputeRHSValue];
+
+(*
+  UnvaluedComponents - the components an evaluated right-hand side still reads.
+  ToValues puts the C expression of a component in its place, and the values
+  are written where a variable is bound (BindVariable in Component.wl). A
+  tensor that is still there with component indices, or a scalar with none,
+  is one nothing gave a value: a variable that is declared and not bound, or
+  a tensor defined outside Generato that ComponentValue was not called for.
+  It is no C code.
+  The C expression of a bound scalar may be its own head with a point index,
+  s[ijk], which is no component index, so it is not taken for one.
+    uU1 + wU[{1, cart}] + wS[]  ->  {wU[{1, cart}], wS[]}
+*)
+UnvaluedComponents[rhs_] :=
+  Cases[{rhs}, _Symbol?xTensorQ[{_Integer, _}...], Infinity];
+
+Protect[UnvaluedComponents];
 
 (*
   The three functions below name a grid function at a stencil point and a

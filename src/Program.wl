@@ -279,6 +279,13 @@ ReportProblems[problems_List] :=
   rule of the equation matches. Its right-hand side then evaluates to
   itself, the symbol RHSOf names applied to the component, which is no C
   code; the run stops at the first one.
+
+  A right-hand side may also read a component that has no value: one of a
+  variable that is declared and not bound, or of a tensor defined outside
+  Generato (UnvaluedComponents in Basic.wl). It is left in the right-hand
+  side as it is, which is no C code either, and which variables an equation
+  reads is not known before it is evaluated, so the run stops here too, at
+  the first one.
 *)
 ComponentStatement[config_Association, node_Association, variable_Association, component_Association] :=
   If[node["Kind"] === "Load",
@@ -287,6 +294,11 @@ ComponentStatement[config_Association, node_Association, variable_Association, c
     With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], variable["Chart"], variable, component, node["Rules"]]},
       If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], node["Suffix"]]],
         Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
+      ];
+      With[{unvalued = UnvaluedComponents[statement["RHS"]]},
+        If[unvalued =!= {},
+          Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[First[unvalued]]]
+        ]
       ];
       statement
     ]
@@ -350,6 +362,8 @@ Generate::EEquation = "Node `1`: no equation is set for `2``3`.";
 Generate::EProblems = "`1` `2` in the program, nothing was generated.";
 
 Generate::ENoRule = "Node `1`: the equation set for `3``4` gives the component `2` no right-hand side: no rule of it matches the component.";
+
+Generate::ENoValue = "Node `1`: the right-hand side of `2` reads `3`, which has no value. A variable has values once it is bound, with GridTensors, TileTensors or TempTensors, and a tensor defined outside Generato once ComponentValue gives it them.";
 
 Protect[Generate];
 

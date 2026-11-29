@@ -20,6 +20,8 @@ CarpetXGPU:testModule:.hxx
 CarpetXGPU:failBadVarSpec:.hxx:fails
 # A failure while a right-hand side is evaluated, after the program has passed its check
 CarpetXGPU:failInEquation:.hxx:fails
+# A failure while a right-hand side is evaluated: an equation reads a variable that is declared and not bound
+CarpetXGPU:failNoValue:.hxx:fails
 # A failure at the check of the program: "Derivs" on a variable that declares no DerivativeOf
 CarpetXGPU:failNoRelation:.hxx:fails
 # Probe 2: a failure at the check of the program, a mode the backend does not have

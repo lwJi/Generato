@@ -104,6 +104,7 @@ AppendTo[$AllTests,
         Generate::EEquation,
         Generate::EProblems,
         Generate::ENoRule,
+        Generate::ENoValue,
         TestEQN::EFailed
       ],
       Function[name, !StringQ[name], HoldFirst]

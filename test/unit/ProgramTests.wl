@@ -63,6 +63,15 @@ progTestCountedVarlist = TempTensors[{progTestW[i]}];
 (* A variable whose equation ends in a throw Generato did not raise *)
 progTestThrowingVarlist = TempTensors[{progTestX[i]}];
 
+(* Variables whose equations read a variable that is declared and not bound: a vector, and a scalar *)
+progTestDeclaredScalar = DefTensors[{progTestDN[]}];
+
+progTestNoValueVarlist = TempTensors[{progTestN[i]}, {progTestNS[]}];
+
+SetEQN[progTestN[i_], progTestS[] progTestD[i]];
+
+SetEQN[progTestNS[], 2 progTestDN[]];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -721,6 +730,34 @@ AppendTo[$AllTests,
     {{}, $Failed, False},
     {Generate::ENoRule},
     TestID -> "Generate-ComponentWithoutARightHandSide-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation may read a variable that is declared and not bound, which has no value to put in its place: *)
+    (* a component with its indices, or a scalar with none. The check cannot know it, and the run stops *)
+    (* at the first one when the right-hand sides are evaluated *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[progTestNoValueVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[Take[progTestNoValueVarlist, 1], "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[Drop[progTestNoValueVarlist, 1], "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {{}, $Failed, $Failed, False},
+    {Generate::ENoValue, Generate::ENoValue},
+    TestID -> "Generate-RightHandSideReadsAVariableWithoutAValue-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a bound scalar is not taken for one: its C expression may be its own head with a point index *)
+    ResetContext[];
+    Sort /@ UnvaluedComponents /@ {progTestS[ijk] + 2 progTestU1, progTestDN[] + progTestD[{1, testCart}]},
+    {{}, Sort[{progTestDN[], progTestD[{1, testCart}]}]},
+    TestID -> "UnvaluedComponents-ATensorWithComponentIndicesOrNone"
   ]
 ];
 
