@@ -40,7 +40,7 @@ CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to ve
 
 SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
 
-UnvaluedComponents::usage = "UnvaluedComponents[rhs] returns the components an evaluated right-hand side still holds in xAct's notation, say wU[{1, cart}] or the scalar wS[]: the ones that have no value, {} if every component became its C expression.";
+UnvaluedComponents::usage = "UnvaluedComponents[rhs] returns what an evaluated right-hand side still holds in xAct's notation: a tensor on indices of any kind, say wU[{1, cart}] or uU[j], a scalar with none, wS[], or a derivative, CD[{1, -cart}][phi]. These have no value, and it returns {} if all of the right-hand side became its C expression.";
 
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
 
@@ -281,19 +281,25 @@ ComputeRHSValue[coordinate_, compname_, suffix_String, extrareplacerules_] :=
 Protect[ComputeRHSValue];
 
 (*
-  UnvaluedComponents - the components an evaluated right-hand side still reads.
-  ToValues puts the C expression of a component in its place, and the values
-  are written where a variable is bound (BindVariable in Component.wl). A
-  tensor that is still there with component indices, or a scalar with none,
-  is one nothing gave a value: a variable that is declared and not bound, or
-  a tensor defined outside Generato that ComponentValue was not called for.
-  It is no C code.
-  The C expression of a bound scalar may be its own head with a point index,
-  s[ijk], which is no component index, so it is not taken for one.
-    uU1 + wU[{1, cart}] + wS[]  ->  {wU[{1, cart}], wS[]}
+  UnvaluedComponents - what an evaluated right-hand side still holds that
+  only xAct can read. ToValues puts the C expression of a component in its
+  place, and the values are written where a variable is bound (BindVariable
+  in Component.wl). What is still there on an index, or is a scalar with
+  none, is no C code:
+  - a tensor on component indices, or a scalar: nothing gave it a value. It
+    is a variable that is declared and not bound, or a tensor defined
+    outside Generato that ComponentValue was not called for;
+  - a tensor on an abstract index: the index is one the left-hand side does
+    not name, and it is no dummy, so no component was put in its place;
+  - a derivative, CD[{1, -cart}][phi]: nothing computes it. A derivative an
+    equation reads is a variable of its own, declared with DerivativeOf.
+  What an index is, is asked of xAct: GIndexQ is its test of an index of any
+  kind. The C expression of a bound scalar may be its own head with a point
+  index, s[ijk], which is no index, so it is not taken for one.
+    uU1 + wU[{1, cart}] + wS[] + uU[j]  ->  {wU[{1, cart}], wS[], uU[j]}
 *)
 UnvaluedComponents[rhs_] :=
-  Cases[{rhs}, _Symbol?xTensorQ[{_Integer, _}...], Infinity];
+  Cases[{rhs}, _Symbol?xTensorQ[___?GIndexQ] | _Symbol?CovDQ[__?GIndexQ][_], Infinity];
 
 Protect[UnvaluedComponents];
 

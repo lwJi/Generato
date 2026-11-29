@@ -280,12 +280,13 @@ ReportProblems[problems_List] :=
   itself, the symbol RHSOf names applied to the component, which is no C
   code; the run stops at the first one.
 
-  A right-hand side may also read a component that has no value: one of a
+  A right-hand side may also read what has no value: a component of a
   variable that is declared and not bound, or of a tensor defined outside
-  Generato (UnvaluedComponents in Basic.wl). It is left in the right-hand
-  side as it is, which is no C code either, and which variables an equation
-  reads is not known before it is evaluated, so the run stops here too, at
-  the first one.
+  Generato, a derivative, or a tensor on an index the left-hand side does
+  not name (UnvaluedComponents in Basic.wl). It is left in the right-hand
+  side as it is, which is no C code either, and what an equation reads is
+  not known before it is evaluated, so the run stops here too, at the
+  first one.
 *)
 ComponentStatement[config_Association, node_Association, variable_Association, component_Association] :=
   If[node["Kind"] === "Load",
@@ -363,7 +364,7 @@ Generate::EProblems = "`1` `2` in the program, nothing was generated.";
 
 Generate::ENoRule = "Node `1`: the equation set for `3``4` gives the component `2` no right-hand side: no rule of it matches the component.";
 
-Generate::ENoValue = "Node `1`: the right-hand side of `2` reads `3`, which has no value. A variable has values once it is bound, with GridTensors, TileTensors or TempTensors, and a tensor defined outside Generato once ComponentValue gives it them.";
+Generate::ENoValue = "Node `1`: the right-hand side of `2` reads `3`, which has no value. A variable has values once it is bound, with GridTensors, TileTensors or TempTensors, and a tensor defined outside Generato once ComponentValue gives it them. A derivative has none: declare a variable with DerivativeOf and read that. Nor has a tensor on an index the left-hand side does not name.";
 
 Protect[Generate];
 

@@ -72,6 +72,13 @@ SetEQN[progTestN[i_], progTestS[] progTestD[i]];
 
 SetEQN[progTestNS[], 2 progTestDN[]];
 
+(* Variables whose equations read what has no value though every variable in them is bound: a derivative, and a tensor on an index the left-hand side does not name *)
+progTestResidueVarlist = TempTensors[{progTestND[]}, {progTestNF[i]}];
+
+SetEQN[progTestND[], progTestU[k] testCD[-k][progTestS[]]];
+
+SetEQN[progTestNF[i_], progTestU[j]];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -758,6 +765,41 @@ AppendTo[$AllTests,
     Sort /@ UnvaluedComponents /@ {progTestS[ijk] + 2 progTestU1, progTestDN[] + progTestD[{1, testCart}]},
     {{}, Sort[{progTestDN[], progTestD[{1, testCart}]}]},
     TestID -> "UnvaluedComponents-ATensorWithComponentIndicesOrNone"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a tensor on an abstract index, up or down, and a derivative of what did become its C expression *)
+    ResetContext[];
+    UnvaluedComponents /@ {
+      2 progTestU[j],
+      progTestM[-j, -k],
+      progTestU1 testCD[{1, -testCart}][progTestS1]
+    },
+    {
+      {progTestU[j]},
+      {progTestM[-j, -k]},
+      {testCD[{1, -testCart}][progTestS1]}
+    },
+    TestID -> "UnvaluedComponents-AnAbstractIndexOrADerivative"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* every variable these equations read is bound, and the right-hand side is still no C code: one reads a *)
+    (* derivative, which nothing computes, and one a tensor on an index its left-hand side does not name *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[progTestResidueVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[Take[progTestResidueVarlist, 1], "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[Drop[progTestResidueVarlist, 1], "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {{}, $Failed, $Failed, False},
+    {Generate::ENoValue, Generate::ENoValue},
+    TestID -> "Generate-RightHandSideReadsADerivativeOrAStrayIndex-Stops"
   ]
 ];
 
