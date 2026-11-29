@@ -79,6 +79,15 @@ SetEQN[progTestND[], progTestU[k] testCD[-k][progTestS[]]];
 
 SetEQN[progTestNF[i_], progTestU[j]];
 
+(* Variables whose equations evaluate to what is no C code though nothing in them lacks a value: an If whose condition is neither True nor False, the Null of a body that ends in ";", and a Lie derivative, whose tensor on a stray index is in its head *)
+progTestNotCVarlist = TempTensors[{progTestCI[i]}, {progTestCN[i]}, {progTestCL[i]}];
+
+SetEQNDelayed[progTestCI[i_], If[progTestFlag > 0, progTestU[i], 2 progTestU[i]]];
+
+SetEQNDelayed[progTestCN[i_], (progTestU[i];)];
+
+SetEQN[{CheckRHS -> False}, progTestCL[i_], LieD[progTestU[k]][progTestS[]] progTestU[i]];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -762,9 +771,9 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a bound scalar is not taken for one: its C expression may be its own head with a point index *)
     ResetContext[];
-    Sort /@ UnvaluedComponents /@ {progTestS[ijk] + 2 progTestU1, progTestDN[] + progTestD[{1, testCart}]},
+    Sort /@ NonCParts /@ {progTestS[ijk] + 2 progTestU1, progTestDN[] + progTestD[{1, testCart}]},
     {{}, Sort[{progTestDN[], progTestD[{1, testCart}]}]},
-    TestID -> "UnvaluedComponents-ATensorWithComponentIndicesOrNone"
+    TestID -> "NonCParts-ATensorWithComponentIndicesOrNone"
   ]
 ];
 
@@ -772,7 +781,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a tensor on an abstract index, up or down, and a derivative of what did become its C expression *)
     ResetContext[];
-    UnvaluedComponents /@ {
+    NonCParts /@ {
       2 progTestU[j],
       progTestM[-j, -k],
       progTestU1 testCD[{1, -testCart}][progTestS1]
@@ -782,7 +791,7 @@ AppendTo[$AllTests,
       {progTestM[-j, -k]},
       {testCD[{1, -testCart}][progTestS1]}
     },
-    TestID -> "UnvaluedComponents-AnAbstractIndexOrADerivative"
+    TestID -> "NonCParts-AnAbstractIndexOrADerivative"
   ]
 ];
 
@@ -800,6 +809,69 @@ AppendTo[$AllTests,
     {{}, $Failed, $Failed, False},
     {Generate::ENoValue, Generate::ENoValue},
     TestID -> "Generate-RightHandSideReadsADerivativeOrAStrayIndex-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what C text is written for passes: a number, a rational among them, a name, an operator, a function CForm prints *)
+    (* under its own name, a component with its point index, and a function of the C code *)
+    ResetContext[];
+    NonCParts[progTestU1 / 2 + Sqrt[progTestS[[ijk]]] + Max[progTestU2, 3.5] + progTestCFunction[progTestU1, "text"]],
+    {},
+    TestID -> "NonCParts-CCodeHasNone"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a function of Wolfram that was left unevaluated, Null, and an expression whose head is no symbol: each is *)
+    (* returned whole, and what is beside it is C code *)
+    ResetContext[];
+    NonCParts /@ {
+      3 If[progTestFlag > 0, progTestU1, 2 progTestU1],
+      Null,
+      progTestU1 LieD[progTestU[j]][progTestS1]
+    },
+    {
+      {If[progTestFlag > 0, progTestU1, 2 progTestU1]},
+      {Null},
+      {LieD[progTestU[j]][progTestS1]}
+    },
+    TestID -> "NonCParts-AnUnevaluatedFunctionNullOrACompoundHead"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* every variable these equations read is bound and has its values, and the right-hand side is still no C code: *)
+    (* an If that was left unevaluated, and the Null of a body that ends in ";". Each was written to the file as it was *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[Take[progTestNotCVarlist, 2], "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[progTestNotCVarlist[[{1}]], "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[progTestNotCVarlist[[{2}]], "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {{}, $Failed, $Failed, False},
+    {Generate::ENoValue, Generate::ENoValue},
+    TestID -> "Generate-RightHandSideIsAnUnevaluatedIfOrNull-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Lie derivative is no C code, and the tensor on a stray index is in its head, where a search of the *)
+    (* arguments does not look: it was written to the file as LieD(uU(k))(phi) *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[progTestNotCVarlist[[{3}]], "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[progTestNotCVarlist[[{3}]], "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {{}, $Failed, False},
+    {Generate::ENoValue},
+    TestID -> "Generate-RightHandSideIsALieDerivative-Stops"
   ]
 ];
 

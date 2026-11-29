@@ -280,13 +280,13 @@ ReportProblems[problems_List] :=
   itself, the symbol RHSOf names applied to the component, which is no C
   code; the run stops at the first one.
 
-  A right-hand side may also read what has no value: a component of a
-  variable that is declared and not bound, or of a tensor defined outside
-  Generato, a derivative, or a tensor on an index the left-hand side does
-  not name (UnvaluedComponents in Basic.wl). It is left in the right-hand
-  side as it is, which is no C code either, and what an equation reads is
-  not known before it is evaluated, so the run stops here too, at the
-  first one.
+  A right-hand side may also hold what is no C code (NonCParts in Basic.wl):
+  a component of a variable that is declared and not bound, or of a tensor
+  defined outside Generato, a tensor on an index the left-hand side does
+  not name, a derivative, or an expression Wolfram left unevaluated. It is
+  left in the right-hand side as it is, and what an equation reads is not
+  known before it is evaluated, so the run stops here too, at the first
+  one.
 *)
 ComponentStatement[config_Association, node_Association, variable_Association, component_Association] :=
   If[node["Kind"] === "Load",
@@ -296,9 +296,9 @@ ComponentStatement[config_Association, node_Association, variable_Association, c
       If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], node["Suffix"]]],
         Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
       ];
-      With[{unvalued = UnvaluedComponents[statement["RHS"]]},
-        If[unvalued =!= {},
-          Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[First[unvalued]]]
+      With[{notc = NonCParts[statement["RHS"]]},
+        If[notc =!= {},
+          Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[First[notc]]]
         ]
       ];
       statement
@@ -364,7 +364,7 @@ Generate::EProblems = "`1` `2` in the program, nothing was generated.";
 
 Generate::ENoRule = "Node `1`: the equation set for `3``4` gives the component `2` no right-hand side: no rule of it matches the component.";
 
-Generate::ENoValue = "Node `1`: the right-hand side of `2` reads `3`, which has no value. A variable has values once it is bound, with GridTensors, TileTensors or TempTensors, and a tensor defined outside Generato once ComponentValue gives it them. A derivative has none: declare a variable with DerivativeOf and read that. Nor has a tensor on an index the left-hand side does not name.";
+Generate::ENoValue = "Node `1`: the right-hand side of `2` holds `3`, which is no C code. A tensor that is still there has no value: a variable has values once it is bound, with GridTensors, TileTensors or TempTensors, a tensor defined outside Generato once ComponentValue gives it them, and a tensor on an index the left-hand side does not name has none. A derivative has none either: declare a variable with DerivativeOf and read that. Anything else is an expression that was left unevaluated, or a function no C text is written for.";
 
 Protect[Generate];
 

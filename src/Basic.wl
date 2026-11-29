@@ -40,7 +40,7 @@ CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to ve
 
 SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
 
-UnvaluedComponents::usage = "UnvaluedComponents[rhs] returns what an evaluated right-hand side still holds in xAct's notation: a tensor on indices of any kind, say wU[{1, cart}] or uU[j], a scalar with none, wS[], or a derivative, CD[{1, -cart}][phi]. These have no value, and it returns {} if all of the right-hand side became its C expression.";
+NonCParts::usage = "NonCParts[rhs] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none: a tensor on indices of any kind, say wU[{1, cart}] or uU[j], a scalar with none, wS[], an expression whose head is no symbol, such as a derivative, CD[{1, -cart}][phi], a function of Wolfram or of xAct that C text is not written for, If[c > 0, a, b], and Null. It returns {} if all of the right-hand side is C code.";
 
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
 
@@ -281,27 +281,63 @@ ComputeRHSValue[coordinate_, compname_, suffix_String, extrareplacerules_] :=
 Protect[ComputeRHSValue];
 
 (*
-  UnvaluedComponents - what an evaluated right-hand side still holds that
-  only xAct can read. ToValues puts the C expression of a component in its
-  place, and the values are written where a variable is bound (BindVariable
-  in Component.wl). What is still there on an index, or is a scalar with
-  none, is no C code:
-  - a tensor on component indices, or a scalar: nothing gave it a value. It
-    is a variable that is declared and not bound, or a tensor defined
-    outside Generato that ComponentValue was not called for;
-  - a tensor on an abstract index: the index is one the left-hand side does
-    not name, and it is no dummy, so no component was put in its place;
-  - a derivative, CD[{1, -cart}][phi]: nothing computes it. A derivative an
-    equation reads is a variable of its own, declared with DerivativeOf.
-  What an index is, is asked of xAct: GIndexQ is its test of an index of any
-  kind. The C expression of a bound scalar may be its own head with a point
-  index, s[ijk], which is no index, so it is not taken for one.
+  NonCParts - the parts of an evaluated right-hand side that are no C code.
+  The question is asked of C and not of xAct: every clause says what C text
+  is written for, and what none of them names is returned. So a shape nobody
+  thought of stops the run where it would otherwise be written to the file.
+  C code is:
+  - a number, a string or a symbol, which is a name of the C code. Null is
+    none: it is what a right-hand side that ends in ";" evaluates to;
+  - head[arguments] whose head is a symbol and whose arguments are C code,
+    where the head is one of $CHeads or belongs to neither Wolfram nor xAct:
+    the C expression of a component, gam11[ijk], or a function of the C code.
+    A function of Wolfram that is still there was left unevaluated, say an If
+    whose condition is neither True nor False;
+  - and no tensor on indices of any kind, or on none. ToValues puts the C
+    expression of a component in its place, and the values are written where
+    a variable is bound (BindVariable in Component.wl). A tensor that is
+    still there on component indices, or a scalar, was given no value: it is
+    a variable that is declared and not bound, or a tensor defined outside
+    Generato that ComponentValue was not called for. One on an abstract
+    index is on an index the left-hand side does not name, which is no
+    dummy, so no component was put in its place. What an index is, is asked
+    of xAct: GIndexQ is its test of an index of any kind. The C expression
+    of a bound scalar may be its own head with a point index, s[ijk], which
+    is no index, so it is not taken for one.
+  An expression whose head is no symbol is no C code, as C has no call of a
+  call: that is every derivative, CD[{1, -cart}][phi] or LieD[uU[k]][phi],
+  and none of them is named here. A derivative an equation reads is a
+  variable of its own, declared with DerivativeOf.
     uU1 + wU[{1, cart}] + wS[] + uU[j]  ->  {wU[{1, cart}], wS[], uU[j]}
-*)
-UnvaluedComponents[rhs_] :=
-  Cases[{rhs}, _Symbol?xTensorQ[___?GIndexQ] | _Symbol?CovDQ[__?GIndexQ][_], Infinity];
 
-Protect[UnvaluedComponents];
+  $CHeads - the heads of Wolfram that CText writes as C: the operators, Part,
+  which is how a component names its point, and the functions CForm prints
+  under their own names. Sqrt and Exp are Power once they are evaluated. A
+  function that is missing here stops a run with Generate::ENoValue, and is
+  added here.
+*)
+$CHeads = {Plus, Times, Power, Part, Log, Sin, Cos, Tan, Csc, Sec, Cot, Sinh, Cosh, Tanh, ArcSin, ArcCos, ArcTan, Abs, Max, Min, Sign};
+
+CHeadQ[head_Symbol] :=
+  MemberQ[$CHeads, head] || !StringStartsQ[Context[head], "System`" | "xAct`"];
+
+NonCParts[Null] :=
+  {Null};
+
+NonCParts[_?AtomQ] :=
+  {};
+
+NonCParts[expr : head_Symbol[arguments___]] :=
+  If[CHeadQ[head] && !(xTensorQ[head] && AllTrue[{arguments}, GIndexQ]),
+    Join @@ (NonCParts /@ {arguments})
+    ,
+    {expr}
+  ];
+
+NonCParts[expr_] :=
+  {expr};
+
+Protect[NonCParts];
 
 (*
   The three functions below name a grid function at a stencil point and a
