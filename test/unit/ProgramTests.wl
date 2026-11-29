@@ -166,9 +166,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the options of a node are named once, with what a node without them means *)
-    {OptionValue[Load, {}, ChartName], OptionValue[Store, {}, {ChartName, SuffixName, ExtraReplaceRules}]},
-    {Automatic, {Automatic, "", {}}},
+    (* the options of a node are named once, with what a node without them means; a Load takes none *)
+    {Options[Load], OptionValue[Store, {}, {SuffixName, ExtraReplaceRules}]},
+    {{}, {"", {}}},
     TestID -> "Node-Options"
   ]
 ];
@@ -306,7 +306,7 @@ AppendTo[$AllTests,
       {
         Store[progTestOutVarlist, "Out"],
         Store[progTestOutVarlist, "Out", SuffixName -> "alt"],
-        Store[progTestOutVarlist, "Out", "SuffixName" -> "alt", ChartName -> testCart]
+        Store[progTestOutVarlist, "Out", "SuffixName" -> "alt"]
       }
     ];
     ToString[#["RHS"], InputForm]& /@ progTestStatements[[{1, 4, 7}]],
@@ -333,30 +333,37 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a variable has components in the chart it was bound in: a node that names another chart stops the run *)
+    (* the chart is stated once, where a variable is bound: its record has it, and a right-hand side is *)
+    (* evaluated in it, so no component in the notation of the chart is left in one *)
     ResetContext[];
-    progTestGenerate["progTestKeep", {Load[progTestGridVarlist, "In", ChartName -> progTestOtherChart]}],
-    $Failed,
-    {Generate::EChart, Generate::EProblems},
-    TestID -> "Generate-OtherChart-Stops"
+    progTestGenerate["progTestKeep", {Store[progTestTempVarlist, "Temp"]}];
+    {VariableRecord[#]["Chart"]& /@ {progTestS, progTestU, progTestV}, FreeQ[#["RHS"]& /@ progTestStatements, testCart]},
+    {{testCart, testCart, testCart}, True},
+    TestID -> "Generate-ChartOfTheBinding"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the chart is a problem of the node like any other: it is found before a right-hand side of an *)
-    (* earlier node is evaluated, and reported with its position; the scalar of the varlist carries no chart *)
+    (* no node names a chart: one that does is not a part of a program, whichever chart it names and *)
+    (* whether its variable is a scalar or not, and it is found before anything is computed *)
     ResetContext[];
     progTestCount = 0;
     {
-      progTestProblems["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Load[progTestGridVarlist, "In", ChartName -> progTestOtherChart]}][[All, 1 ;; 2]],
-      progTestGenerate["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Load[progTestGridVarlist, "In", ChartName -> progTestOtherChart]}],
+      progTestProblems["progTestKeep",
+        {
+          Store[progTestCountedVarlist, "Temp"],
+          Load[progTestGridVarlist, "In", ChartName -> testCart],
+          Store[progTestCountedVarlist, "Temp", ChartName -> progTestOtherChart]
+        }
+      ][[All, 1 ;; 2]],
+      progTestGenerate["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Load[progTestGridVarlist, "In", ChartName -> testCart]}],
       progTestCount,
       FileExistsQ[progTestFile]
     },
-    {{{"EChart", 2}}, $Failed, 0, False},
-    {Generate::EChart, Generate::EProblems},
-    TestID -> "Generate-OtherChart-FoundBeforeAnythingIsComputed"
+    {{{"ENode", 2}, {"ENode", 3}}, $Failed, 0, False},
+    {Generate::ENode, Generate::EProblems},
+    TestID -> "Generate-NodeThatNamesAChart-Stops"
   ]
 ];
 
@@ -393,7 +400,7 @@ AppendTo[$AllTests,
       {
         Table[Store[progTestV[{k, testCart}], "Temp"], {k, 3, 1, -1}],
         "// alt",
-        Store[progTestR[{2, testCart}], "Out", SuffixName -> "alt", ChartName -> testCart]
+        Store[progTestR[{2, testCart}], "Out", SuffixName -> "alt"]
       }
     ];
     {#["Component", "Name"], ToString[#["RHS"], InputForm]}& /@ progTestStatements,
@@ -427,11 +434,12 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a component has a record in the chart its variable was bound in: a node that names another chart stops the run *)
+    (* a component has a record in the chart its variable was bound in: one written in another chart is *)
+    (* the "Comp" of no record, so it is no independent component *)
     ResetContext[];
-    progTestGenerate["progTestKeep", {Load[progTestU[{1, testCart}], "In", ChartName -> progTestOtherChart]}],
+    progTestGenerate["progTestKeep", {Load[progTestU[{1, progTestOtherChart}], "In"]}],
     $Failed,
-    {Generate::EChart, Generate::EProblems},
+    {Generate::EComponent, Generate::EProblems},
     TestID -> "Generate-OneComponent-OtherChart-Stops"
   ]
 ];

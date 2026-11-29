@@ -26,11 +26,11 @@ RelationShape::usage = "RelationShape[variable] returns the record a declaration
 
 DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without binding them to storage, and returns the var specs.";
 
-DeclaredVariable::usage = "DeclaredVariable[head] returns the record of a declared variable, with \"Storage\" and \"Components\" once it is bound, or Missing[\"NotDeclared\", head].";
+DeclaredVariable::usage = "DeclaredVariable[head] returns the record of a declared variable, with \"Storage\", \"Chart\" and \"Components\" once it is bound, or Missing[\"NotDeclared\", head].";
 
 Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
 
-RecordBinding::usage = "RecordBinding[head, storage, components] adds \"Storage\" and \"Components\" to the record of a declared variable. It stops the run if the head is not declared or is bound already.";
+RecordBinding::usage = "RecordBinding[head, storage, chart, components] adds \"Storage\", \"Chart\" and \"Components\" to the record of a declared variable: the storage it is kept in, the chart its components are in, and the component records. It stops the run if the head is not declared or is bound already.";
 
 Begin["`Private`"];
 
@@ -80,9 +80,11 @@ Begin["`Private`"];
   this file and has two writers, one per stage. DefineTensor writes the
   record as ParseVar gives it. RecordBinding, which the binding in
   Component.wl calls, adds to that same record:
-      "Storage" -> "Grid",
+      "Storage" -> "Grid", "Chart" -> cart,
       "Components" -> {<|"Comp" -> gam[{1, -cart}, {1, -cart}], "Indices" -> {1, 1}, "Slot" -> 0,
                          "Name" -> "gam11", "Expr" -> gam11[[ijk]]|>, ...}
+  "Chart" is the chart the components are in, which is where the binding
+  states it: a later stage reads it and names no chart of its own.
   So a variable that is declared and not bound has a record without
   "Storage". DeclaredVariable is the one reader.
 *)
@@ -94,12 +96,12 @@ DeclaredVariable[head_Symbol] :=
 
 Protect[DeclaredVariable];
 
-RecordBinding[head_Symbol, storage_String, components_List] :=
+RecordBinding[head_Symbol, storage_String, chart_, components_List] :=
   Module[{},
     If[!KeyExistsQ[$Variables, head] || KeyExistsQ[$Variables[head], "Storage"],
       Stop[RecordBinding::EState, head]
     ];
-    $Variables[head] = Join[$Variables[head], <|"Storage" -> storage, "Components" -> components|>]
+    $Variables[head] = Join[$Variables[head], <|"Storage" -> storage, "Chart" -> chart, "Components" -> components|>]
   ];
 
 RecordBinding::EState = "Variable `1` cannot be given storage: it is not declared, or it is bound already.";

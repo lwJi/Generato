@@ -276,9 +276,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the record holds what the declaration states, and the storage of the binding *)
+    (* the record holds what the declaration states, and the storage and the chart of the binding *)
     KeyDrop[VariableRecord[compTestM], "Components"],
-    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "Relation" -> None, "Base" -> None, "Storage" -> "Grid"|>,
+    <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "Relation" -> None, "Base" -> None, "Storage" -> "Grid", "Chart" -> testCart|>,
     TestID -> "Bind-Record-DeclaredFactsAndStorage"
   ]
 ];
@@ -288,10 +288,10 @@ AppendTo[$AllTests,
     (* binding extends the record of the declaration: there is one record, and one store *)
     {
       DeclaredVariable[compTestM] === VariableRecord[compTestM],
-      KeyDrop[DeclaredVariable[compTestM], {"Storage", "Components"}] === ParseVar[compTestGridVarlist[[2]]],
+      KeyDrop[DeclaredVariable[compTestM], {"Storage", "Chart", "Components"}] === ParseVar[compTestGridVarlist[[2]]],
       Keys[DeclaredVariable[compTestM]]
     },
-    {True, True, {"Head", "Name", "Slots", "Pairs", "PrintAs", "Relation", "Base", "Storage", "Components"}},
+    {True, True, {"Head", "Name", "Slots", "Pairs", "PrintAs", "Relation", "Base", "Storage", "Chart", "Components"}},
     TestID -> "Bind-ExtendsTheDeclaredRecord"
   ]
 ];
@@ -400,14 +400,14 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a variable that is declared already is bound without being declared again: binding adds the storage *)
-    (* and the component records to the record the declaration wrote, and xAct gets its copy of them *)
+    (* a variable that is declared already is bound without being declared again: binding adds the storage, *)
+    (* the chart and the component records to the record the declaration wrote, and xAct gets its copy of them *)
     ResetContext[];
     compTestDeclaredVars = DefTensors[{compTestD[i], PrintAs -> "d"}];
     compTestDeclaredRecord = DeclaredVariable[compTestD];
     {
       GridTensors[{compTestD[i], PrintAs -> "d"}],
-      KeyDrop[VariableRecord[compTestD], {"Storage", "Components"}] === compTestDeclaredRecord,
+      KeyDrop[VariableRecord[compTestD], {"Storage", "Chart", "Components"}] === compTestDeclaredRecord,
       VariableRecord[compTestD]["Storage"],
       compTestFields[compTestD, "Name"],
       ToString[compTestD[{2, testCart}] // ToValues]

@@ -55,7 +55,7 @@ Generate["AMReX", "test.hxx", {
   "",
   "if(Msqr)",
   "{",
-  Store[dtEvolVarlist, "Out", SuffixName -> "Msqr", ChartName -> cart],
+  Store[dtEvolVarlist, "Out", SuffixName -> "Msqr"],
   "}",
   "else",
   "{",

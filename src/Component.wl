@@ -34,8 +34,6 @@ ComponentRecord::usage = "ComponentRecord[comp] returns the record of a componen
 
 BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none or the variable it names is not bound.";
 
-InChartQ::usage = "InChartQ[variable, component, coordinate] returns True if a component record of the variable is a component in the chart coordinate.";
-
 RequireChart::usage = "RequireChart[variable, component, coordinate] stops the run if a component record of the variable is not a component in the chart coordinate. The records of a variable are its components in the chart it was bound in; the component of a scalar carries no chart.";
 
 Begin["`Private`"];
@@ -62,16 +60,18 @@ Protect[IndependentIndices];
 (*
   The record of a bound variable. The store of the records is in
   Variable.wl: a declaration writes the record there, and BindVariable adds
-  "Storage" and "Components" to it through RecordBinding. No second store is
+  "Storage", "Chart" and "Components" to it through RecordBinding. No second store is
   kept here.
 
     <|"Head" -> gam, "Name" -> "gam", "Slots" -> {-i, -j},                    declared
       "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "gam",
       "Relation" -> None, "Base" -> None,
-      "Storage" -> "Grid",                                                     bound
+      "Storage" -> "Grid", "Chart" -> cart,                                    bound
       "Components" -> {<|"Comp" -> gam[{1, -cart}, {1, -cart}], "Indices" -> {1, 1}, "Slot" -> 0,
                          "Name" -> "gam11", "Expr" -> gam11[[ijk]]|>, ...}|>
 
+  "Chart" is the chart the components are in, the default chart when the
+  variable was bound. A right-hand side is evaluated in it.
   "Comp" is the component in xAct's notation. "Slot" is its position in the
   list, counted from 0 as C does. "Name" is the bare C identifier and "Expr"
   is what an equation refers to, which carries the point index of the storage.
@@ -323,7 +323,7 @@ BindVariable[binding_Symbol, storage_String, var_] :=
       ComponentArray //
       ComponentValue
     ];
-    RecordBinding[head, storage, components];
+    RecordBinding[head, storage, coordinate, components];
   ];
 
 (*
@@ -381,11 +381,8 @@ Protect[GridTensors, TileTensors, TempTensors];
   print call that names another chart has no record to print, except for a
   scalar, whose component carries no chart.
 *)
-InChartQ[variable_Association, component_Association, coordinate_] :=
-  ComponentName[variable, component["Indices"], coordinate] === component["Comp"];
-
 RequireChart[variable_Association, component_Association, coordinate_] :=
-  If[!InChartQ[variable, component, coordinate],
+  If[ComponentName[variable, component["Indices"], coordinate] =!= component["Comp"],
     Stop[RequireChart::EChart, variable["Head"], coordinate]
   ];
 

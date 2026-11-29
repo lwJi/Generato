@@ -12,21 +12,19 @@ If[Environment["QUIET"] =!= "1",
   System`Print["------------------------------------------------------------"];
 ];
 
-Load::usage = "Load[varlist, mode] is a node of a program: it brings the components of the variables of varlist into scope. mode is a string, a key the backend that Generate names has under \"Load\". Load[component, mode] is the node of one component, written in xAct's notation, say gam[{1, -cart}, {2, -cart}]: an independent component of a bound variable. Load[varlist, mode, ChartName -> chart] names the chart of the components. A node is inert: building one generates nothing and changes no state.";
+Load::usage = "Load[varlist, mode] is a node of a program: it brings the components of the variables of varlist into scope. mode is a string, a key the backend that Generate names has under \"Load\". Load[component, mode] is the node of one component, written in xAct's notation, say gam[{1, -cart}, {2, -cart}]: an independent component of a bound variable. A node is inert: building one generates nothing and changes no state.";
 
-Store::usage = "Store[varlist, mode] is a node of a program: it writes the equations of the components of the variables of varlist. mode is a string, a key the backend that Generate names has under \"Store\". Store[component, mode] is the node of one component, written in xAct's notation, say gam[{1, -cart}, {2, -cart}]: an independent component of a bound variable. Store[varlist, mode, SuffixName -> suffix, ChartName -> chart, ExtraReplaceRules -> rules] takes the suffix name the equations were set with, the chart of the components, and rules applied to both sides of each equation. A node is inert: building one generates nothing and changes no state.";
-
-ChartName::usage = "ChartName -> chart, an option of Load and Store, names the chart whose components the node is about. The default is the chart the variables were bound in.";
+Store::usage = "Store[varlist, mode] is a node of a program: it writes the equations of the components of the variables of varlist. mode is a string, a key the backend that Generate names has under \"Store\". Store[component, mode] is the node of one component, written in xAct's notation, say gam[{1, -cart}, {2, -cart}]: an independent component of a bound variable. Store[varlist, mode, SuffixName -> suffix, ExtraReplaceRules -> rules] takes the suffix name the equations were set with, and rules applied to both sides of each equation. A right-hand side is evaluated in the chart its variable was bound in. A node is inert: building one generates nothing and changes no state.";
 
 SuffixName::usage = "SuffixName -> suffix, an option of Store, selects which of the equations set for a variable is written: the one SetEQN was given the same SuffixName for. The default is the equation set without one.";
 
 ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to.";
 
-Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that each variable has components in the chart of the node, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
+Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
 
 LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
 
-StoreStatement::usage = "StoreStatement[config, mode, suffix, coordinate, variable, component, extrareplacerules] returns the Store statement of one component, with the right-hand side of the equation set under the suffix name suffix, evaluated in the chart coordinate.";
+StoreStatement::usage = "StoreStatement[config, mode, suffix, coordinate, variable, component, extrareplacerules] returns the Store statement of one component, with the right-hand side of the equation set under the suffix name suffix, evaluated in the chart coordinate. A node gives the \"Chart\" of the variable record.";
 
 Begin["`Private`"];
 
@@ -57,11 +55,13 @@ Begin["`Private`"];
   of its records.
 
   The options of a node are named here once. They are read by name, so a
-  script may write them as symbols of any context, or as strings.
+  script may write them as symbols of any context, or as strings. A Load
+  takes none. No node names a chart: the components of a variable are in
+  the chart it was bound in, which its record states.
 *)
-Options[Load] = {ChartName -> Automatic};
+Options[Load] = {};
 
-Options[Store] = {ChartName -> Automatic, SuffixName -> "", ExtraReplaceRules -> {}};
+Options[Store] = {SuffixName -> "", ExtraReplaceRules -> {}};
 
 Protect[Load, Store];
 
@@ -84,10 +84,6 @@ NodeOptionsQ[head_Symbol, options_List] :=
       MatchQ[OptionValue[Store, options, ExtraReplaceRules], {(_Rule | _RuleDelayed)...}]
     )
   );
-
-(* The chart of a node: the one it names, or the one the variables were bound in *)
-NodeChart[head_Symbol, options_List] :=
-  Replace[OptionValue[head, options, ChartName], Automatic :> GetDefaultChart[]];
 
 (* An expression as text for a message; it may be a whole varlist, so only its start is kept *)
 ShortText[expr_] :=
@@ -139,7 +135,7 @@ Protect[LoadStatement, StoreStatement];
 (*
   Binding a node: the one reading of a node. A node is read once, against
   the backend and the records binding wrote, and becomes either its
-  problems or a bound node: its kind, mode, chart, suffix name and rules,
+  problems or a bound node: its kind, mode, suffix name and rules,
   and what it is about as {variable record, component records} pairs.
   Lowering reads a bound node and looks nothing up, so what the check found
   is what is lowered, and nothing that can be known before a right-hand
@@ -171,7 +167,6 @@ ParseNode[(head : Load | Store)[subject : _Symbol[___], mode_String, options : (
     "Kind" -> $Kinds[head],
     "Mode" -> mode,
     "Subject" -> subject,
-    "Chart" -> NodeChart[head, {options}],
     "Suffix" -> If[head === Store, OptionValue[Store, {options}, SuffixName], ""],
     "Rules" -> If[head === Store, OptionValue[Store, {options}, ExtraReplaceRules], {}]
   |>;
@@ -210,16 +205,15 @@ Subjects[comp_] :=
   ];
 
 (*
-  The problems of one variable of a node: its components are in the chart
-  of the node, the backend can format it (FormatterProblem in Backend.wl,
-  which is also what Render stops at), and a Store has an equation.
+  The problems of one variable of a node: the backend can format it
+  (FormatterProblem in Backend.wl, which is also what Render stops at), and
+  a Store has an equation.
 *)
 SubjectProblems[table_Association, node_Association, modeknown_, Problem[problem__]] :=
   {{problem}};
 
 SubjectProblems[table_Association, node_Association, modeknown_, {variable_Association, components_List}] :=
   Join[
-    If[AllTrue[components, InChartQ[variable, #, node["Chart"]]&], {}, {{"EChart", variable["Head"], node["Chart"]}}],
     If[modeknown, DeleteCases[{FormatterProblem[table, node["Kind"], node["Mode"], variable, BaseRecord[variable]]}, None], {}],
     If[node["Kind"] === "Store" && !EquationSetQ[variable["Head"], node["Suffix"]], {{"EEquation", variable["Head"], SuffixText[node["Suffix"]]}}, {}]
   ];
@@ -290,7 +284,7 @@ ComponentStatement[config_Association, node_Association, variable_Association, c
   If[node["Kind"] === "Load",
     LoadStatement[config, node["Mode"], variable, component]
     ,
-    With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], node["Chart"], variable, component, node["Rules"]]},
+    With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], variable["Chart"], variable, component, node["Rules"]]},
       If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], node["Suffix"]]],
         Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
       ];
@@ -335,7 +329,7 @@ Generate[arguments___] :=
 
 Generate::EArguments = "Generate takes the name of a backend, the name of the output file and the program, a list: Generate[backend, file, program]. It was given the arguments `1`.";
 
-Generate::ENode = "Node `1`: `2` is not a part of a program. A program is made of lines of text, Load[varlist, mode] and Store[varlist, mode] nodes, and lists of these. A node takes one component in place of a varlist. Load takes the option ChartName; Store takes ChartName, SuffixName, a string, and ExtraReplaceRules, a list of rules.";
+Generate::ENode = "Node `1`: `2` is not a part of a program. A program is made of lines of text, Load[varlist, mode] and Store[varlist, mode] nodes, and lists of these. A node takes one component in place of a varlist. Load takes no option; Store takes SuffixName, a string, and ExtraReplaceRules, a list of rules.";
 
 Generate::EVar = "Node `1`: `2` is not a var spec. A node takes a varlist as GridTensors, TileTensors or TempTensors returned it, or a part of one, or one component that is not in a list.";
 
@@ -344,8 +338,6 @@ Generate::EComponent = "Node `1`: `2` is not an independent component of the bou
 Generate::EUnbound = "Node `1`: variable `2` is not bound. Bind it with GridTensors, TileTensors or TempTensors before the program is generated.";
 
 Generate::EBase = "Node `1`: `2` declares `3` -> `4`, which the `5` mode \"`6`\" of backend \"`7`\" reads, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
-
-Generate::EChart = "Node `1`: variable `2` has no components in chart `3`: it is bound in the default chart.";
 
 Generate::EMode = "Node `1`: backend \"`2`\" has no `3` mode \"`4`\". `5`";
 
