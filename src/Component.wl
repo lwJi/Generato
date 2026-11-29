@@ -34,6 +34,8 @@ ComponentRecord::usage = "ComponentRecord[comp] returns the record of a componen
 
 BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none or the variable it names is not bound.";
 
+InChartQ::usage = "InChartQ[variable, component, coordinate] returns True if a component record of the variable is a component in the chart coordinate.";
+
 RequireChart::usage = "RequireChart[variable, component, coordinate] stops the run if a component record of the variable is not a component in the chart coordinate. The records of a variable are its components in the chart it was bound in; the component of a scalar carries no chart.";
 
 Begin["`Private`"];
@@ -379,8 +381,11 @@ Protect[GridTensors, TileTensors, TempTensors];
   print call that names another chart has no record to print, except for a
   scalar, whose component carries no chart.
 *)
+InChartQ[variable_Association, component_Association, coordinate_] :=
+  ComponentName[variable, component["Indices"], coordinate] === component["Comp"];
+
 RequireChart[variable_Association, component_Association, coordinate_] :=
-  If[ComponentName[variable, component["Indices"], coordinate] =!= component["Comp"],
+  If[!InChartQ[variable, component, coordinate],
     Stop[RequireChart::EChart, variable["Head"], coordinate]
   ];
 

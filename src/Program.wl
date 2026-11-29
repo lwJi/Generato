@@ -22,7 +22,7 @@ SuffixName::usage = "SuffixName -> suffix, an option of Store, selects which of 
 
 ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to.";
 
-Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
+Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that each variable has components in the chart of the node, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
 
 LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
 
@@ -137,15 +137,18 @@ StoreStatement[config_Association, mode_String, suffix_String, coordinate_, vari
 Protect[LoadStatement, StoreStatement];
 
 (*
-  The check: what is wrong with a node, found without computing anything.
+  Binding a node: the one reading of a node. A node is read once, against
+  the backend and the records binding wrote, and becomes either its
+  problems or a bound node: its kind, mode, chart, suffix name and rules,
+  and what it is about as {variable record, component records} pairs.
+  Lowering reads a bound node and looks nothing up, so what the check found
+  is what is lowered, and nothing that can be known before a right-hand
+  side is evaluated is found after one.
+
   A problem is {tag, position, arguments...}: the message Generate::tag and
   what it is given. position is the place of the node in the flattened
   program, counted from 1. A node may have several problems, and one per
   variable of its varlist.
-
-  What a node is about is a varlist or one component. Either resolves to
-  bound variables, and from there the two are checked alike: the storage,
-  the relation and the equation are facts of the variable.
 *)
 
 (* The head a var spec names, or $Failed if it is not a var spec *)
@@ -162,105 +165,95 @@ VarHead[var_] :=
 EquationSetQ[head_Symbol, suffix_String] :=
   DownValues[Evaluate[RHSOf[head, suffix]]] =!= {};
 
+(* A node as a record, its options read once, or None if it is no node. subject: a varlist, or one component, which like a varlist is an expression with a symbol for its head *)
+ParseNode[(head : Load | Store)[subject : _Symbol[___], mode_String, options : (_Rule | _RuleDelayed)...]] /; NodeOptionsQ[head, {options}] :=
+  <|
+    "Kind" -> $Kinds[head],
+    "Mode" -> mode,
+    "Subject" -> subject,
+    "Chart" -> NodeChart[head, {options}],
+    "Suffix" -> If[head === Store, OptionValue[Store, {options}, SuffixName], ""],
+    "Rules" -> If[head === Store, OptionValue[Store, {options}, ExtraReplaceRules], {}]
+  |>;
+
+ParseNode[_] :=
+  None;
+
 (*
-  The backend has a formatter for the storage the variable is bound with.
-  One marked with Requires reads a relation and the record of the variable
-  it names: the variable must declare the relation, and the one it names
-  must be bound. These are what Render stops at (FormatterLines in
-  Backend.wl), found here before anything is computed. A formatter that is
-  not marked is handed no such record, so a variable whose relation names
-  one that is not bound is no problem for it.
+  What a node is about, one element per variable: {variable record,
+  component records}, or Problem[tag, arguments...] where it names none. A
+  var of a varlist names its variable by its head and stands for all of its
+  components. One component names its variable by its head too, and must be
+  one of its independent components: the mirror of a symmetric pair is
+  none, and neither is the tensor with its abstract indices.
 *)
-FormatterProblems[table_Association, kind_String, mode_String, variable_Association, position_Integer] :=
-  Replace[
-    FindFormatter[table, kind, mode, variable["Storage"]]
-    ,
+Subjects[varlist_List] :=
+  Function[var,
+    With[{head = VarHead[var]},
+      Which[
+        head === $Failed, Problem["EVar", ShortText[var]],
+        !BoundQ[DeclaredVariable[head]], Problem["EUnbound", head],
+        True, {DeclaredVariable[head], DeclaredVariable[head]["Components"]}
+      ]
+    ]
+  ] /@ varlist;
+
+Subjects[comp_] :=
+  With[{variable = DeclaredVariable[Head[comp]]},
     {
-      Missing["NoFormatter", storages_List] :>
-        {
-          {
-            "EStorage", position, table["Name"], kind, mode, variable["Head"], variable["Storage"],
-            If[storages === {}, "The mode has no formatter.", "The mode is for " <> QuotedList[storages] <> " storage."]
-          }
-        },
-      Requires[relation_String, _] /; variable["Relation"] =!= relation :>
-        {{"ERelation", position, variable["Head"], relation, kind, mode, table["Name"]}},
-      Requires[relation_String, _] /; BaseRecord[variable] === None :>
-        {{"EBase", position, variable["Head"], relation, variable["Base"], kind, mode, table["Name"]}},
-      _ -> {}
+      Which[
+        !BoundQ[variable], Problem["EUnbound", Head[comp]],
+        MissingQ[FindComponent[variable, comp]], Problem["EComponent", ShortText[comp], Head[comp]],
+        True, {variable, {FindComponent[variable, comp]}}
+      ]
     }
   ];
 
-BoundVariableProblems[table_Association, kind_String, mode_String, modeknown_, suffix_String, position_Integer, variable_Association] :=
-  Join[
-    If[modeknown, FormatterProblems[table, kind, mode, variable, position], {}],
-    If[kind === "Store" && !EquationSetQ[variable["Head"], suffix], {{"EEquation", position, variable["Head"], SuffixText[suffix]}}, {}]
-  ];
-
-(* A var of a varlist names its variable by its head *)
-VariableProblems[table_Association, kind_String, mode_String, modeknown_, suffix_String, position_Integer, var_] :=
-  Module[{head = VarHead[var], variable},
-    variable = If[head === $Failed, None, DeclaredVariable[head]];
-    Which[
-      head === $Failed,
-        {{"EVar", position, ShortText[var]}}
-      ,
-      !BoundQ[variable],
-        {{"EUnbound", position, head}}
-      ,
-      True,
-        BoundVariableProblems[table, kind, mode, modeknown, suffix, position, variable]
-    ]
-  ];
-
 (*
-  One component names its variable by its head too, and must be one of its
-  independent components: the mirror of a symmetric pair is none, and
-  neither is the tensor with its abstract indices.
+  The problems of one variable of a node: its components are in the chart
+  of the node, the backend can format it (FormatterProblem in Backend.wl,
+  which is also what Render stops at), and a Store has an equation.
 *)
-ComponentProblems[table_Association, kind_String, mode_String, modeknown_, suffix_String, position_Integer, comp_] :=
-  With[{variable = DeclaredVariable[Head[comp]]},
-    Which[
-      !BoundQ[variable],
-        {{"EUnbound", position, Head[comp]}}
+SubjectProblems[table_Association, node_Association, modeknown_, Problem[problem__]] :=
+  {{problem}};
+
+SubjectProblems[table_Association, node_Association, modeknown_, {variable_Association, components_List}] :=
+  Join[
+    If[AllTrue[components, InChartQ[variable, #, node["Chart"]]&], {}, {{"EChart", variable["Head"], node["Chart"]}}],
+    If[modeknown, DeleteCases[{FormatterProblem[table, node["Kind"], node["Mode"], variable, BaseRecord[variable]]}, None], {}],
+    If[node["Kind"] === "Store" && !EquationSetQ[variable["Head"], node["Suffix"]], {{"EEquation", variable["Head"], SuffixText[node["Suffix"]]}}, {}]
+  ];
+
+BindNode[table_Association, line_String, position_Integer] :=
+  line;
+
+BindNode[table_Association, node_, position_Integer] :=
+  Module[{parsed = ParseNode[node], modes, modeknown, subjects, problems},
+    If[parsed === None,
+      Return[Problems[{{"ENode", position, ShortText[node]}}]]
+    ];
+    modes = AcceptedModes[table, parsed["Kind"]];
+    modeknown = MemberQ[modes, parsed["Mode"]];
+    subjects = Subjects[parsed["Subject"]];
+    problems =
+      Join[
+        If[modeknown,
+          {}
+          ,
+          {{"EMode", table["Name"], parsed["Kind"], parsed["Mode"], If[modes === {}, "It has no " <> parsed["Kind"] <> " mode.", "It accepts " <> QuotedList[modes] <> "."]}}
+        ],
+        Join @@ (SubjectProblems[table, parsed, modeknown, #]& /@ subjects)
+      ];
+    If[problems === {},
+      Join[parsed, <|"Position" -> position, "Subjects" -> subjects|>]
       ,
-      MissingQ[FindComponent[variable, comp]],
-        {{"EComponent", position, ShortText[comp], Head[comp]}}
-      ,
-      True,
-        BoundVariableProblems[table, kind, mode, modeknown, suffix, position, variable]
+      Problems[Insert[#, position, 2]& /@ problems]
     ]
   ];
 
-SubjectProblems[table_Association, kind_String, mode_String, modeknown_, suffix_String, position_Integer, varlist_List] :=
-  Join @@ (VariableProblems[table, kind, mode, modeknown, suffix, position, #]& /@ varlist);
-
-SubjectProblems[table_Association, kind_String, mode_String, modeknown_, suffix_String, position_Integer, comp_] :=
-  ComponentProblems[table, kind, mode, modeknown, suffix, position, comp];
-
-NodeProblems[table_Association, line_String, position_Integer] :=
-  {};
-
-(* subject: a varlist, or one component, which like a varlist is an expression with a symbol for its head *)
-NodeProblems[table_Association, (head : Load | Store)[subject : _Symbol[___], mode_String, options : (_Rule | _RuleDelayed)...], position_Integer] /; NodeOptionsQ[head, {options}] :=
-  With[{kind = $Kinds[head], modes = AcceptedModes[table, $Kinds[head]], suffix = If[head === Store, OptionValue[Store, {options}, SuffixName], ""]},
-    Join[
-      If[MemberQ[modes, mode],
-        {}
-        ,
-        {
-          {
-            "EMode", position, table["Name"], kind, mode,
-            If[modes === {}, "It has no " <> kind <> " mode.", "It accepts " <> QuotedList[modes] <> "."]
-          }
-        }
-      ],
-      SubjectProblems[table, kind, mode, MemberQ[modes, mode], suffix, position, subject]
-    ]
-  ];
-
+(* The problems of a node alone *)
 NodeProblems[table_Association, node_, position_Integer] :=
-  {{"ENode", position, ShortText[node]}};
+  Replace[BindNode[table, node, position], {Problems[problems_List] :> problems, _ -> {}}];
 
 ReportProblem[{tag_String, arguments___}] :=
   Message[MessageName[Generate, tag], arguments];
@@ -282,89 +275,58 @@ ReportProblems[problems_List] :=
   ];
 
 (*
-  Lowering: a node becomes its statements, one per component record, in the
-  order binding gave them. A line of text is passed on as it is. The same
-  statements are made for every backend; the right-hand sides are evaluated
-  here, which is where the time of a large program goes, so it starts after
-  the check has passed.
-*)
+  Lowering: a bound node becomes its statements, one per component record,
+  in the order binding gave them. A line of text is passed on as it is. The
+  same statements are made for every backend; the right-hand sides are
+  evaluated here, which is where the time of a large program goes, so it
+  starts after every node is bound.
 
-(*
-  The {variable record, component record} pairs of what a node is about,
-  each a component in the chart: every component of every variable of a
-  varlist, or the one component the node names.
-*)
-NodeComponents[varlist_List, coordinate_] :=
-  Join @@
-    Map[
-      Function[var,
-        With[{variable = VariableRecord[var]},
-          Function[component,
-            RequireChart[variable, component, coordinate];
-            {variable, component}
-          ] /@ variable["Components"]
-        ]
-      ]
-      ,
-      varlist
-    ];
-
-NodeComponents[comp_, coordinate_] :=
-  With[{variable = VariableRecord[Head[comp]], component = ComponentRecord[comp]},
-    RequireChart[variable, component, coordinate];
-    {{variable, component}}
-  ];
-
-NodeStatements[config_Association, line_String, position_Integer] :=
-  {line};
-
-NodeStatements[config_Association, Load[subject_, mode_String, options___], position_Integer] :=
-  Function[{variable, component},
-    PrintVerbose["    Load ", component["Comp"], "..."];
-    LoadStatement[config, mode, variable, component]
-  ] @@@ NodeComponents[subject, NodeChart[Load, {options}]];
-
-(*
   A Store whose variable has an equation may still have a component that no
   rule of the equation matches. Its right-hand side then evaluates to
   itself, the symbol RHSOf names applied to the component, which is no C
   code; the run stops at the first one.
 *)
-NodeStatements[config_Association, Store[subject_, mode_String, options___], position_Integer] :=
-  With[
-    {
-      coordinate = NodeChart[Store, {options}],
-      suffix = OptionValue[Store, {options}, SuffixName],
-      extrareplacerules = OptionValue[Store, {options}, ExtraReplaceRules]
-    },
-    Function[{variable, component},
-      PrintVerbose["    Store ", component["Comp"], "..."];
-      With[{statement = StoreStatement[config, mode, suffix, coordinate, variable, component, extrareplacerules]},
-        If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], suffix]],
-          Stop[Generate::ENoRule, position, ShortText[component["Comp"]], variable["Head"], SuffixText[suffix]]
-        ];
-        statement
-      ]
-    ] @@@ NodeComponents[subject, coordinate]
+ComponentStatement[config_Association, node_Association, variable_Association, component_Association] :=
+  If[node["Kind"] === "Load",
+    LoadStatement[config, node["Mode"], variable, component]
+    ,
+    With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], node["Chart"], variable, component, node["Rules"]]},
+      If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], node["Suffix"]]],
+        Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
+      ];
+      statement
+    ]
   ];
 
+NodeStatements[config_Association, line_String] :=
+  {line};
+
+NodeStatements[config_Association, node_Association] :=
+  Join @@
+    Function[{variable, components},
+      Function[component,
+        PrintVerbose["    ", node["Kind"], " ", component["Comp"], "..."];
+        ComponentStatement[config, node, variable, component]
+      ] /@ components
+    ] @@@ node["Subjects"];
+
 (*
-  Generate - the one entry point: resolve the backend, check every node,
-  then lower, render and write. Nothing is computed before the check has
-  passed, and nothing is written before the last line is rendered, so a run
+  Generate - the one entry point: resolve the backend, bind every node,
+  then lower, render and write. Nothing is computed before every node is
+  bound, and nothing is written before the last line is rendered, so a run
   that stops anywhere leaves no file. The configuration is read once and
   copied into each statement.
 *)
 Generate[backend_String, file_String, program_List] :=
-  Module[{table = ResolveBackend[backend], nodes = Flatten[program], problems, config, statements},
-    problems = Join @@ MapIndexed[NodeProblems[table, #1, First[#2]]&, nodes];
+  Module[{table = ResolveBackend[backend], bound, problems, config},
+    bound = MapIndexed[BindNode[table, #1, First[#2]]&, Flatten[program]];
+    problems = Join @@ Cases[bound, Problems[list_List] :> list];
     If[problems =!= {},
       ReportProblems[problems];
       Stop[Generate::EProblems, Length[problems], If[Length[problems] == 1, "problem", "problems"]]
     ];
     config = GetConfiguration[];
-    statements = Join @@ MapIndexed[NodeStatements[config, #1, First[#2]]&, nodes];
-    Emit[file, Render[table, statements]]
+    Emit[file, Render[table, Join @@ (NodeStatements[config, #]& /@ bound)]]
   ];
 
 (* Left undefined, a call of another shape would be inert: the script would run to its end, write nothing and report success *)
@@ -382,6 +344,8 @@ Generate::EComponent = "Node `1`: `2` is not an independent component of the bou
 Generate::EUnbound = "Node `1`: variable `2` is not bound. Bind it with GridTensors, TileTensors or TempTensors before the program is generated.";
 
 Generate::EBase = "Node `1`: `2` declares `3` -> `4`, which the `5` mode \"`6`\" of backend \"`7`\" reads, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
+
+Generate::EChart = "Node `1`: variable `2` has no components in chart `3`: it is bound in the default chart.";
 
 Generate::EMode = "Node `1`: backend \"`2`\" has no `3` mode \"`4`\". `5`";
 

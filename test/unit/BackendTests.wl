@@ -508,7 +508,7 @@ AppendTo[$AllTests,
       Catch[Render[backendTestTable, {backendTestStatement["Temp", "Grid"]}]; "NoThrow", GeneratoFailure]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "Render-NoFormatterForModeOrStorage-Stops"
   ]
 ];
@@ -522,7 +522,7 @@ AppendTo[$AllTests,
       GeneratoFailure
     ],
     $Failed,
-    {Render::EKey},
+    {Render::EStorage},
     TestID -> "Render-NoFormatterForKind-Stops"
   ]
 ];
@@ -693,7 +693,7 @@ AppendTo[$AllTests,
       backendTestCalled
     },
     {$Failed, $Failed, {}},
-    {RequireRelation::EMissing, RequireRelation::EMissing},
+    {Render::ERelation, Render::ERelation},
     TestID -> "Requires-RelationMissing-Stops"
   ]
 ];
@@ -721,7 +721,7 @@ AppendTo[$AllTests,
       ]
     },
     {$Failed, $Failed, {}, {"free backendTestDG213"}},
-    {Requires::EBase, Requires::EBase},
+    {Render::EBase, Render::EBase},
     TestID -> "Requires-BaseNotBound-Stops"
   ]
 ];
@@ -993,7 +993,7 @@ AppendTo[$AllTests,
       backendTestRender["CarpetXGPU", backendTestLoad["In", "Temp", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "CarpetXGPU-NoLoadForModeOrStorage-Stops"
   ]
 ];
@@ -1006,7 +1006,7 @@ AppendTo[$AllTests,
       backendTestRender["AMReX", backendTestLoad["Out", "Tile", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "AMReX-NoTileLoad-Stops"
   ]
 ];
@@ -1019,7 +1019,7 @@ AppendTo[$AllTests,
       backendTestRender["AMReX", backendTestLoad["Temp", "Temp", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "AMReX-NoDerivsOrTempLoad-Stops"
   ]
 ];
@@ -1032,7 +1032,7 @@ AppendTo[$AllTests,
       backendTestRender["Nmesh", backendTestLoad["In", "Tile", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "Nmesh-NoDerivsOrTileLoad-Stops"
   ]
 ];
@@ -1045,7 +1045,7 @@ AppendTo[$AllTests,
       backendTestRender["Nmesh", backendTestLoad["Out", "Grid", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {RequireRelation::EMissing, RequireRelation::EMissing},
+    {Render::ERelation, Render::ERelation},
     TestID -> "Backends-LoadWithoutItsRelation-Stops"
   ]
 ];

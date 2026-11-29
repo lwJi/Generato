@@ -337,8 +337,26 @@ AppendTo[$AllTests,
     ResetContext[];
     progTestGenerate["progTestKeep", {Load[progTestGridVarlist, "In", ChartName -> progTestOtherChart]}],
     $Failed,
-    {RequireChart::EChart},
+    {Generate::EChart, Generate::EProblems},
     TestID -> "Generate-OtherChart-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the chart is a problem of the node like any other: it is found before a right-hand side of an *)
+    (* earlier node is evaluated, and reported with its position; the scalar of the varlist carries no chart *)
+    ResetContext[];
+    progTestCount = 0;
+    {
+      progTestProblems["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Load[progTestGridVarlist, "In", ChartName -> progTestOtherChart]}][[All, 1 ;; 2]],
+      progTestGenerate["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Load[progTestGridVarlist, "In", ChartName -> progTestOtherChart]}],
+      progTestCount,
+      FileExistsQ[progTestFile]
+    },
+    {{{"EChart", 2}}, $Failed, 0, False},
+    {Generate::EChart, Generate::EProblems},
+    TestID -> "Generate-OtherChart-FoundBeforeAnythingIsComputed"
   ]
 ];
 
@@ -413,7 +431,7 @@ AppendTo[$AllTests,
     ResetContext[];
     progTestGenerate["progTestKeep", {Load[progTestU[{1, testCart}], "In", ChartName -> progTestOtherChart]}],
     $Failed,
-    {RequireChart::EChart},
+    {Generate::EChart, Generate::EProblems},
     TestID -> "Generate-OneComponent-OtherChart-Stops"
   ]
 ];

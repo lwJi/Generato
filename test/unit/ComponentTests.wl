@@ -990,7 +990,7 @@ AppendTo[$AllTests,
       GeneratoFailure
     ],
     $Failed,
-    {Render::EKey},
+    {Render::EStorage},
     TestID -> "PrintInitializations-NoLoadInTheBackend-Stops"
   ]
 ];
@@ -1545,23 +1545,21 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a load that reads a relation stops at a variable that does not declare it *)
+    (* a formatter marked with Requires reads a relation: a variable that does not declare it is a problem, *)
+    (* and one that declares it and has the record of the variable it names is none *)
+    With[{table = <|"Name" -> "compTestMarked", "Load" -> <|"Derivs" -> <|All -> Requires["DerivativeOf", {}&]|>, "Out" -> <|All -> Requires["TimeDerivativeOf", {}&]|>|>|>},
+      {
+        FormatterProblem[table, "Load", "Derivs", VariableRecord[compTestDG], VariableRecord[compTestG]],
+        FormatterProblem[table, "Load", "Derivs", VariableRecord[compTestG], None],
+        FormatterProblem[table, "Load", "Out", VariableRecord[compTestDG], VariableRecord[compTestG]]
+      }
+    ],
     {
-      RequireRelation[VariableRecord[compTestDG], "DerivativeOf", "Derivs"],
-      Catch[
-        RequireRelation[VariableRecord[compTestG], "DerivativeOf", "Derivs"];
-        "NoThrow",
-        GeneratoFailure
-      ],
-      Catch[
-        RequireRelation[VariableRecord[compTestDG], "TimeDerivativeOf", "MainOut"];
-        "NoThrow",
-        GeneratoFailure
-      ]
+      None,
+      {"ERelation", compTestG, "DerivativeOf", "Load", "Derivs", "compTestMarked"},
+      {"ERelation", compTestDG, "TimeDerivativeOf", "Load", "Out", "compTestMarked"}
     },
-    {Null, $Failed, $Failed},
-    {RequireRelation::EMissing, RequireRelation::EMissing},
-    TestID -> "RequireRelation-MissingRelation-Stops"
+    TestID -> "FormatterProblem-MissingRelation"
   ]
 ];
 
@@ -1628,7 +1626,7 @@ AppendTo[$AllTests,
       $Failed,
       {}
     },
-    {RequireRelation::EMissing, RequireRelation::EMissing},
+    {Render::ERelation, Render::ERelation},
     TestID -> "PrintInitializations-RequiredRelationMissing-Stops"
   ]
 ];
@@ -1678,7 +1676,7 @@ AppendTo[$AllTests,
       compTestStatements
     },
     {9, {{"Temp", False}}, $Failed, {}},
-    {Requires::EBase},
+    {Render::EBase},
     TestID -> "PrintInitializations-BaseNotBound-StopsWhereItIsRead"
   ]
 ];
