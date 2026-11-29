@@ -40,7 +40,7 @@ CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to ve
 
 SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
 
-NonCParts::usage = "NonCParts[rhs] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none: the head of a tensor applied to anything, say wU[{1, cart}], uU[j] or uU[1], or to nothing, wS[], an expression whose head is no symbol, such as a derivative, CD[{1, -cart}][phi], a function of Wolfram or of xAct that C text is not written for, If[c > 0, a, b], and Null. It returns {} if all of the right-hand side is C code.";
+NonCParts::usage = "NonCParts[rhs] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none: the head of a tensor applied to anything, say wU[{1, cart}], uU[j] or uU[1], or to nothing, wS[], an expression whose head is no symbol, such as a derivative, CD[{1, -cart}][phi], a function of Wolfram or of xAct that C text is not written for, If[c > 0, a, b], and a symbol of Wolfram or of xAct that is no numeric quantity, Null, $Failed or True. It returns {} if all of the right-hand side is C code.";
 
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
 
@@ -287,13 +287,20 @@ Protect[ComputeRHSValue];
   is written for, and what none of them names is returned. So a shape nobody
   thought of stops the run where it would otherwise be written to the file.
   C code is:
-  - a number, a string or a symbol, which is a name of the C code. Null is
-    none: it is what a right-hand side that ends in ";" evaluates to;
+  - a number or a string;
+  - a symbol that belongs to neither Wolfram nor xAct, which is a name of
+    the C code, or one the kernel takes for a numeric quantity (NumericQ),
+    Pi. Any other symbol of the two is what an evaluation left where it
+    gave no value: Null, which is what a right-hand side that ends in ";"
+    evaluates to, $Failed, Indeterminate, True;
   - head[arguments] whose head is a symbol and whose arguments are C code,
     where the head is a numeric one (NumericHeadQ) or belongs to neither
     Wolfram nor xAct: a function of the C code.
     A function of Wolfram that is still there was left unevaluated, say an If
-    whose condition is neither True nor False;
+    whose condition is neither True nor False.
+    A symbol is asked the same question as a leaf and as a head (OwnedQ):
+    one of Wolfram or of xAct is C code only where the kernel marks it
+    numeric;
   - and never the head of a tensor applied to anything, or to nothing.
     ToValues puts the C expression of a component in its place, and the
     values are written where a variable is bound (BindVariable in
@@ -329,17 +336,18 @@ NumericHeadQ[head_Symbol] :=
 NumericHeadQ[_] :=
   False;
 
-CHeadQ[head_Symbol] :=
-  NumericHeadQ[head] || !StringStartsQ[Context[head], "System`" | "xAct`"];
+(* A symbol of Wolfram or of xAct: one of them was to evaluate it away *)
+OwnedQ[symbol_Symbol] :=
+  StringStartsQ[Context[symbol], "System`" | "xAct`"];
 
-NonCParts[Null] :=
-  {Null};
-
-NonCParts[_?AtomQ] :=
+NonCParts[_?NumberQ | _String] :=
   {};
 
+NonCParts[symbol_Symbol] :=
+  If[OwnedQ[symbol] && !NumericQ[symbol], {symbol}, {}];
+
 NonCParts[expr : head_Symbol[arguments___]] :=
-  If[CHeadQ[head] && !xTensorQ[head],
+  If[(NumericHeadQ[head] || !OwnedQ[head]) && !xTensorQ[head],
     Join @@ (NonCParts /@ {arguments})
     ,
     {expr}

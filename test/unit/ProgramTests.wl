@@ -919,6 +919,28 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* a symbol is asked what a head is asked: one of Wolfram is C code where the kernel takes it for a numeric *)
+    (* quantity, Pi or E, and any other is what an evaluation left where it gave no value. $Failed, Indeterminate *)
+    (* and True were each written to the file as they were *)
+    ResetContext[];
+    NonCParts /@ {
+      2 Pi progTestU1 + E,
+      progTestU1 $Failed,
+      Indeterminate,
+      True progTestU2
+    },
+    {
+      {},
+      {$Failed},
+      {Indeterminate},
+      {True}
+    },
+    TestID -> "NonCParts-ASymbolOfWolframIsCCodeOnlyIfNumeric"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* every variable these equations read is bound and has its values, and the right-hand side is still no C code: *)
     (* an If that was left unevaluated, and the Null of a body that ends in ";". Each was written to the file as it was *)
     ResetContext[];
