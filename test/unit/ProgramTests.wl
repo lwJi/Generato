@@ -844,6 +844,27 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* a function the kernel marks as numeric is C code, also one no list would name: 1/Tanh[x] is Coth[x] once it is *)
+    (* evaluated. A comparison, a List and Det have no mark and are returned *)
+    ResetContext[];
+    NonCParts /@ {
+      progTestU1 / Tanh[progTestU2] + Mod[progTestU1, 2] + Erf[progTestU2],
+      progTestU1 > 0,
+      {progTestU1, progTestU2},
+      Det[progTestU1]
+    },
+    {
+      {},
+      {progTestU1 > 0},
+      {{progTestU1, progTestU2}},
+      {Det[progTestU1]}
+    },
+    TestID -> "NonCParts-ANumericFunctionIsCCode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* every variable these equations read is bound and has its values, and the right-hand side is still no C code: *)
     (* an If that was left unevaluated, and the Null of a body that ends in ";". Each was written to the file as it was *)
     ResetContext[];

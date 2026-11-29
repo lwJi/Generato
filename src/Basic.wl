@@ -123,9 +123,9 @@ IsDefined::EType = "The Expression type of '`1`' is not detectable!";
 
 Protect[IsDefined];
 
-(* The functions a right-hand side may hold are stated once, in $CHeads below: what SetEQN accepts is what NonCParts lets through *)
+(* The functions a right-hand side may hold are stated once, in NumericHeadQ below: what SetEQN accepts is what NonCParts lets through *)
 IsExprComb[head_] :=
-  MemberQ[$CHeads, head];
+  NumericHeadQ[head];
 
 IndexType[compindexlist_?ListQ, indextype_] :=
   indextype[compindexlist[[2]]];
@@ -290,7 +290,8 @@ Protect[ComputeRHSValue];
   - a number, a string or a symbol, which is a name of the C code. Null is
     none: it is what a right-hand side that ends in ";" evaluates to;
   - head[arguments] whose head is a symbol and whose arguments are C code,
-    where the head is one of $CHeads or belongs to neither Wolfram nor xAct:
+    where the head is a numeric one (NumericHeadQ) or belongs to neither
+    Wolfram nor xAct:
     the C expression of a component, gam11[ijk], or a function of the C code.
     A function of Wolfram that is still there was left unevaluated, say an If
     whose condition is neither True nor False;
@@ -311,16 +312,23 @@ Protect[ComputeRHSValue];
   variable of its own, declared with DerivativeOf.
     uU1 + wU[{1, cart}] + wS[] + uU[j]  ->  {wU[{1, cart}], wS[], uU[j]}
 
-  $CHeads - the heads of Wolfram that CText writes as C: the operators, Part,
-  which is how a component names its point, and the functions CForm prints
-  under their own names. Sqrt and Exp are Power once they are evaluated. A
-  function that is missing here stops a run with Generate::ENoValue, and is
-  added here.
+  NumericHeadQ - the heads of Wolfram a right-hand side may hold. No list of
+  them is kept: the kernel marks a function that stays as it is on symbols
+  with the attribute NumericFunction, which is the operators and the
+  functions CForm prints under their own names, Sin, Abs, Max, Mod. What is
+  still there without the mark was left unevaluated: If, a comparison, Det,
+  a List. Part has no mark and is taken too: it is how a component names
+  its point. The kernel rewrites one marked function into another, 1/Tanh[x]
+  into Coth[x], and the mark holds for both.
 *)
-$CHeads = {Plus, Times, Power, Part, Log, Sin, Cos, Tan, Csc, Sec, Cot, Sinh, Cosh, Tanh, ArcSin, ArcCos, ArcTan, Abs, Max, Min, Sign};
+NumericHeadQ[head_Symbol] :=
+  head === Part || MemberQ[Attributes[head], NumericFunction];
+
+NumericHeadQ[_] :=
+  False;
 
 CHeadQ[head_Symbol] :=
-  MemberQ[$CHeads, head] || !StringStartsQ[Context[head], "System`" | "xAct`"];
+  NumericHeadQ[head] || !StringStartsQ[Context[head], "System`" | "xAct`"];
 
 NonCParts[Null] :=
   {Null};
