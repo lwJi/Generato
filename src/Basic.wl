@@ -123,8 +123,9 @@ IsDefined::EType = "The Expression type of '`1`' is not detectable!";
 
 Protect[IsDefined];
 
+(* The functions a right-hand side may hold are stated once, in $CHeads below: what SetEQN accepts is what NonCParts lets through *)
 IsExprComb[head_] :=
-  MemberQ[{Power, Plus, Times, Log, Max, Min, Sin, Cos, Tan, Csc, Sec, Cot}, head];
+  MemberQ[$CHeads, head];
 
 IndexType[compindexlist_?ListQ, indextype_] :=
   indextype[compindexlist[[2]]];
