@@ -41,13 +41,9 @@ dEvolVarlist =
     {dgamt[-k, -i, -j], Symmetric[{-k, -i}], DerivativeOf -> gamt, PrintAs -> "dgamt"}
   ];
 
-SetOutputFile[FileNameJoin[{Directory[], "failDerivativeSymmetry.hxx"}]];
-
-SetMainPrint[
-  pr[];
-  PrintInitializations[{Mode -> "MainIn"}, EvolVarlist];
-  pr[];
-  PrintInitializations[{Mode -> "Derivs", StorageType -> "Tile"}, dEvolVarlist];
-];
-
-Import[FileNameJoin[{Environment["GENERATO"], "codes/CarpetXGPU.wl"}]];
+Generate["CarpetXGPU", "failDerivativeSymmetry.hxx", {
+  "",
+  Load[EvolVarlist, "In"],
+  "",
+  Load[dEvolVarlist, "In"]
+}];

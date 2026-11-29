@@ -1,0 +1,414 @@
+(* ::Package:: *)
+
+(* Generato`Program`, a program is a list of nodes, and Generate turns it into a file: check, lower, render, emit *)
+
+(* (c) Liwei Ji, 11/2026 *)
+
+BeginPackage["Generato`Program`", {"Generato`Failure`", "Generato`Context`", "Generato`Basic`", "Generato`Variable`", "Generato`Component`", "Generato`Backend`", "Generato`Emit`"}];
+
+If[Environment["QUIET"] =!= "1",
+  System`Print["------------------------------------------------------------"];
+  System`Print["Package Generato`Program`, {2026, 11, 28}"];
+  System`Print["------------------------------------------------------------"];
+];
+
+Load::usage = "Load[varlist, mode] is a node of a program: it brings the components of the variables of varlist into scope. mode is a string, a key the backend that Generate names has under \"Load\". Load[component, mode] is the node of one component, written in xAct's notation, say gam[{1, -cart}, {2, -cart}]: an independent component of a bound variable. A node is inert: building one generates nothing and changes no state.";
+
+Store::usage = "Store[varlist, mode] is a node of a program: it writes the equations of the components of the variables of varlist. mode is a string, a key the backend that Generate names has under \"Store\". Store[component, mode] is the node of one component, written in xAct's notation, say gam[{1, -cart}, {2, -cart}]: an independent component of a bound variable. Store[varlist, mode, SuffixName -> suffix, ExtraReplaceRules -> rules] takes the suffix name the equations were set with, and rules applied to both sides of each equation. A right-hand side is evaluated in the chart its variable was bound in. A node is inert: building one generates nothing and changes no state.";
+
+SuffixName::usage = "SuffixName -> suffix, an option of Store, selects which of the equations set for a variable is written: the one SetEQN was given the same SuffixName for. The default is the equation set without one.";
+
+ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to. What a rule writes into a right-hand side is C code like the rest of it: a number, a declared constant or the C expression of a component.";
+
+Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
+
+LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
+
+StoreStatement::usage = "StoreStatement[config, mode, suffix, coordinate, variable, component, extrareplacerules] returns the Store statement of one component, with the right-hand side of the equation set under the suffix name suffix, evaluated in the chart coordinate. A node gives the \"Chart\" of the variable record.";
+
+Begin["`Private`"];
+
+(*
+  A program is a value. The script builds a list and hands it to Generate:
+
+    Generate[backend, "file.hxx", {
+      "",
+      Load[EvolVarlist, "In"],
+      "",
+      Store[TempVarlist, "Temp"]
+    }]
+
+  A string is a line of output. A node is Load or Store with a varlist, a
+  mode and options; it has no definition, so building one evaluates to
+  itself. What a node means is decided by the backend Generate names: the
+  mode is a key of its table, and the storage a formatter is looked up under
+  is the one the variable was bound with.
+
+  A node takes one component where it takes a varlist, written in xAct's
+  notation:
+
+    Store[dg[{3, -cart}, {0, -cart}, {1, -cart}], "Out"]
+
+  That is how a script writes components in an order of its own, say from a
+  Table, or some of them inside a branch of the C code. The component
+  resolves through its head to a bound variable, and is the "Comp" of one
+  of its records.
+
+  The options of a node are named here once. They are read by name, so a
+  script may write them as symbols of any context, or as strings. A Load
+  takes none. No node names a chart: the components of a variable are in
+  the chart it was bound in, which its record states.
+*)
+Options[Load] = {};
+
+Options[Store] = {SuffixName -> "", ExtraReplaceRules -> {}};
+
+Protect[Load, Store];
+
+(* The kind of statement a node lowers to, by its head *)
+$Kinds = <|Load -> "Load", Store -> "Store"|>;
+
+OptionName[name_Symbol] := SymbolName[name];
+
+OptionName[name_String] := name;
+
+OptionName[_] := None;
+
+(* The options of a node are ones its head takes, and those of a Store have the shape lowering reads *)
+NodeOptionsQ[head_Symbol, options_List] :=
+  SubsetQ[OptionName /@ Keys[Options[head]], OptionName /@ Keys[options]] &&
+  (
+    head =!= Store ||
+    (
+      StringQ[OptionValue[Store, options, SuffixName]] &&
+      MatchQ[OptionValue[Store, options, ExtraReplaceRules], {(_Rule | _RuleDelayed)...}]
+    )
+  );
+
+(* An expression as text for a message; it may be a whole varlist, so only its start is kept *)
+ShortText[expr_] :=
+  StringTake[ToString[expr, InputForm], UpTo[200]];
+
+QuotedList[names_List] :=
+  StringRiffle["\"" <> ToString[#] <> "\""& /@ names, ", "];
+
+SuffixText[""] := "";
+
+SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
+
+(*
+  A statement is what crosses to a backend, one per component: Backend.wl
+  says what its fields are. These two functions are its one writer. Lowering
+  a node calls them, and so do the print calls of Interface.wl for as long
+  as a script may still hold its main content.
+
+  A statement is self-contained: it carries the records and a copy of the
+  user configuration, and a Store its evaluated right-hand side, so the
+  formatter that gets it reads nothing else. The replace rules are applied
+  to the right-hand side and to what the equation assigns to, the "Expr" of
+  the statement's copy of the component record; the "Name" a declaration
+  prints is not rewritten.
+*)
+LoadStatement[config_Association, mode_String, variable_Association, component_Association] :=
+  <|
+    "Kind" -> "Load",
+    "Mode" -> mode,
+    "Variable" -> variable,
+    "Component" -> component,
+    "Base" -> BaseRecord[variable],
+    "Config" -> config
+  |>;
+
+StoreStatement[config_Association, mode_String, suffix_String, coordinate_, variable_Association, component_Association, extrareplacerules_] :=
+  <|
+    "Kind" -> "Store",
+    "Mode" -> mode,
+    "Variable" -> variable,
+    "Component" -> MapAt[ReplaceAll[extrareplacerules], component, "Expr"],
+    "Base" -> BaseRecord[variable],
+    "RHS" -> ComputeRHSValue[coordinate, component["Comp"], suffix, extrareplacerules],
+    "Config" -> config
+  |>;
+
+Protect[LoadStatement, StoreStatement];
+
+(*
+  Binding a node: the one reading of a node. A node is read once, against
+  the backend and the records binding wrote, and becomes either its
+  problems or a bound node: its kind, mode, suffix name and rules,
+  and what it is about as {variable record, component records} pairs.
+  Lowering reads a bound node and looks nothing up, so what the check found
+  is what is lowered, and nothing that can be known before a right-hand
+  side is evaluated is found after one.
+
+  A problem is {tag, position, arguments...}: the message Generate::tag and
+  what it is given. position is the place of the node in the flattened
+  program, counted from 1. A node may have several problems, and one per
+  variable of its varlist.
+*)
+
+(* The head a var spec names, or $Failed if it is not a var spec *)
+VarHead[var_] :=
+  Quiet[Catch[ParseVar[var]["Head"], GeneratoFailure]];
+
+(*
+  Whether an equation is set for a head under a suffix name. SetEQN and
+  SetEQNDelayed leave a rule on the symbol RHSOf names for the two
+  (SetEQNDetail in Basic.wl), so the question is asked of that symbol. It is
+  asked per variable: a component that no rule matches is found when the
+  equation is evaluated.
+*)
+EquationSetQ[head_Symbol, suffix_String] :=
+  DownValues[Evaluate[RHSOf[head, suffix]]] =!= {};
+
+(*
+  Whether a head is a variable that is declared and not bound. Such a
+  variable has no values, so a component of it that an evaluated right-hand
+  side still holds is no C code; lowering asks this of what it stops at, to
+  say which binding is missing (ComponentStatement below). It is not asked
+  of the text of an equation: an equation may name a variable and transform
+  it away, or name it in a branch that is not taken, so what it reads is
+  known once it is evaluated.
+*)
+DeclaredUnboundQ[head_Symbol] :=
+  With[{variable = DeclaredVariable[head]},
+    AssociationQ[variable] && !BoundQ[variable]
+  ];
+
+DeclaredUnboundQ[_] :=
+  False;
+
+(* A node as a record, its options read once, or None if it is no node. subject: a varlist, or one component, which like a varlist is an expression with a symbol for its head *)
+ParseNode[(head : Load | Store)[subject : _Symbol[___], mode_String, options : (_Rule | _RuleDelayed)...]] /; NodeOptionsQ[head, {options}] :=
+  <|
+    "Kind" -> $Kinds[head],
+    "Mode" -> mode,
+    "Subject" -> subject,
+    "Suffix" -> If[head === Store, OptionValue[Store, {options}, SuffixName], ""],
+    "Rules" -> If[head === Store, OptionValue[Store, {options}, ExtraReplaceRules], {}]
+  |>;
+
+ParseNode[_] :=
+  None;
+
+(*
+  What a node is about, one element per variable: {variable record,
+  component records}, or Problem[tag, arguments...] where it names none. A
+  var of a varlist names its variable by its head and stands for all of its
+  components. One component names its variable by its head too, and must be
+  one of its independent components: the mirror of a symmetric pair is
+  none, and neither is the tensor with its abstract indices.
+*)
+Subjects[varlist_List] :=
+  Function[var,
+    With[{head = VarHead[var]},
+      Which[
+        head === $Failed, Problem["EVar", ShortText[var]],
+        !BoundQ[DeclaredVariable[head]], Problem["EUnbound", head],
+        True, {DeclaredVariable[head], DeclaredVariable[head]["Components"]}
+      ]
+    ]
+  ] /@ varlist;
+
+Subjects[comp_] :=
+  With[{variable = DeclaredVariable[Head[comp]]},
+    {
+      Which[
+        !BoundQ[variable], Problem["EUnbound", Head[comp]],
+        MissingQ[FindComponent[variable, comp]], Problem["EComponent", ShortText[comp], Head[comp]],
+        True, {variable, {FindComponent[variable, comp]}}
+      ]
+    }
+  ];
+
+(*
+  The problems of one variable of a node: the backend can format it
+  (FormatterProblem in Backend.wl, which is also what Render stops at), and
+  a Store has an equation.
+*)
+SubjectProblems[table_Association, node_Association, modeknown_, Problem[problem__]] :=
+  {{problem}};
+
+SubjectProblems[table_Association, node_Association, modeknown_, {variable_Association, components_List}] :=
+  Join[
+    If[modeknown, DeleteCases[{FormatterProblem[table, node["Kind"], node["Mode"], variable, BaseRecord[variable]]}, None], {}],
+    If[node["Kind"] === "Store" && !EquationSetQ[variable["Head"], node["Suffix"]], {{"EEquation", variable["Head"], SuffixText[node["Suffix"]]}}, {}]
+  ];
+
+BindNode[table_Association, line_String, position_Integer] :=
+  line;
+
+BindNode[table_Association, node_, position_Integer] :=
+  Module[{parsed = ParseNode[node], modes, modeknown, subjects, problems},
+    If[parsed === None,
+      Return[Problems[{{"ENode", position, ShortText[node]}}]]
+    ];
+    modes = AcceptedModes[table, parsed["Kind"]];
+    modeknown = MemberQ[modes, parsed["Mode"]];
+    subjects = Subjects[parsed["Subject"]];
+    problems =
+      Join[
+        If[modeknown,
+          {}
+          ,
+          {{"EMode", table["Name"], parsed["Kind"], parsed["Mode"], If[modes === {}, "It has no " <> parsed["Kind"] <> " mode.", "It accepts " <> QuotedList[modes] <> "."]}}
+        ],
+        Join @@ (SubjectProblems[table, parsed, modeknown, #]& /@ subjects)
+      ];
+    If[problems === {},
+      Join[parsed, <|"Position" -> position, "Subjects" -> subjects|>]
+      ,
+      Problems[Insert[#, position, 2]& /@ problems]
+    ]
+  ];
+
+(* The problems of a node alone *)
+NodeProblems[table_Association, node_, position_Integer] :=
+  Replace[BindNode[table, node, position], {Problems[problems_List] :> problems, _ -> {}}];
+
+ReportProblem[{tag_String, arguments___}] :=
+  Message[MessageName[Generate, tag], arguments];
+
+(*
+  Every problem is one message. The kernel stops printing a message name
+  after its third use in a run and says so with General::stop; that is
+  switched off while the problems are reported, so the fourth problem of a
+  kind is printed like the first.
+*)
+ReportProblems[problems_List] :=
+  With[{suppressing = Head[General::stop] =!= $Off},
+    Off[General::stop];
+    WithCleanup[
+      Scan[ReportProblem, problems]
+      ,
+      If[suppressing, On[General::stop]]
+    ]
+  ];
+
+(*
+  Lowering: a bound node becomes its statements, one per component record,
+  in the order binding gave them. A line of text is passed on as it is. The
+  same statements are made for every backend; the right-hand sides are
+  evaluated here, which is where the time of a large program goes, so it
+  starts after every node is bound.
+
+  A right-hand side may hold what is no C code (NonCParts in Basic.wl). It
+  is left in the right-hand side as it is, and what an equation reads is
+  not known before it is evaluated, so the run stops here, at the first
+  one. This is the one place the question is asked. It is asked against
+  values, the C expressions of the components of the bound variables
+  (BoundValues in Variable.wl), which like the configuration are read once.
+
+  What the guard finds is told apart once, by its head, for the message:
+  - the symbol RHSOf names. The variable has an equation and no rule of it
+    matches the component, so the right-hand side evaluated to itself,
+    that symbol applied to the component (Generate::ENoRule);
+  - a variable that is declared and not bound, whose components have no
+    value (Generate::EUnboundRead, which names the binding that is
+    missing);
+  - anything else (Generate::ENoValue): a component of a tensor defined
+    outside Generato that was given no value, a tensor on an index the
+    left-hand side does not name, a derivative, an expression Wolfram left
+    unevaluated, or a symbol nothing declared.
+  A statement is returned only where the guard answers {}. An answer of any
+  other shape stops the run too: a right-hand side that is a Sequence,
+  which a replace rule may write, is not one expression, and the guard is
+  left unevaluated on it.
+*)
+ComponentStatement[config_Association, values_Association, node_Association, variable_Association, component_Association] :=
+  If[node["Kind"] === "Load",
+    LoadStatement[config, node["Mode"], variable, component]
+    ,
+    With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], variable["Chart"], variable, component, node["Rules"]]},
+      Replace[
+        NonCParts[statement["RHS"], values]
+        ,
+        {
+          {} :> statement,
+          {part_, ___} :>
+            Which[
+              Head[part] === RHSOf[variable["Head"], node["Suffix"]],
+                Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
+              ,
+              DeclaredUnboundQ[Head[part]],
+                Stop[Generate::EUnboundRead, node["Position"], variable["Head"], SuffixText[node["Suffix"]], Head[part]]
+              ,
+              True,
+                Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[part]]
+            ],
+          _ :> Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[{statement["RHS"]}]]
+        }
+      ]
+    ]
+  ];
+
+NodeStatements[config_Association, values_Association, line_String] :=
+  {line};
+
+NodeStatements[config_Association, values_Association, node_Association] :=
+  Join @@
+    Function[{variable, components},
+      Function[component,
+        PrintVerbose["    ", node["Kind"], " ", component["Comp"], "..."];
+        ComponentStatement[config, values, node, variable, component]
+      ] /@ components
+    ] @@@ node["Subjects"];
+
+(*
+  Generate - the one entry point: resolve the backend, bind every node,
+  then lower, render and write. Nothing is computed before every node is
+  bound, and nothing is written before the last line is rendered, so a run
+  that stops anywhere leaves no file. The configuration is read once and
+  copied into each statement, and the values of the bound variables are
+  read once, for the guard on each right-hand side.
+*)
+Generate[backend_String, file_String, program_List] :=
+  Module[{table = ResolveBackend[backend], bound, problems, config, values},
+    bound = MapIndexed[BindNode[table, #1, First[#2]]&, Flatten[program]];
+    problems = Join @@ Cases[bound, Problems[list_List] :> list];
+    If[problems =!= {},
+      ReportProblems[problems];
+      Stop[Generate::EProblems, Length[problems], If[Length[problems] == 1, "problem", "problems"]]
+    ];
+    config = GetConfiguration[];
+    values = BoundValues[];
+    Emit[file, Render[table, Join @@ (NodeStatements[config, values, #]& /@ bound)]]
+  ];
+
+(* Left undefined, a call of another shape would be inert: the script would run to its end, write nothing and report success *)
+Generate[arguments___] :=
+  Stop[Generate::EArguments, ShortText[{arguments}]];
+
+Generate::EArguments = "Generate takes the name of a backend, the name of the output file and the program, a list: Generate[backend, file, program]. It was given the arguments `1`.";
+
+Generate::ENode = "Node `1`: `2` is not a part of a program. A program is made of lines of text, Load[varlist, mode] and Store[varlist, mode] nodes, and lists of these. A node takes one component in place of a varlist. Load takes no option; Store takes SuffixName, a string, and ExtraReplaceRules, a list of rules.";
+
+Generate::EVar = "Node `1`: `2` is not a var spec. A node takes a varlist as GridTensors, TileTensors or TempTensors returned it, or a part of one, or one component that is not in a list.";
+
+Generate::EComponent = "Node `1`: `2` is not an independent component of the bound variable `3`. A component is written in xAct's notation, with a number and a chart on each slot, and the mirror of a symmetric pair is not independent.";
+
+Generate::EUnbound = "Node `1`: variable `2` is not bound. Bind it with GridTensors, TileTensors or TempTensors before the program is generated.";
+
+Generate::EBase = "Node `1`: `2` declares `3` -> `4`, which the `5` mode \"`6`\" of backend \"`7`\" reads, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
+
+Generate::EMode = "Node `1`: backend \"`2`\" has no `3` mode \"`4`\". `5`";
+
+Generate::EStorage = "Node `1`: backend \"`2`\" has no `3` mode \"`4`\" for `5`, which is bound as \"`6`\" storage. `7`";
+
+Generate::ERelation = "Node `1`: `2` declares no `3`, which the `4` mode \"`5`\" of backend \"`6`\" reads. Add `3` -> v to its declaration, where v is the variable `2` is a derivative of.";
+
+Generate::EEquation = "Node `1`: no equation is set for `2``3`.";
+
+Generate::EProblems = "`1` `2` in the program, nothing was generated.";
+
+Generate::ENoRule = "Node `1`: the equation set for `3``4` gives the component `2` no right-hand side: no rule of it matches the component.";
+
+Generate::EUnboundRead = "Node `1`: the equation set for `2``3` reads `4`, which is declared and not bound, so its components have no value. Bind `4` with GridTensors, TileTensors or TempTensors before the program is generated.";
+
+Generate::ENoValue = "Node `1`: the right-hand side of `2` holds `3`, which is no C code. A tensor that is still there has no value: a variable has values once it is bound, with GridTensors, TileTensors or TempTensors, a tensor defined outside Generato once ComponentValue gives it them, and a tensor on an index the left-hand side does not name has none. A derivative has none either: declare a variable with DerivativeOf and read that. A symbol is a name of the C code once DefConstantSymbol declares it. Anything else is an expression that was left unevaluated, or a function no C text is written for.";
+
+Protect[Generate];
+
+End[];
+
+EndPackage[];

@@ -671,12 +671,12 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* RecordBinding adds storage and components to the record the declaration wrote *)
+    (* RecordBinding adds storage, chart and components to the record the declaration wrote *)
     DefTensors[{varStoreTest1[i], PrintAs -> "s1"}];
-    RecordBinding[varStoreTest1, "Temp", {<|"Slot" -> 0|>}];
+    RecordBinding[varStoreTest1, "Temp", testCart, {<|"Slot" -> 0|>}];
     DeclaredVariable[varStoreTest1],
     <|"Head" -> varStoreTest1, "Name" -> "varStoreTest1", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "s1", "Relation" -> None, "Base" -> None,
-      "Storage" -> "Temp", "Components" -> {<|"Slot" -> 0|>}|>,
+      "Storage" -> "Temp", "Chart" -> testCart, "Components" -> {<|"Slot" -> 0|>}|>,
     TestID -> "RecordBinding-ExtendsTheDeclaredRecord"
   ]
 ];
@@ -686,7 +686,7 @@ AppendTo[$AllTests,
     (* storage is given once, and the first stays *)
     {
       Catch[
-        RecordBinding[varStoreTest1, "Grid", {}];
+        RecordBinding[varStoreTest1, "Grid", testCart, {}];
         "NoThrow",
         GeneratoFailure
       ],
@@ -703,7 +703,7 @@ AppendTo[$AllTests,
     (* a head that is not declared has no record to extend, and gets none *)
     {
       Catch[
-        RecordBinding[varStoreTestNever, "Grid", {}];
+        RecordBinding[varStoreTestNever, "Grid", testCart, {}];
         "NoThrow",
         GeneratoFailure
       ],

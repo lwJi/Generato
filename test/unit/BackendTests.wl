@@ -1,8 +1,8 @@
 (* ::Package:: *)
 
 (* BackendTests.wl *)
-(* Unit tests for Generato`Backend module: CText, the store formatters, the registry and its merge, Render and Requires, *)
-(* and for the load formatters of the backends in codes/ *)
+(* Unit tests for Generato`Backend module: CText, the store formatters, the registry, its merge and the files it reads, *)
+(* the lookup of a formatter, Render and Requires, and for the load formatters of the backends in codes/ *)
 (* A formatter is a function of one statement, so it is tested on a literal record: no tensor is declared here *)
 (* The registry lasts as long as the kernel, so each backend registered here has a name of its own *)
 
@@ -225,7 +225,7 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a name that is not registered stops *)
+    (* a name that is not registered, and that codes/ has no file for, stops *)
     Catch[
       ResolveBackend["backendTestNotRegistered"];
       "NoThrow",
@@ -234,6 +234,90 @@ AppendTo[$AllTests,
     $Failed,
     {ResolveBackend::EUnknown},
     TestID -> "ResolveBackend-NotRegistered-Stops"
+  ]
+];
+
+(* ========================================= *)
+(* Test: a name that is not registered is read from its file *)
+(* ========================================= *)
+
+(*
+  backendTestWithCodes - evaluates body with a directory of its own in the
+  place of codes/, holding the files given as name -> text. Where the
+  backends of Generato are is private to Backend.wl, so that is where the
+  directory is put.
+*)
+SetAttributes[backendTestWithCodes, HoldRest];
+
+backendTestWithCodes[files_Association, body_] :=
+  Module[{directory = CreateDirectory[]},
+    KeyValueMap[Export[FileNameJoin[{directory, #1 <> ".wl"}], #2, "Text"]&, files];
+    WithCleanup[
+      Block[{Generato`Backend`Private`$CodesDirectory = directory}, body]
+      ,
+      DeleteDirectory[directory, DeleteContents -> True]
+    ]
+  ];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the backends of Generato are the files of codes/, beside src/ *)
+    Generato`Backend`Private`$CodesDirectory,
+    FileNameJoin[{Environment["GENERATO"], "codes"}],
+    SameTest -> (ExpandFileName[#1] === ExpandFileName[#2]&),
+    TestID -> "ResolveBackend-CodesDirectory"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the file of the name is read, and the table it registers is resolved like any other; *)
+    (* a backend that extends one not registered has its file read the same way *)
+    backendTestWithCodes[
+      <|
+        "backendTestFromFile" -> "DefineBackend[\"backendTestFromFile\", <|\"Store\" -> <|\"Temp\" -> <|All -> DeclareAssign|>|>|>];",
+        "backendTestFromFileBase" -> "DefineBackend[\"backendTestFromFileBase\", <|\"Store\" -> <|\"Out\" -> <|All -> AddAssign|>|>|>];"
+      |>,
+      DefineBackend["backendTestExtendsFile", <|"Extends" -> "backendTestFromFileBase"|>];
+      {
+        ResolveBackend["backendTestFromFile"],
+        ResolveBackend["backendTestExtendsFile"]["Store", "Out"]
+      }
+    ],
+    {
+      <|
+        "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssign|>|>,
+        "Name" -> "backendTestFromFile"
+      |>,
+      <|All -> AddAssign|>
+    },
+    TestID -> "ResolveBackend-NotRegistered-ReadsItsFile"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a name that is registered is not read from a file: what a script registers is found first *)
+    backendTestWithCodes[
+      <|"backendTestPlain" -> "backendTestFileWasRead = True;"|>,
+      backendTestFileWasRead = False;
+      {ResolveBackend["backendTestPlain"]["Name"], backendTestFileWasRead}
+    ],
+    {"backendTestPlain", False},
+    TestID -> "ResolveBackend-Registered-ReadsNoFile"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a file that does not register the name it has stops *)
+    backendTestWithCodes[
+      <|"backendTestMisnamed" -> "DefineBackend[\"backendTestAnotherName\", <||>];"|>,
+      Catch[ResolveBackend["backendTestMisnamed"]; "NoThrow", GeneratoFailure]
+    ],
+    $Failed,
+    {ResolveBackend::EFile},
+    TestID -> "ResolveBackend-FileRegistersAnotherName-Stops"
   ]
 ];
 
@@ -381,6 +465,31 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* the modes a table accepts for a kind are its keys there; a kind it lacks has none *)
+    {AcceptedModes[backendTestTable, "Store"], AcceptedModes[backendTestTable, "Load"]},
+    {{"Out", "Temp"}, {}},
+    TestID -> "AcceptedModes-AreTheKeysOfTheKind"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the formatter for a storage is the one at its key, or the one for any storage; *)
+    (* where there is none, what is returned says which storages the mode has, and stops nothing *)
+    {
+      FindFormatter[backendTestTable, "Store", "Out", "Tile"] === backendTestTable["Store", "Out", "Tile"],
+      FindFormatter[backendTestTable, "Store", "Out", "Grid"] === backendTestTable["Store", "Out", All],
+      FindFormatter[backendTestTable, "Store", "Temp", "Grid"],
+      FindFormatter[backendTestTable, "Store", "AddTo", "Grid"],
+      FindFormatter[backendTestTable, "Load", "In", "Grid"]
+    },
+    {True, True, Missing["NoFormatter", {"Temp"}], Missing["NoFormatter", {}], Missing["NoFormatter", {}]},
+    TestID -> "FindFormatter-StorageThenAnyThenMissing"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* the formatter is the one for the storage of the variable, and the one for any storage otherwise *)
     Render[
       backendTestTable,
@@ -399,7 +508,7 @@ AppendTo[$AllTests,
       Catch[Render[backendTestTable, {backendTestStatement["Temp", "Grid"]}]; "NoThrow", GeneratoFailure]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "Render-NoFormatterForModeOrStorage-Stops"
   ]
 ];
@@ -413,7 +522,7 @@ AppendTo[$AllTests,
       GeneratoFailure
     ],
     $Failed,
-    {Render::EKey},
+    {Render::EStorage},
     TestID -> "Render-NoFormatterForKind-Stops"
   ]
 ];
@@ -584,7 +693,7 @@ AppendTo[$AllTests,
       backendTestCalled
     },
     {$Failed, $Failed, {}},
-    {RequireRelation::EMissing, RequireRelation::EMissing},
+    {Render::ERelation, Render::ERelation},
     TestID -> "Requires-RelationMissing-Stops"
   ]
 ];
@@ -612,7 +721,7 @@ AppendTo[$AllTests,
       ]
     },
     {$Failed, $Failed, {}, {"free backendTestDG213"}},
-    {Requires::EBase, Requires::EBase},
+    {Render::EBase, Render::EBase},
     TestID -> "Requires-BaseNotBound-Stops"
   ]
 ];
@@ -669,18 +778,9 @@ AppendTo[$AllTests,
 (* ========================================= *)
 
 (*
-  A backend file registers its table and then starts the write of the
-  script that imported it. Here the file is read for its table only, so the
-  write is held back.
+  A backend file is one DefineBackend call, and ResolveBackend reads it when
+  its name is first asked for: nothing here loads CarpetXGPU, AMReX or Nmesh.
 *)
-Scan[
-  Function[name,
-    Block[{WriteToFile},
-      Get[FileNameJoin[{Environment["GENERATO"], "codes", name <> ".wl"}]]
-    ]
-  ],
-  {"CarpetXGPU", "AMReX", "Nmesh"}
-];
 
 AppendTo[$AllTests,
   VerificationTest[
@@ -893,7 +993,7 @@ AppendTo[$AllTests,
       backendTestRender["CarpetXGPU", backendTestLoad["In", "Temp", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "CarpetXGPU-NoLoadForModeOrStorage-Stops"
   ]
 ];
@@ -906,7 +1006,7 @@ AppendTo[$AllTests,
       backendTestRender["AMReX", backendTestLoad["Out", "Tile", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "AMReX-NoTileLoad-Stops"
   ]
 ];
@@ -919,7 +1019,7 @@ AppendTo[$AllTests,
       backendTestRender["AMReX", backendTestLoad["Temp", "Temp", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "AMReX-NoDerivsOrTempLoad-Stops"
   ]
 ];
@@ -932,7 +1032,7 @@ AppendTo[$AllTests,
       backendTestRender["Nmesh", backendTestLoad["In", "Tile", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {Render::EKey, Render::EKey},
+    {Render::EStorage, Render::EStorage},
     TestID -> "Nmesh-NoDerivsOrTileLoad-Stops"
   ]
 ];
@@ -945,7 +1045,7 @@ AppendTo[$AllTests,
       backendTestRender["Nmesh", backendTestLoad["Out", "Grid", backendTestMatrix, backendTestMatrixComponent, None]]
     },
     {$Failed, $Failed},
-    {RequireRelation::EMissing, RequireRelation::EMissing},
+    {Render::ERelation, Render::ERelation},
     TestID -> "Backends-LoadWithoutItsRelation-Stops"
   ]
 ];

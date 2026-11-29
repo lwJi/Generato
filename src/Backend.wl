@@ -16,13 +16,17 @@ CText::usage = "CText[expr] returns expr as C text, wrapped at 78 columns with n
 
 DefineBackend::usage = "DefineBackend[name, table] registers a backend under name. table states what differs from what the backend builds on: the backend table[\"Extends\"] names, or $BackendDefaults. A formatter is at table[kind][mode][storage], where kind is \"Load\" or \"Store\" and storage is \"Grid\", \"Tile\", \"Temp\" or All for any; the keys of a table are what the backend accepts. Registering has no effect on output, and a name registered again replaces the earlier table.";
 
-ResolveBackend::usage = "ResolveBackend[name] returns the table of a registered backend, merged key by key, down to the storage, with the backend it extends or with $BackendDefaults. The table carries \"Name\" -> name. It stops the run if no backend of that name is registered.";
+ResolveBackend::usage = "ResolveBackend[name] returns the table of a backend, merged key by key, down to the storage, with the backend it extends or with $BackendDefaults. The table carries \"Name\" -> name. A name that is not registered is looked for in the codes directory of Generato: the file name.wl there is loaded, and it must register the name. It stops the run if the name is not registered and there is no such file.";
+
+AcceptedModes::usage = "AcceptedModes[table, kind] returns the modes a resolved backend table accepts for a kind of statement, \"Load\" or \"Store\": the keys of table[kind].";
+
+FindFormatter::usage = "FindFormatter[table, kind, mode, storage] returns the formatter a resolved backend table has for a kind of statement, a mode and the storage of a variable: the one at table[kind][mode][storage], or at All if the storage has no key. If there is none it returns Missing[\"NoFormatter\", storages], with the storages the table has a formatter for under the kind and the mode.";
 
 Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation or the variable the relation names is not bound. A formatter that is not marked is handed the statement without \"Base\".";
 
 Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\" or \"TimeDerivativeOf\". Render hands formatter a statement only if its variable declares the relation and the statement has the record of the variable the relation names as \"Base\", and stops the run at one that does not. A formatter that is not marked is handed the statement without \"Base\", so it cannot read it.";
 
-RequireRelation::usage = "RequireRelation[variable, relation, mode] stops the run, with a pointer to the rule to add, if the variable record declares no relation of that name. mode is the mode it is loaded with.";
+FormatterProblem::usage = "FormatterProblem[table, kind, mode, variable, base] returns what stands between a variable record and the formatter a resolved backend table has for a kind of statement, a mode and the storage of the variable, as {tag, arguments...} for the message Render::tag, or None if there is nothing. tag is \"EStorage\" if the table has no such formatter, \"ERelation\" if the formatter is marked with Requires and the variable does not declare the relation, and \"EBase\" if it declares it and base, the record of the variable the relation names, is not a record. Render stops at a problem; a check before anything is computed collects it.";
 
 $BackendDefaults::usage = "$BackendDefaults is the table every backend builds on: the \"Store\" formatters for the modes \"Out\", \"AddTo\" and \"Temp\", for any storage. It holds no \"Load\" formatter: no two backends load a component with the same text.";
 
@@ -159,7 +163,7 @@ Protect[$BackendDefaults];
 (*
   The registry: name -> table as DefineBackend was given it. It is private
   to this file; DefineBackend is its one writer and ResolveBackend its one
-  reader.
+  reader, through RegisteredTable.
 *)
 $Backends = <||>;
 
@@ -177,14 +181,42 @@ Protect[DefineBackend];
 MergeTables[base_Association, table_Association] :=
   Merge[{base, table}, If[MatchQ[#, {_Association, _Association}], MergeTables @@ #, Last[#]]&];
 
+(*
+  The backends of Generato are the files of codes/, beside src/: the file
+  <name>.wl there is one DefineBackend call that registers <name>. This is
+  the one place that says where they are.
+*)
+$CodesDirectory = FileNameJoin[{ParentDirectory[DirectoryName[$InputFileName]], "codes"}];
+
+BackendFile[name_String] :=
+  FileNameJoin[{$CodesDirectory, name <> ".wl"}];
+
+(*
+  RegisteredTable - the table DefineBackend was given under a name, or None.
+  A name that is not registered may be a backend of Generato whose file has
+  not been read yet, so the file is read and the name is looked up again. A
+  script selects a backend by its name and imports no file; one it registers
+  itself is found first.
+*)
+RegisteredTable[name_String] :=
+  Module[{file = BackendFile[name]},
+    If[!KeyExistsQ[$Backends, name] && FileExistsQ[file],
+      Get[file];
+      If[!KeyExistsQ[$Backends, name],
+        Stop[ResolveBackend::EFile, name, file]
+      ]
+    ];
+    Lookup[$Backends, name, None]
+  ];
+
 ResolveBackend[name_String] :=
   ResolveBackend[name, {}];
 
 (* extending: the names on the way here, so a backend that extends itself stops *)
 ResolveBackend[name_String, extending_List] :=
-  Module[{table = Lookup[$Backends, name, None], base},
+  Module[{table = RegisteredTable[name], base},
     If[table === None,
-      Stop[ResolveBackend::EUnknown, name, Keys[$Backends]]
+      Stop[ResolveBackend::EUnknown, name, Keys[$Backends], BackendFile[name]]
     ];
     If[MemberQ[extending, name],
       Stop[ResolveBackend::ECycle, name, Append[extending, name]]
@@ -198,22 +230,30 @@ ResolveBackend[name_String, extending_List] :=
     Append[MergeTables[base, KeyDrop[table, "Extends"]], "Name" -> name]
   ];
 
-ResolveBackend::EUnknown = "No backend is registered as \"`1`\". DefineBackend[name, table] registers one; registered are `2`.";
+ResolveBackend::EUnknown = "No backend is registered as \"`1`\", and Generato has no file `3` for it. DefineBackend[name, table] registers one; registered are `2`.";
+
+ResolveBackend::EFile = "The file `2` does not register a backend named \"`1`\". The file of a backend is one DefineBackend[\"`1`\", table] call.";
 
 ResolveBackend::ECycle = "Backend \"`1`\" extends itself: `2`.";
 
 Protect[ResolveBackend];
 
-(* The formatter of a statement: the one for the storage of its variable, or the one for any storage *)
-Formatter[table_Association, statement_Association] :=
-  Module[{kind = statement["Kind"], mode = statement["Mode"], storage = statement["Variable", "Storage"], bystorage, formatter},
-    bystorage = Lookup[Lookup[table, kind, <||>], mode, <||>];
-    formatter = Lookup[bystorage, storage, Lookup[bystorage, All, None]];
-    If[formatter === None,
-      Stop[Render::EKey, table["Name"], kind, mode, storage]
-    ];
-    formatter
+(*
+  What a table accepts is what it has keys for. AcceptedModes and
+  FindFormatter are the one statement of how a key is looked up: Render
+  reads a formatter through them, and so does whoever checks a program
+  before anything is rendered.
+*)
+AcceptedModes[table_Association, kind_String] :=
+  Keys[Lookup[table, kind, <||>]];
+
+(* The formatter for a storage: the one at its key, or the one for any storage *)
+FindFormatter[table_Association, kind_String, mode_String, storage_] :=
+  With[{bystorage = Lookup[Lookup[table, kind, <||>], mode, <||>]},
+    Lookup[bystorage, storage, Lookup[bystorage, All, Missing["NoFormatter", Keys[bystorage]]]]
   ];
+
+Protect[AcceptedModes, FindFormatter];
 
 (*
   Requires - a formatter that reads a relation says so where it is registered:
@@ -223,8 +263,8 @@ Formatter[table_Association, statement_Association] :=
   The mark is the value at the key, so a table states which of its modes
   need a relation and nothing in core names a mode. A statement whose
   variable does not declare the relation never reaches the formatter:
-  RequireRelation stops the run with the rule to add. A relation is never
-  read out of a name.
+  Render stops the run with the rule to add (FormatterProblem below). A
+  relation is never read out of a name.
 
   The mark is also the one place the variable a relation names is asked
   for. A statement carries its record as "Base", or None when that variable
@@ -234,39 +274,57 @@ Formatter[table_Association, statement_Association] :=
   record that is there in one run and missing in the next, and it prints a
   derivative whose variable is declared and not bound.
 *)
-$RelationPhrase = <|"DerivativeOf" -> "derivative", "TimeDerivativeOf" -> "time derivative"|>;
-
-RequireRelation[variable_Association, relation_String, mode_String] :=
-  If[variable["Relation"] =!= relation,
-    Stop[RequireRelation::EMissing, variable["Head"], mode, relation, $RelationPhrase[relation]]
+(*
+  FormatterProblem - what stands between a variable and its formatter, as
+  {tag, arguments...} for the message of that tag, or None. It is the one
+  statement of what a table asks of a variable: Render stops at it, and
+  whoever checks a program before anything is computed collects it.
+*)
+FormatterProblem[table_Association, kind_, mode_, variable_Association, base_] :=
+  Replace[
+    FindFormatter[table, kind, mode, variable["Storage"]]
+    ,
+    {
+      Missing["NoFormatter", storages_List] :>
+        {
+          "EStorage", table["Name"], kind, mode, variable["Head"], variable["Storage"],
+          If[storages === {}, "The mode has no formatter.", "The mode is for " <> StringRiffle["\"" <> ToString[#] <> "\""& /@ storages, ", "] <> " storage."]
+        },
+      Requires[relation_String, _] /; variable["Relation"] =!= relation :>
+        {"ERelation", variable["Head"], relation, kind, mode, table["Name"]},
+      Requires[relation_String, _] /; !AssociationQ[base] :>
+        {"EBase", variable["Head"], relation, variable["Base"], kind, mode, table["Name"]},
+      _ -> None
+    }
   ];
 
-RequireRelation::EMissing = "`1` is loaded with \"`2`\" but declares no `3`. Add `3` -> v to its declaration, where v is the variable `1` is the `4` of.";
+Render::EStorage = "Backend \"`1`\" has no `2` mode \"`3`\" for `4`, which is bound as \"`5`\" storage. `6`";
 
-Requires::EBase = "`1` is loaded with \"`2`\", which reads the variable `3` -> `4` names, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
+Render::ERelation = "`1` declares no `2`, which the `3` mode \"`4`\" of backend \"`5`\" reads. Add `2` -> v to its declaration, where v is the variable `1` is a derivative of.";
 
-Protect[Requires, RequireRelation];
+Render::EBase = "`1` declares `2` -> `3`, which the `4` mode \"`5`\" of backend \"`6`\" reads, and `3` is not bound. Bind `3` with GridTensors, TileTensors or TempTensors.";
 
-(* The lines a formatter gives a statement; one that is marked is given the statement after its relation and its base are checked, and any other the statement without "Base" *)
-FormatterLines[Requires[relation_String, formatter_], statement_Association] :=
-  Module[{variable = statement["Variable"]},
-    RequireRelation[variable, relation, statement["Mode"]];
-    If[!AssociationQ[statement["Base"]],
-      Stop[Requires::EBase, variable["Head"], statement["Mode"], relation, variable["Base"]]
-    ];
-    formatter[statement]
-  ];
+Protect[Requires, FormatterProblem];
 
-FormatterLines[formatter_, statement_Association] :=
+(* A marked formatter is handed the statement, and any other the statement without "Base" *)
+ApplyFormatter[Requires[_, formatter_], statement_Association] :=
+  formatter[statement];
+
+ApplyFormatter[formatter_, statement_Association] :=
   formatter[KeyDrop[statement, "Base"]];
 
 RenderStatement[table_Association, line_String] :=
   {line};
 
 RenderStatement[table_Association, statement_Association] :=
-  Module[{lines = FormatterLines[Formatter[table, statement], statement]},
+  Module[{kind = statement["Kind"], mode = statement["Mode"], variable = Lookup[statement, "Variable", <||>], lines},
+    Replace[
+      FormatterProblem[table, kind, mode, variable, statement["Base"]],
+      {tag_String, arguments___} :> Stop[MessageName[Render, tag], arguments]
+    ];
+    lines = ApplyFormatter[FindFormatter[table, kind, mode, variable["Storage"]], statement];
     If[!MatchQ[lines, {___String}],
-      Stop[Render::ELines, table["Name"], statement["Kind"], statement["Mode"], StringTake[ToString[lines, InputForm], UpTo[200]]]
+      Stop[Render::ELines, table["Name"], kind, mode, StringTake[ToString[lines, InputForm], UpTo[200]]]
     ];
     lines
   ];
@@ -276,8 +334,6 @@ RenderStatement[table_Association, statement_] :=
 
 Render[table_Association, statements_List] :=
   Join @@ (RenderStatement[table, #]& /@ statements);
-
-Render::EKey = "Backend \"`1`\" has no \"`2`\" formatter for the mode \"`3`\" and the storage `4`.";
 
 Render::ELines = "The \"`2`\" formatter of backend \"`1`\" for the mode \"`3`\" returned `4`, which is not a list of lines.";
 
