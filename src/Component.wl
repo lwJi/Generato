@@ -28,9 +28,9 @@ VariableRecord::usage = "VariableRecord[head] returns the record of a bound vari
 
 ComponentRecord::usage = "ComponentRecord[comp] returns the record of a component written in xAct's notation, say gam[{1, -cart}, {2, -cart}]. It stops the run if comp is not an independent component of a bound variable.";
 
-BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none.";
+BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none or the variable it names is not bound.";
 
-PrintComponent::usage = "PrintComponent[coordinate, variable, component, extrareplacerules] prints one component record of a bound variable through the backend, as an initialization or as an equation.";
+RequireChart::usage = "RequireChart[variable, component, coordinate] stops the run if a component record of the variable is not a component in the chart coordinate. The records of a variable are its components in the chart it was bound in; the component of a scalar carries no chart.";
 
 Begin["`Private`"];
 
@@ -83,7 +83,10 @@ Protect[IndependentIndices];
   not bound has a record without "Storage", and nothing to print.
   ComponentRecord finds one component record from the component in xAct's
   notation, through its head. BaseRecord follows a declared relation to the
-  record of the variable it names.
+  record of the variable it names. It does not stop at one that is not
+  bound: only a formatter marked with Requires is handed the record, and
+  Render stops there (Backend.wl), so a variable is printed without the one
+  its relation names wherever that one is not read.
 *)
 BoundQ[variable_] :=
   AssociationQ[variable] && KeyExistsQ[variable, "Storage"];
@@ -117,11 +120,11 @@ ComponentRecord::EComponent = "`1` is not an independent component of the bound 
 Protect[ComponentRecord];
 
 BaseRecord[variable_Association] :=
-  With[{head = variable["Base"]},
-    If[head === None,
-      None
+  With[{base = If[variable["Base"] === None, None, DeclaredVariable[variable["Base"]]]},
+    If[BoundQ[base],
+      base
       ,
-      VariableRecord[head]
+      None
     ]
   ];
 
@@ -315,41 +318,19 @@ Scan[
 Protect[GridTensors, TileTensors, TempTensors];
 
 (*
-  PrintComponent - hands one component record to the backend.
-  The records of a variable are its components in the chart it was bound
-  in. A print call that names another chart has no record to print, except
-  for a scalar, whose component carries no chart.
-  An initialization gets the records of the variable and of the component.
-  A backend that reads the variable a declared relation names follows it
-  with BaseRecord, so that variable must be bound only where it is read.
-  An equation gets the component in xAct's notation, the form a script that
-  prints single components writes; a backend reads the record of it with
-  ComponentRecord.
+  RequireChart - a print call prints the records of a variable in one chart.
+  The records are the components in the chart the variable was bound in. A
+  print call that names another chart has no record to print, except for a
+  scalar, whose component carries no chart.
 *)
-PrintComponent[coordinate_, variable_Association, component_Association, extrareplacerules_] :=
-  Module[{compname = component["Comp"]},
-    If[ComponentName[variable, component["Indices"], coordinate] =!= compname,
-      Stop[PrintComponent::EChart, variable["Head"], coordinate]
-    ];
-    Which[
-      InInitializationsMode[],
-        PrintVerbose["    PrintComponentInitialization ", compname, "..."];
-        Global`PrintComponentInitialization[variable, component]
-      ,
-      InEquationsMode[],
-        PrintVerbose["    PrintComponentEquation ", compname, "..."];
-        Global`PrintComponentEquation[coordinate, compname, extrareplacerules]
-      ,
-      True,
-        Stop[PrintComponent::EMode]
-    ]
+RequireChart[variable_Association, component_Association, coordinate_] :=
+  If[ComponentName[variable, component["Indices"], coordinate] =!= component["Comp"],
+    Stop[RequireChart::EChart, variable["Head"], coordinate]
   ];
 
-PrintComponent::EMode = "PrintMode unrecognized!";
+RequireChart::EChart = "Variable `1` has no components in chart `2`: it is bound in the default chart.";
 
-PrintComponent::EChart = "Variable `1` has no components in chart `2`: it is bound in the default chart.";
-
-Protect[PrintComponent];
+Protect[RequireChart];
 
 End[];
 
