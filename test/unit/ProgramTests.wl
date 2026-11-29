@@ -72,6 +72,17 @@ SetEQN[progTestN[i_], progTestS[] progTestD[i]];
 
 SetEQN[progTestNS[], 2 progTestDN[]];
 
+(* Variables whose equations read what has no value where the check does not see it: a variable that is declared and not bound, named only by a function the equation calls, and a tensor defined outside Generato that was given no value *)
+progTestHiddenVarlist = TempTensors[{progTestNH[i]}, {progTestNX[i]}];
+
+progTestHidden[index_] := progTestD[index];
+
+SetEQNDelayed[progTestNH[i_], progTestS[] progTestHidden[i]];
+
+DefTensor[progTestExt[i], TestM3];
+
+SetEQN[progTestNX[i_], progTestS[] progTestExt[i]];
+
 (* Variables whose equations read what has no value though every variable in them is bound: a derivative, and a tensor on an index the left-hand side does not name *)
 progTestResidueVarlist = TempTensors[{progTestND[]}, {progTestNF[i]}];
 
@@ -751,14 +762,38 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* an equation may read a variable that is declared and not bound, which has no value to put in its place: *)
-    (* a component with its indices, or a scalar with none. The check cannot know it, and the run stops *)
-    (* at the first one when the right-hand sides are evaluated *)
+    (* an equation may name a variable that is declared and not bound, which has no value to put in its place: *)
+    (* a vector, or a scalar. The check reads it off the equation, so it is a problem of the node, one per *)
+    (* variable named, and nothing is evaluated *)
+    ResetContext[];
+    progTestCount = 0;
+    {
+      progTestProblems["progTestKeep", {"// before", Store[progTestNoValueVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Store[progTestNoValueVarlist, "Temp"]}],
+      progTestCount,
+      FileExistsQ[progTestFile]
+    },
+    {
+      {{"EUnboundRead", 2, progTestN, "", progTestD}, {"EUnboundRead", 2, progTestNS, "", progTestDN}},
+      $Failed,
+      0,
+      False
+    },
+    {Generate::EUnboundRead, Generate::EUnboundRead, Generate::EProblems},
+    TestID -> "Generate-EquationNamesAVariableThatIsNotBound-IsAProblem"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what the check does not see is found when the right-hand sides are evaluated: a variable that is declared *)
+    (* and not bound, named only by a function the equation calls, and a tensor defined outside Generato that *)
+    (* ComponentValue was not called for. The run stops at the first one *)
     ResetContext[];
     {
-      progTestProblems["progTestKeep", {Store[progTestNoValueVarlist, "Temp"]}],
-      progTestGenerate["progTestKeep", {"// before", Store[Take[progTestNoValueVarlist, 1], "Temp"]}],
-      progTestGenerate["progTestKeep", {Store[Drop[progTestNoValueVarlist, 1], "Temp"]}],
+      progTestProblems["progTestKeep", {Store[progTestHiddenVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[Take[progTestHiddenVarlist, 1], "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[Drop[progTestHiddenVarlist, 1], "Temp"]}],
       FileExistsQ[progTestFile]
     },
     {{}, $Failed, $Failed, False},
