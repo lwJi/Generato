@@ -72,7 +72,7 @@ SetEQN[progTestN[i_], progTestS[] progTestD[i]];
 
 SetEQN[progTestNS[], 2 progTestDN[]];
 
-(* Variables whose equations read what has no value where the check does not see it: a variable that is declared and not bound, named only by a function the equation calls, and a tensor defined outside Generato that was given no value *)
+(* Variables whose equations read what has no value: a variable that is declared and not bound, named only by a function the equation calls, and a tensor defined outside Generato that was given no value *)
 progTestHiddenVarlist = TempTensors[{progTestNH[i]}, {progTestNX[i]}];
 
 progTestHidden[index_] := progTestD[index];
@@ -82,6 +82,11 @@ SetEQNDelayed[progTestNH[i_], progTestS[] progTestHidden[i]];
 DefTensor[progTestExt[i], TestM3];
 
 SetEQN[progTestNX[i_], progTestS[] progTestExt[i]];
+
+(* A variable whose equation names a variable that is declared and not bound and reads no component of it: the equation puts a bound variable in its place *)
+progTestAwayVarlist = TempTensors[{progTestNA[i]}];
+
+SetEQNDelayed[progTestNA[i_], (progTestS[] progTestD[i]) /. progTestD[index_] :> progTestU[index]];
 
 (* Variables whose equations read what has no value though every variable in them is bound: a derivative, and a tensor on an index the left-hand side does not name *)
 progTestResidueVarlist = TempTensors[{progTestND[]}, {progTestNF[i]}];
@@ -762,33 +767,27 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* an equation may name a variable that is declared and not bound, which has no value to put in its place: *)
-    (* a vector, or a scalar. The check reads it off the equation, so it is a problem of the node, one per *)
-    (* variable named, and nothing is evaluated *)
+    (* an equation may read a variable that is declared and not bound, which has no value to put in its place: *)
+    (* a vector, or a scalar. What an equation reads is not known before it is evaluated, so the check finds *)
+    (* nothing, and the run stops at the first one with the binding that is missing *)
     ResetContext[];
-    progTestCount = 0;
     {
-      progTestProblems["progTestKeep", {"// before", Store[progTestNoValueVarlist, "Temp"]}],
-      progTestGenerate["progTestKeep", {Store[progTestCountedVarlist, "Temp"], Store[progTestNoValueVarlist, "Temp"]}],
-      progTestCount,
+      progTestProblems["progTestKeep", {Store[progTestNoValueVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[Take[progTestNoValueVarlist, 1], "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[Drop[progTestNoValueVarlist, 1], "Temp"]}],
       FileExistsQ[progTestFile]
     },
-    {
-      {{"EUnboundRead", 2, progTestN, "", progTestD}, {"EUnboundRead", 2, progTestNS, "", progTestDN}},
-      $Failed,
-      0,
-      False
-    },
-    {Generate::EUnboundRead, Generate::EUnboundRead, Generate::EProblems},
-    TestID -> "Generate-EquationNamesAVariableThatIsNotBound-IsAProblem"
+    {{}, $Failed, $Failed, False},
+    {Generate::EUnboundRead, Generate::EUnboundRead},
+    TestID -> "Generate-RightHandSideReadsAVariableThatIsNotBound-Stops"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* what the check does not see is found when the right-hand sides are evaluated: a variable that is declared *)
-    (* and not bound, named only by a function the equation calls, and a tensor defined outside Generato that *)
-    (* ComponentValue was not called for. The run stops at the first one *)
+    (* the same holds where the text of the equation does not name the variable, only a function it calls: the *)
+    (* question is asked of the evaluated right-hand side. A tensor defined outside Generato that *)
+    (* ComponentValue was not called for is no variable, and stops the run as what is no C code *)
     ResetContext[];
     {
       progTestProblems["progTestKeep", {Store[progTestHiddenVarlist, "Temp"]}],
@@ -797,8 +796,23 @@ AppendTo[$AllTests,
       FileExistsQ[progTestFile]
     },
     {{}, $Failed, $Failed, False},
-    {Generate::ENoValue, Generate::ENoValue},
+    {Generate::EUnboundRead, Generate::ENoValue},
     TestID -> "Generate-RightHandSideReadsAVariableWithoutAValue-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation that names a variable that is declared and not bound and reads no component of it is *)
+    (* generated: what it names is not what it reads *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[progTestAwayVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[progTestAwayVarlist, "Temp"]}],
+      #["RHS"]& /@ progTestStatements === (progTestS[[ijk]] #[[ijk]]& /@ {progTestU1, progTestU2, progTestU3})
+    },
+    {{}, {"store Temp progTestNA1", "store Temp progTestNA2", "store Temp progTestNA3"}, True},
+    TestID -> "Generate-EquationNamesAVariableThatIsNotBoundAndReadsNone-IsGenerated"
   ]
 ];
 

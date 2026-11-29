@@ -1,7 +1,7 @@
 (* ::Package:: *)
 
 (* failUnboundRead.wl *)
-(* A run that must fail at the check of the program: an equation reads a variable that is declared and not bound *)
+(* A run that must fail while a right-hand side is evaluated: an equation reads a variable that is declared and not bound *)
 
 (* (c) Liwei Ji, 11/2026 *)
 
@@ -32,9 +32,10 @@ EvolVarlist = GridTensors[{uU[i], PrintAs -> "u"}];
 (*
     MDD is declared, as a module declares its variables, and the script
     binds it to no storage. Every node of the program names a bound
-    variable. The equation of rU names MDD, which has no C expression to
-    stand for it: the check reads that off the equation, so the run stops
-    before a right-hand side is evaluated.
+    variable and has an equation, so the program passes its check. The
+    equation of rU reads MDD, which has no C expression to stand for it:
+    the run stops at the component of MDD the evaluated right-hand side
+    still holds, and names the binding that is missing.
 *)
 
 MoreInVarlist = DefTensors[{MDD[-i, -j], Symmetric[{-i, -j}], PrintAs -> "M"}];
