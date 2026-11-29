@@ -18,6 +18,8 @@ CarpetXGPU:testVariant:.hxx
 CarpetXGPU:testModule:.hxx
 # A failure before generation: a var spec that cannot be parsed
 CarpetXGPU:failBadVarSpec:.hxx:fails
+# A failure where an equation is set: a right-hand side that holds a term that is not defined
+CarpetXGPU:failUndefinedTerm:.hxx:fails
 # A failure while a right-hand side is evaluated, after the program has passed its check
 CarpetXGPU:failInEquation:.hxx:fails
 # A failure while a right-hand side is evaluated: an equation reads a tensor defined outside Generato that has no values

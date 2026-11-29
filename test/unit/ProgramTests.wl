@@ -115,6 +115,15 @@ SetEQN[progTestCK[i_], progTestConst progTestU[i]];
 
 SetEQNDelayed[progTestCU[i_], progTestUndeclared progTestU[i]];
 
+(* Variables whose right-hand sides a list does not keep, or that are not one expression: Nothing, alone and in a sum, and the number 1, which a replace rule turns into a Sequence *)
+progTestVanishVarlist = TempTensors[{progTestQN[]}, {progTestQP[]}, {progTestQS[]}];
+
+SetEQNDelayed[progTestQN[], Nothing];
+
+SetEQNDelayed[progTestQP[], progTestS[] + Nothing];
+
+SetEQN[progTestQS[], 1];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -995,6 +1004,68 @@ AppendTo[$AllTests,
       {I}
     },
     TestID -> "NonCParts-ANameNothingDeclaredIsNoCCode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a list drops Nothing and takes a Splice apart, so a part that is one of them would be gone from the list *)
+    (* it is returned in, and from the arguments of a sum read as a list: each is returned held. The check of *)
+    (* SetEQN asks the same grammar, so it finds them too *)
+    ResetContext[];
+    (* each is asked alone: a list of them, to map over, would not keep Nothing either *)
+    {
+      NonCParts[Nothing, BoundValues[]],
+      NonCParts[progTestV1 + Nothing, BoundValues[]],
+      NonCParts[2 Splice[{}] progTestV1, BoundValues[]],
+      NonCParts[progTestV1 + progTestTypo, BoundValues[]],
+      Quiet[IsDefined[Nothing], IsDefined::ETerm],
+      Quiet[IsDefined[progTestS[] + Nothing], IsDefined::ETerm],
+      IsDefined[progTestS[] + 1]
+    },
+    {
+      {HoldForm[Nothing]},
+      {HoldForm[Nothing]},
+      {HoldForm[Splice[{}]]},
+      {progTestTypo},
+      False,
+      False,
+      True
+    },
+    TestID -> "NonCParts-APartAListDoesNotKeepIsReturnedHeld"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a right-hand side that is Nothing, or holds it, stops the run: each was written to the file as it was *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[progTestVanishVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[progTestVanishVarlist[[{1}]], "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[progTestVanishVarlist[[{2}]], "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {{}, $Failed, $Failed, False},
+    {Generate::ENoValue, Generate::ENoValue},
+    TestID -> "Generate-RightHandSideIsOrHoldsNothing-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a right-hand side that a replace rule turns into a Sequence is not one expression, so the guard gives no *)
+    (* answer for it. A statement is made only where the guard answers that all of it is C code, so the run *)
+    (* stops; without the rule the same equation is generated *)
+    ResetContext[];
+    {
+      progTestGenerate["progTestKeep", {Store[progTestVanishVarlist[[{3}]], "Temp"]}],
+      progTestGenerate["progTestKeep", {"// before", Store[progTestVanishVarlist[[{3}]], "Temp", ExtraReplaceRules -> {1 -> Sequence[progTestConst, progTestConst]}]}],
+      FileExistsQ[progTestFile]
+    },
+    {{"store Temp progTestQS"}, $Failed, False},
+    {Generate::ENoValue},
+    TestID -> "Generate-RightHandSideIsASequence-Stops"
   ]
 ];
 

@@ -292,43 +292,53 @@ ReportProblems[problems_List] :=
   evaluated here, which is where the time of a large program goes, so it
   starts after every node is bound.
 
-  A Store whose variable has an equation may still have a component that no
-  rule of the equation matches. Its right-hand side then evaluates to
-  itself, the symbol RHSOf names applied to the component, which is no C
-  code; the run stops at the first one.
+  A right-hand side may hold what is no C code (NonCParts in Basic.wl). It
+  is left in the right-hand side as it is, and what an equation reads is
+  not known before it is evaluated, so the run stops here, at the first
+  one. This is the one place the question is asked. It is asked against
+  values, the C expressions of the components of the bound variables
+  (BoundValues in Variable.wl), which like the configuration are read once.
 
-  A right-hand side may also hold what is no C code (NonCParts in Basic.wl):
-  a component of a variable that is declared and not bound, or of a tensor
-  defined outside Generato that was given no value, a tensor on an index
-  the left-hand side does not name, a derivative, an expression Wolfram
-  left unevaluated, or a symbol nothing declared. It is left in the
-  right-hand side as it is, and what an equation reads is not known before
-  it is evaluated, so the run stops here too, at the first one. This is the
-  one place the question is asked. It is asked against values, the C
-  expressions of the components of the bound variables (BoundValues in
-  Variable.wl), which like the configuration are read once. What is still
-  there on the head of a variable that is declared and not bound has a
-  message of its own, Generate::EUnboundRead, which names the binding that
-  is missing.
+  What the guard finds is told apart once, by its head, for the message:
+  - the symbol RHSOf names. The variable has an equation and no rule of it
+    matches the component, so the right-hand side evaluated to itself,
+    that symbol applied to the component (Generate::ENoRule);
+  - a variable that is declared and not bound, whose components have no
+    value (Generate::EUnboundRead, which names the binding that is
+    missing);
+  - anything else (Generate::ENoValue): a component of a tensor defined
+    outside Generato that was given no value, a tensor on an index the
+    left-hand side does not name, a derivative, an expression Wolfram left
+    unevaluated, or a symbol nothing declared.
+  A statement is returned only where the guard answers {}. An answer of any
+  other shape stops the run too: a right-hand side that is a Sequence,
+  which a replace rule may write, is not one expression, and the guard is
+  left unevaluated on it.
 *)
 ComponentStatement[config_Association, values_Association, node_Association, variable_Association, component_Association] :=
   If[node["Kind"] === "Load",
     LoadStatement[config, node["Mode"], variable, component]
     ,
     With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], variable["Chart"], variable, component, node["Rules"]]},
-      If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], node["Suffix"]]],
-        Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
-      ];
-      With[{notc = NonCParts[statement["RHS"], values]},
-        If[notc =!= {},
-          If[DeclaredUnboundQ[Head[First[notc]]],
-            Stop[Generate::EUnboundRead, node["Position"], variable["Head"], SuffixText[node["Suffix"]], Head[First[notc]]]
-            ,
-            Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[First[notc]]]
-          ]
-        ]
-      ];
-      statement
+      Replace[
+        NonCParts[statement["RHS"], values]
+        ,
+        {
+          {} :> statement,
+          {part_, ___} :>
+            Which[
+              Head[part] === RHSOf[variable["Head"], node["Suffix"]],
+                Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
+              ,
+              DeclaredUnboundQ[Head[part]],
+                Stop[Generate::EUnboundRead, node["Position"], variable["Head"], SuffixText[node["Suffix"]], Head[part]]
+              ,
+              True,
+                Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[part]]
+            ],
+          _ :> Stop[Generate::ENoValue, node["Position"], ShortText[component["Comp"]], ShortText[{statement["RHS"]}]]
+        }
+      ]
     ]
   ];
 
