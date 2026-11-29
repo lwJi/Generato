@@ -22,7 +22,7 @@ SuffixName::usage = "SuffixName -> suffix, an option of Store, selects which of 
 
 ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to.";
 
-Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
+Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
 
 LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
 
@@ -162,23 +162,15 @@ VarHead[var_] :=
 EquationSetQ[head_Symbol, suffix_String] :=
   DownValues[Evaluate[RHSOf[head, suffix]]] =!= {};
 
-(* A relation names a variable whose record every statement carries as "Base", so it must be bound too *)
-BaseProblems[variable_Association, position_Integer] :=
-  Map[
-    Function[relation,
-      With[{basehead = Lookup[variable, relation, None]},
-        If[basehead =!= None && !BoundQ[DeclaredVariable[basehead]],
-          {"EBase", position, variable["Head"], relation, basehead}
-          ,
-          Nothing
-        ]
-      ]
-    ]
-    ,
-    {"DerivativeOf", "TimeDerivativeOf"}
-  ];
-
-(* The backend has a formatter for the storage the variable is bound with, and the variable declares what a marked one reads *)
+(*
+  The backend has a formatter for the storage the variable is bound with.
+  One marked with Requires reads a relation and the record of the variable
+  it names: the variable must declare the relation, and the one it names
+  must be bound. These are what Render stops at (FormatterLines in
+  Backend.wl), found here before anything is computed. A formatter that is
+  not marked is handed no such record, so a variable whose relation names
+  one that is not bound is no problem for it.
+*)
 FormatterProblems[table_Association, kind_String, mode_String, variable_Association, position_Integer] :=
   Replace[
     FindFormatter[table, kind, mode, variable["Storage"]]
@@ -191,15 +183,16 @@ FormatterProblems[table_Association, kind_String, mode_String, variable_Associat
             If[storages === {}, "The mode has no formatter.", "The mode is for " <> QuotedList[storages] <> " storage."]
           }
         },
-      Requires[relation_String, _] /; Lookup[variable, relation, None] === None :>
+      Requires[relation_String, _] /; variable["Relation"] =!= relation :>
         {{"ERelation", position, variable["Head"], relation, kind, mode, table["Name"]}},
+      Requires[relation_String, _] /; BaseRecord[variable] === None :>
+        {{"EBase", position, variable["Head"], relation, variable["Base"], kind, mode, table["Name"]}},
       _ -> {}
     }
   ];
 
 BoundVariableProblems[table_Association, kind_String, mode_String, modeknown_, suffix_String, position_Integer, variable_Association] :=
   Join[
-    BaseProblems[variable, position],
     If[modeknown, FormatterProblems[table, kind, mode, variable, position], {}],
     If[kind === "Store" && !EquationSetQ[variable["Head"], suffix], {{"EEquation", position, variable["Head"], SuffixText[suffix]}}, {}]
   ];
@@ -388,7 +381,7 @@ Generate::EComponent = "Node `1`: `2` is not an independent component of the bou
 
 Generate::EUnbound = "Node `1`: variable `2` is not bound. Bind it with GridTensors, TileTensors or TempTensors before the program is generated.";
 
-Generate::EBase = "Node `1`: `2` declares `3` -> `4`, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
+Generate::EBase = "Node `1`: `2` declares `3` -> `4`, which the `5` mode \"`6`\" of backend \"`7`\" reads, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
 
 Generate::EMode = "Node `1`: backend \"`2`\" has no `3` mode \"`4`\". `5`";
 

@@ -236,12 +236,13 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a node is lowered to one statement per component record. A statement carries the records as binding *)
-    (* wrote them and the configuration as it is when Generate is called, and a Store its right-hand side *)
+    (* wrote them and the configuration as it is when Generate is called, and a Store its right-hand side. *)
+    (* A formatter that is not marked with Requires is handed it without "Base" *)
     ResetContext[];
     SetTempVariableType["progTestReal"];
     progTestGenerate["progTestKeep", {Load[Take[progTestGridVarlist, 1], "In"], Store[progTestTempVarlist, "Temp"]}];
     {
-      First[progTestStatements] === LoadStatement[GetConfiguration[], "In", VariableRecord[progTestS], First[VariableRecord[progTestS]["Components"]]],
+      First[progTestStatements] === KeyDrop[LoadStatement[GetConfiguration[], "In", VariableRecord[progTestS], First[VariableRecord[progTestS]["Components"]]], "Base"],
       Keys /@ progTestStatements,
       Union[#["Variable"]& /@ Rest[progTestStatements]] === {VariableRecord[progTestV]},
       (#["Component"]& /@ Rest[progTestStatements]) === VariableRecord[progTestV]["Components"],
@@ -252,10 +253,10 @@ AppendTo[$AllTests,
     {
       True,
       {
-        {"Kind", "Mode", "Variable", "Component", "Base", "Config"},
-        {"Kind", "Mode", "Variable", "Component", "Base", "RHS", "Config"},
-        {"Kind", "Mode", "Variable", "Component", "Base", "RHS", "Config"},
-        {"Kind", "Mode", "Variable", "Component", "Base", "RHS", "Config"}
+        {"Kind", "Mode", "Variable", "Component", "Config"},
+        {"Kind", "Mode", "Variable", "Component", "RHS", "Config"},
+        {"Kind", "Mode", "Variable", "Component", "RHS", "Config"},
+        {"Kind", "Mode", "Variable", "Component", "RHS", "Config"}
       },
       True,
       True,
@@ -354,11 +355,11 @@ AppendTo[$AllTests,
       progTestGenerate["progTestKeep",
         {Load[progTestM[{2, -testCart}, {3, -testCart}], "In"], Load[progTestS[], "In"], Load[progTestT[{3, testCart}], "In"]}
       ],
-      progTestStatements === {
+      progTestStatements === (KeyDrop[#, "Base"]& /@ {
         LoadStatement[GetConfiguration[], "In", VariableRecord[progTestM], VariableRecord[progTestM]["Components"][[5]]],
         LoadStatement[GetConfiguration[], "In", VariableRecord[progTestS], First[VariableRecord[progTestS]["Components"]]],
         LoadStatement[GetConfiguration[], "In", VariableRecord[progTestT], Last[VariableRecord[progTestT]["Components"]]]
-      }
+      })
     },
     {{"grid In progTestM23", "grid In progTestS", "tile In progTestT3"}, True},
     TestID -> "Generate-OneComponent-OneStatement"
@@ -537,7 +538,7 @@ AppendTo[$AllTests,
       {"EVar", 1, "progTestU"},
       {"EUnbound", 1, progTestNotDeclared},
       {"EUnbound", 2, progTestD},
-      {"EBase", 3, progTestDD, "DerivativeOf", progTestD}
+      {"EBase", 3, progTestDD, "DerivativeOf", progTestD, "Load", "Derivs", "progTestKeep"}
     },
     TestID -> "Check-VariableNotBound"
   ]
@@ -586,7 +587,7 @@ AppendTo[$AllTests,
       {"EMode", 1, "progTestKeep", "Load", "MoreInOut", "It accepts \"In\", \"Derivs\"."},
       {"EStorage", 2, "progTestKeep", "Load", "In", progTestV, "Temp", "The mode is for \"Grid\", \"Tile\" storage."},
       {"ERelation", 3, progTestP, "DerivativeOf", "Load", "Derivs", "progTestKeep"},
-      {"EBase", 4, progTestDD, "DerivativeOf", progTestD},
+      {"EBase", 4, progTestDD, "DerivativeOf", progTestD, "Load", "Derivs", "progTestKeep"},
       {"EEquation", 5, progTestS, ""},
       {"EEquation", 6, progTestR, " with SuffixName \"Puncture\""}
     },

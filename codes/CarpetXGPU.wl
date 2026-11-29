@@ -15,10 +15,10 @@
                   layout rule gives
       tileLoad    a tile is read from tl_<variable>, at the same index
       derivLoad   a derivative that is not stored is computed from the
-                  component it differentiates. Its order is the number of
-                  slots it has more than that variable, and the derivative
-                  directions are its leading indices. It reads the relation,
-                  so it is registered with Requires
+                  component it differentiates. The record of its variable
+                  has the order, and the record of the component its
+                  directions and the component it differentiates. It reads
+                  the relation, so it is registered with Requires
       declare     a temporary is declared, to be assigned later
 
     A store is rendered by the defaults in src/Backend.wl, except that a
@@ -32,7 +32,7 @@ With[
         {
           "const auto " <> statement["Component", "Name"]
           <> " = gf_" <> statement["Variable", "Name"]
-          <> IndexSuffix[statement["Variable"], statement["Component"], statement["Base"]] <> ";"
+          <> IndexSuffix[statement["Variable"], statement["Component"]] <> ";"
         }
       ],
     tileLoad =
@@ -40,19 +40,17 @@ With[
         {
           "const auto " <> statement["Component", "Name"]
           <> " = tl_" <> statement["Variable", "Name"]
-          <> IndexSuffix[statement["Variable"], statement["Component"], statement["Base"]] <> ".ptr;"
+          <> IndexSuffix[statement["Variable"], statement["Component"]] <> ".ptr;"
         }
       ],
     derivLoad =
       Function[statement,
-        With[{order = Length[statement["Variable", "Slots"]] - Length[statement["Base", "Slots"]]},
-          {
-            "const auto " <> statement["Component", "Name"]
-            <> " = calcderivs" <> ToString[order] <> "_"
-            <> StringJoin[ToString /@ Take[statement["Component", "Indices"], order]]
-            <> "(" <> BaseComponent[statement["Component"], statement["Base"]]["Name"] <> ", p.i, p.j, p.k);"
-          }
-        ]
+        {
+          "const auto " <> statement["Component", "Name"]
+          <> " = calcderivs" <> ToString[statement["Variable", "Order"]] <> "_"
+          <> StringJoin[ToString /@ statement["Component", "Directions"]]
+          <> "(" <> BaseComponent[statement["Component"], statement["Base"]]["Name"] <> ", p.i, p.j, p.k);"
+        }
       ],
     declare =
       Function[statement,

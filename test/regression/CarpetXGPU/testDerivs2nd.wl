@@ -41,18 +41,19 @@ EvolVarlist =
   ];
 
 (* Derivatives computed inline are locals, so they are bound as temporaries: the names carry no index *)
+(* No derivative states a symmetry: DerivativeOf gives it. testTileDerivs.wl states the same ones *)
 dEvolVarlist =
   TempTensors[
     {dW[-k], DerivativeOf -> W, PrintAs -> "dW"},
-    {dgamt[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> gamt, PrintAs -> "dgamt"},
+    {dgamt[-k, -i, -j], DerivativeOf -> gamt, PrintAs -> "dgamt"},
     {dbeta[-k, i], DerivativeOf -> beta, PrintAs -> "dbeta"}
   ];
 
 ddEvolVarlist =
   TempTensors[
-    {ddW[-i, -j], Symmetric[{-i, -j}], DerivativeOf -> W, PrintAs -> "ddW"},
-    {ddgamt[-l, -m, -i, -j], GenSet[Cycles[{1, 2}], Cycles[{3, 4}]], DerivativeOf -> gamt, PrintAs -> "ddgamt"},
-    {ddbeta[-i, -j, k], Symmetric[{-i, -j}], DerivativeOf -> beta, PrintAs -> "ddbeta"}
+    {ddW[-i, -j], DerivativeOf -> W, PrintAs -> "ddW"},
+    {ddgamt[-l, -m, -i, -j], DerivativeOf -> gamt, PrintAs -> "ddgamt"},
+    {ddbeta[-i, -j, k], DerivativeOf -> beta, PrintAs -> "ddbeta"}
   ];
 
 TempVarlist =

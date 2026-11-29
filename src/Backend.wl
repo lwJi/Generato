@@ -22,9 +22,9 @@ AcceptedModes::usage = "AcceptedModes[table, kind] returns the modes a resolved 
 
 FindFormatter::usage = "FindFormatter[table, kind, mode, storage] returns the formatter a resolved backend table has for a kind of statement, a mode and the storage of a variable: the one at table[kind][mode][storage], or at All if the storage has no key. If there is none it returns Missing[\"NoFormatter\", storages], with the storages the table has a formatter for under the kind and the mode.";
 
-Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation.";
+Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation or the variable the relation names is not bound. A formatter that is not marked is handed the statement without \"Base\".";
 
-Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\" or \"TimeDerivativeOf\". Render hands formatter a statement only if its variable declares the relation, and stops the run at one that does not.";
+Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\" or \"TimeDerivativeOf\". Render hands formatter a statement only if its variable declares the relation and the statement has the record of the variable the relation names as \"Base\", and stops the run at one that does not. A formatter that is not marked is handed the statement without \"Base\", so it cannot read it.";
 
 RequireRelation::usage = "RequireRelation[variable, relation, mode] stops the run, with a pointer to the rule to add, if the variable record declares no relation of that name. mode is the mode it is loaded with.";
 
@@ -38,9 +38,9 @@ DeclareAssignPlain::usage = "DeclareAssignPlain[statement] is a \"Store\" format
 
 DeclareAssign::usage = "DeclareAssign[statement] is a \"Store\" formatter: \"const\", the temporary type and the bare name of the component, \"=\", the right-hand side, \";\".";
 
-IndexSuffix::usage = "IndexSuffix[variable, component, base] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[v mod N][v div N]\" for a derivative of a variable with N components. base is the record DerivativeOf names. A formatter calls it on the \"Variable\", \"Component\" and \"Base\" of its statement.";
+IndexSuffix::usage = "IndexSuffix[variable, component] returns the index a component has in the storage of its variable, as C text: \"\" for a scalar, \"[v]\" for its slot v, and \"[c][d]\" for a derivative, where c is the slot of the component it differentiates and d the slot of its direction, or \"[d]\" when the variable it differentiates is a scalar. A formatter calls it on the \"Variable\" and \"Component\" of its statement.";
 
-BaseComponent::usage = "BaseComponent[component, base] returns the component record of base that a component of one of its derivatives differentiates: the one at the trailing indices.";
+BaseComponent::usage = "BaseComponent[component, base] returns the component record of base that a component of one of its derivatives differentiates: the one at the \"BaseSlot\" of the component. base is the record the relation of its variable names.";
 
 Begin["`Private`"];
 
@@ -71,7 +71,10 @@ Protect[CText];
   "Kind" is "Load", which brings a component into scope, or "Store", which
   writes its equation; only a "Store" has "RHS". "Variable" and "Component"
   are the records binding wrote, "Base" is the record of the variable a
-  declared relation names, or None, and "Config" is the user configuration.
+  declared relation names, or None if the variable declares none or the one
+  it names is not bound, and "Config" is the user configuration. Only a
+  formatter marked with Requires is handed "Base": Render takes the key out
+  of the statement it hands any other.
   A formatter is a function from one statement to its lines. It reads its
   argument and nothing else: it calls no getter and writes nothing, so it is
   tested by calling it on a literal record.
@@ -98,55 +101,47 @@ Protect[Assign, AddAssign, DeclareAssignPlain, DeclareAssign];
 (*
   IndexSuffix - the layout rule: where a component is in the storage of its variable.
 
-    v = the component's slot, N = the number of independent components of
-    the variable it is a derivative of
+    v = the component's slot
+    c = the slot of the component it differentiates, d = the slot of its
+    direction
 
     no DerivativeOf:   ""  for a scalar, [v] otherwise
-    DerivativeOf:      [v] when N is 1, [v mod N][v div N] otherwise
+    DerivativeOf:      [d] for the derivative of a scalar, [c][d] otherwise
 
-  The derivative slots lead, so v = N d + c for the derivative index d and
-  the component c of the differentiated variable, and the index is [c][d].
+  c and d are fields of the component record, "BaseSlot" and
+  "DirectionSlot", which the binding writes when it reads the components
+  of a derivative as directions times components (ComponentSplits in
+  Component.wl). Nothing here takes a slot apart.
+  A derivative of a scalar is one whose slots are all derivative slots,
+  which its own record says: the rule reads no other record, so the
+  variable a derivative names need not be bound for it to be laid out.
   A time derivative has the components of its variable and is laid out like
   it, so TimeDerivativeOf plays no part here.
 *)
-IndexSuffix[variable_Association, component_Association, base_] :=
-  With[{slot = component["Slot"]},
-    If[variable["DerivativeOf"] === None,
-      If[variable["Slots"] === {},
-        ""
-        ,
-        "[" <> ToString[slot] <> "]"
-      ]
+IndexSuffix[variable_Association, component_Association] :=
+  If[variable["Relation"] =!= "DerivativeOf",
+    If[variable["Slots"] === {},
+      ""
       ,
-      With[{count = Length[base["Components"]]},
-        If[count == 1,
-          "[" <> ToString[slot] <> "]"
-          ,
-          "[" <> ToString[Mod[slot, count]] <> "][" <> ToString[Quotient[slot, count]] <> "]"
-        ]
-      ]
+      "[" <> ToString[component["Slot"]] <> "]"
+    ]
+    ,
+    If[Length[variable["Slots"]] == variable["Order"],
+      "[" <> ToString[component["DirectionSlot"]] <> "]"
+      ,
+      "[" <> ToString[component["BaseSlot"]] <> "][" <> ToString[component["DirectionSlot"]] <> "]"
     ]
   ];
 
 Protect[IndexSuffix];
 
 (*
-  BaseComponent - the component a derivative component differentiates.
-  The slots of the differentiated variable are the trailing ones, so its
-  component is the one at the trailing indices: dgamt123 differentiates
-  gamt23. A derivative declared with less symmetry than its variable has
-  components for which there is none, say dgamt132.
+  BaseComponent - the component a derivative component differentiates:
+  dgamt123 differentiates gamt23. The component record names it by its
+  slot, "BaseSlot", and a slot counts the components of base from 0.
 *)
 BaseComponent[component_Association, base_Association] :=
-  Module[{indices = Take[component["Indices"], -Length[base["Slots"]]], basecomponent},
-    basecomponent = SelectFirst[base["Components"], #["Indices"] === indices&, None];
-    If[basecomponent === None,
-      Stop[BaseComponent::EComponent, component["Name"], base["Head"], indices]
-    ];
-    basecomponent
-  ];
-
-BaseComponent::EComponent = "`1` is a derivative of the component of `2` at the indices `3`, and `2` has no independent component there. Declare the derivative with the symmetry of `2`.";
+  base["Components"][[component["BaseSlot"] + 1]];
 
 Protect[BaseComponent];
 
@@ -280,27 +275,40 @@ Formatter[table_Association, statement_Association] :=
   variable does not declare the relation never reaches the formatter:
   RequireRelation stops the run with the rule to add. A relation is never
   read out of a name.
+
+  The mark is also the one place the variable a relation names is asked
+  for. A statement carries its record as "Base", or None when that variable
+  is not bound, and only a marked formatter reads it: Render stops at a
+  statement without the record before it applies one. A formatter that is
+  not marked is handed the statement without the key, so it cannot read a
+  record that is there in one run and missing in the next, and it prints a
+  derivative whose variable is declared and not bound.
 *)
 $RelationPhrase = <|"DerivativeOf" -> "derivative", "TimeDerivativeOf" -> "time derivative"|>;
 
 RequireRelation[variable_Association, relation_String, mode_String] :=
-  If[Lookup[variable, relation, None] === None,
+  If[variable["Relation"] =!= relation,
     Stop[RequireRelation::EMissing, variable["Head"], mode, relation, $RelationPhrase[relation]]
   ];
 
 RequireRelation::EMissing = "`1` is loaded with \"`2`\" but declares no `3`. Add `3` -> v to its declaration, where v is the variable `1` is the `4` of.";
 
+Requires::EBase = "`1` is loaded with \"`2`\", which reads the variable `3` -> `4` names, and `4` is not bound. Bind `4` with GridTensors, TileTensors or TempTensors.";
+
 Protect[Requires, RequireRelation];
 
-(* The lines a formatter gives a statement; one that is marked is given the statement after its relation is checked *)
+(* The lines a formatter gives a statement; one that is marked is given the statement after its relation and its base are checked, and any other the statement without "Base" *)
 FormatterLines[Requires[relation_String, formatter_], statement_Association] :=
-  Module[{},
-    RequireRelation[statement["Variable"], relation, statement["Mode"]];
+  Module[{variable = statement["Variable"]},
+    RequireRelation[variable, relation, statement["Mode"]];
+    If[!AssociationQ[statement["Base"]],
+      Stop[Requires::EBase, variable["Head"], statement["Mode"], relation, variable["Base"]]
+    ];
     formatter[statement]
   ];
 
 FormatterLines[formatter_, statement_Association] :=
-  formatter[statement];
+  formatter[KeyDrop[statement, "Base"]];
 
 RenderStatement[table_Association, line_String] :=
   {line};

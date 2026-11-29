@@ -25,7 +25,7 @@ With[
         {
           "auto &" <> statement["Component", "Name"]
           <> " = " <> statement["Variable", "Name"]
-          <> IndexSuffix[statement["Variable"], statement["Component"], statement["Base"]] <> ";"
+          <> IndexSuffix[statement["Variable"], statement["Component"]] <> ";"
         }
       ]
   },

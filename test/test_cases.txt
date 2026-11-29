@@ -24,6 +24,8 @@ CarpetXGPU:failInEquation:.hxx:fails
 CarpetXGPU:failNoRelation:.hxx:fails
 # Probe 2: a failure at the check of the program, a mode the backend does not have
 CarpetXGPU:failUnknownMode:.hxx:fails
+# A failure at a declaration: a derivative that states a symmetry its DerivativeOf does not give it
+CarpetXGPU:failDerivativeSymmetry:.hxx:fails
 AMReX:test:.hxx
 #Nmesh:test:.c
 #Nmesh:GHG_rhs:.c

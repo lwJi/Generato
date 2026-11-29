@@ -571,14 +571,14 @@ AppendTo[$AllTests,
 backendTestScalar =
   <|
     "Head" -> backendTestW, "Name" -> "backendTestW", "Slots" -> {},
-    "DerivativeOf" -> None, "TimeDerivativeOf" -> None, "Storage" -> "Grid",
+    "Relation" -> None, "Base" -> None, "Storage" -> "Grid",
     "Components" -> {<|"Indices" -> {}, "Slot" -> 0, "Name" -> "backendTestW"|>}
   |>;
 
 backendTestMatrix =
   <|
     "Head" -> backendTestG, "Name" -> "backendTestG", "Slots" -> {-a, -b},
-    "DerivativeOf" -> None, "TimeDerivativeOf" -> None, "Storage" -> "Grid",
+    "Relation" -> None, "Base" -> None, "Storage" -> "Grid",
     "Components" ->
       MapIndexed[
         <|"Indices" -> #1, "Slot" -> First[#2] - 1, "Name" -> "backendTestG" <> StringJoin[ToString /@ #1]|>&,
@@ -589,31 +589,32 @@ backendTestMatrix =
 backendTestDMatrix =
   <|
     "Head" -> backendTestDG, "Name" -> "backendTestDG", "Slots" -> {-k, -a, -b},
-    "DerivativeOf" -> backendTestG, "TimeDerivativeOf" -> None, "Storage" -> "Temp"
+    "Relation" -> "DerivativeOf", "Base" -> backendTestG, "Order" -> 1, "Storage" -> "Temp"
   |>;
 
 backendTestDDScalar =
   <|
     "Head" -> backendTestDDW, "Name" -> "backendTestDDW", "Slots" -> {-i, -j},
-    "DerivativeOf" -> backendTestW, "TimeDerivativeOf" -> None, "Storage" -> "Temp"
+    "Relation" -> "DerivativeOf", "Base" -> backendTestW, "Order" -> 2, "Storage" -> "Temp"
   |>;
 
 backendTestDtMatrix =
   <|
     "Head" -> backendTestDtG, "Name" -> "backendTestDtG", "Slots" -> {-a, -b},
-    "DerivativeOf" -> None, "TimeDerivativeOf" -> backendTestG, "Storage" -> "Grid"
+    "Relation" -> "TimeDerivativeOf", "Base" -> backendTestG, "Order" -> 0, "Storage" -> "Grid"
   |>;
 
-(* One component of each: G_23 is the fifth of six, and d_2 G_13 is component 2 of G in direction 1 *)
+(* One component of each: G_23 is the fifth of six, and d_2 G_13 is component 2 of G in direction 1. *)
+(* A component of a variable that declares a relation keeps its split, as binding writes it *)
 backendTestScalarComponent = First[backendTestScalar["Components"]];
 
 backendTestMatrixComponent = backendTestMatrix["Components"][[5]];
 
-backendTestDMatrixComponent = <|"Indices" -> {2, 1, 3}, "Slot" -> 8, "Name" -> "backendTestDG213"|>;
+backendTestDMatrixComponent = <|"Indices" -> {2, 1, 3}, "Slot" -> 8, "Name" -> "backendTestDG213", "Directions" -> {2}, "DirectionSlot" -> 1, "BaseSlot" -> 2|>;
 
-backendTestDDScalarComponent = <|"Indices" -> {1, 2}, "Slot" -> 1, "Name" -> "backendTestDDW12"|>;
+backendTestDDScalarComponent = <|"Indices" -> {1, 2}, "Slot" -> 1, "Name" -> "backendTestDDW12", "Directions" -> {1, 2}, "DirectionSlot" -> 1, "BaseSlot" -> 0|>;
 
-backendTestDtMatrixComponent = <|"Indices" -> {2, 3}, "Slot" -> 4, "Name" -> "backendTestDtG23"|>;
+backendTestDtMatrixComponent = <|"Indices" -> {2, 3}, "Slot" -> 4, "Name" -> "backendTestDtG23", "Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 4|>;
 
 backendTestLoad[mode_String, storage_String, variable_Association, component_Association, base_] :=
   <|
@@ -694,6 +695,56 @@ AppendTo[$AllTests,
     {$Failed, $Failed, {}},
     {RequireRelation::EMissing, RequireRelation::EMissing},
     TestID -> "Requires-RelationMissing-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a statement without the record of the variable its relation names stops at a marked formatter, *)
+    (* which is handed nothing; a formatter that is not marked renders the same statement *)
+    backendTestCalled = {};
+    {
+      Catch[
+        Render[backendTestRequiring, {backendTestLoad["Derivs", "Temp", backendTestDMatrix, backendTestDMatrixComponent, None]}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        Render[backendTestRequiring, {backendTestLoad["Out", "Grid", backendTestDtMatrix, backendTestDtMatrixComponent, None]}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      backendTestCalled,
+      Render[
+        <|"Name" -> "backendTestLiteral", "Load" -> <|"Derivs" -> <|"Temp" -> backendTestMark["free"]|>|>|>,
+        {backendTestLoad["Derivs", "Temp", backendTestDMatrix, backendTestDMatrixComponent, None]}
+      ]
+    },
+    {$Failed, $Failed, {}, {"free backendTestDG213"}},
+    {Requires::EBase, Requires::EBase},
+    TestID -> "Requires-BaseNotBound-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* only a marked formatter is handed "Base": one that is not marked gets the statement without the key, *)
+    (* whether the record is there or not, and with every other key as it was *)
+    Module[{handed = {}, keep, statement},
+      keep = Function[given, AppendTo[handed, given]; {"kept"}];
+      statement = backendTestLoad["Derivs", "Temp", backendTestDMatrix, backendTestDMatrixComponent, backendTestMatrix];
+      Render[
+        <|"Name" -> "backendTestLiteral", "Load" -> <|"Derivs" -> <|"Temp" -> Requires["DerivativeOf", keep]|>|>|>,
+        {statement}
+      ];
+      Render[
+        <|"Name" -> "backendTestLiteral", "Load" -> <|"Derivs" -> <|"Temp" -> keep|>|>|>,
+        {statement, ReplacePart[statement, "Base" -> None]}
+      ];
+      {handed[[1]] === statement, handed[[2]] === KeyDrop[statement, "Base"], handed[[3]] === KeyDrop[statement, "Base"]}
+    ],
+    {True, True, True},
+    TestID -> "Requires-OnlyAMarkedFormatterIsHandedTheBase"
   ]
 ];
 
@@ -812,8 +863,8 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* CarpetXGPU: a derivative that is not stored is computed from the component at its trailing indices; *)
-    (* its order is the number of slots it has more, and the directions are its leading indices *)
+    (* CarpetXGPU: a derivative that is not stored is computed from the component at its "BaseSlot"; *)
+    (* its order is the "Order" of its variable, and the directions are the "Directions" of the component *)
     Render[
       ResolveBackend["CarpetXGPU"],
       {

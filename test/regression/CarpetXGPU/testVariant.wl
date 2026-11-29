@@ -61,7 +61,7 @@ DefineBackend["CarpetXPoint", <|
           {
             "const " <> statement["Config", "TempVariableType"] <> " " <> statement["Component", "Name"]
             <> " = gf_" <> statement["Variable", "Name"]
-            <> IndexSuffix[statement["Variable"], statement["Component"], statement["Base"]] <> "(p.I);"
+            <> IndexSuffix[statement["Variable"], statement["Component"]] <> "(p.I);"
           }
         ]
     |>
