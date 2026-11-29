@@ -104,6 +104,17 @@ SetEQNDelayed[progTestCN[i_], (progTestU[i];)];
 
 SetEQN[{CheckRHS -> False}, progTestCL[i_], LieD[progTestU[k]][progTestS[]] progTestU[i]];
 
+(* Variables whose equations name what the C code defines: a constant that is declared, and a name nothing declared. progTestRhs is what a replace rule writes *)
+DefConstantSymbol[progTestConst];
+
+DefConstantSymbol[progTestRhs];
+
+progTestNameVarlist = TempTensors[{progTestCK[i]}, {progTestCU[i]}];
+
+SetEQN[progTestCK[i_], progTestConst progTestU[i]];
+
+SetEQNDelayed[progTestCU[i_], progTestUndeclared progTestU[i]];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -358,7 +369,8 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* ExtraReplaceRules are applied to the right-hand side and to what the equation assigns to, not to the name *)
+    (* ExtraReplaceRules are applied to the right-hand side and to what the equation assigns to, not to the name. *)
+    (* What a rule writes into the right-hand side is C code like the rest of it: progTestRhs is a declared constant *)
     ResetContext[];
     progTestGenerate["progTestKeep",
       {Store[progTestOutVarlist, "Out", ExtraReplaceRules -> {progTestV1 -> progTestRhs, progTestR1[[ijk]] -> progTestLhs}]}
@@ -818,14 +830,14 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the C expression of a bound scalar is its head with the point index as a part, which is C code. The head *)
-    (* of a tensor applied to anything is none: to component indices, to nothing, or to what is no index *)
+    (* the C expression of a bound component is its name with the point index as a part, which is a value. The *)
+    (* head of a tensor applied to anything is none: to component indices, to nothing, or to what is no index *)
     ResetContext[];
-    Sort /@ NonCParts /@ {
-      progTestS[[ijk]] + 2 progTestU1,
+    Sort /@ (NonCParts[#, BoundValues[]]& /@ {
+      progTestS[[ijk]] + 2 progTestU1[[ijk]],
       progTestDN[] + progTestD[{1, testCart}],
       progTestS[ijk] + progTestU[1]
-    },
+    }),
     {{}, Sort[{progTestDN[], progTestD[{1, testCart}]}], Sort[{progTestS[ijk], progTestU[1]}]},
     TestID -> "NonCParts-ATensorWithComponentIndicesOrNone"
   ]
@@ -835,10 +847,10 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a tensor on an abstract index, up or down, and a derivative of what did become its C expression *)
     ResetContext[];
-    NonCParts /@ {
+    NonCParts[#, BoundValues[]]& /@ {
       2 progTestU[j],
       progTestM[-j, -k],
-      progTestU1 testCD[{1, -testCart}][progTestS1]
+      progTestV1 testCD[{1, -testCart}][progTestS1]
     },
     {
       {progTestU[j]},
@@ -868,10 +880,10 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* what C text is written for passes: a number, a rational among them, a name, an operator, a function CForm prints *)
-    (* under its own name, a component with its point index, and a function of the C code *)
+    (* what C text is written for passes: a number, a rational among them, an operator, a function CForm prints under *)
+    (* its own name, a component with its point index and one that is stored without, and a declared constant *)
     ResetContext[];
-    NonCParts[progTestU1 / 2 + Sqrt[progTestS[[ijk]]] + Max[progTestU2, 3.5] + progTestCFunction[progTestU1, "text"]],
+    NonCParts[progTestU1[[ijk]] / 2 + Sqrt[progTestS[[ijk]]] + Max[progTestV2, 3.5] + progTestConst progTestV1, BoundValues[]],
     {},
     TestID -> "NonCParts-CCodeHasNone"
   ]
@@ -882,13 +894,13 @@ AppendTo[$AllTests,
     (* a function of Wolfram that was left unevaluated, Null, and an expression whose head is no symbol: each is *)
     (* returned whole, and what is beside it is C code *)
     ResetContext[];
-    NonCParts /@ {
-      3 If[progTestFlag > 0, progTestU1, 2 progTestU1],
+    NonCParts[#, BoundValues[]]& /@ {
+      3 If[progTestFlag > 0, progTestV1, 2 progTestV1],
       Null,
-      progTestU1 LieD[progTestU[j]][progTestS1]
+      progTestV1 LieD[progTestU[j]][progTestS1]
     },
     {
-      {If[progTestFlag > 0, progTestU1, 2 progTestU1]},
+      {If[progTestFlag > 0, progTestV1, 2 progTestV1]},
       {Null},
       {LieD[progTestU[j]][progTestS1]}
     },
@@ -901,17 +913,17 @@ AppendTo[$AllTests,
     (* a function the kernel marks as numeric is C code, also one no list would name: 1/Tanh[x] is Coth[x] once it is *)
     (* evaluated. A comparison, a List and Det have no mark and are returned *)
     ResetContext[];
-    NonCParts /@ {
-      progTestU1 / Tanh[progTestU2] + Mod[progTestU1, 2] + Erf[progTestU2],
-      progTestU1 > 0,
-      {progTestU1, progTestU2},
-      Det[progTestU1]
+    NonCParts[#, BoundValues[]]& /@ {
+      progTestV1 / Tanh[progTestV2] + Mod[progTestV1, 2] + Erf[progTestV2],
+      progTestV1 > 0,
+      {progTestV1, progTestV2},
+      Det[progTestV1]
     },
     {
       {},
-      {progTestU1 > 0},
-      {{progTestU1, progTestU2}},
-      {Det[progTestU1]}
+      {progTestV1 > 0},
+      {{progTestV1, progTestV2}},
+      {Det[progTestV1]}
     },
     TestID -> "NonCParts-ANumericFunctionIsCCode"
   ]
@@ -919,15 +931,15 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a symbol is asked what a head is asked: one of Wolfram is C code where the kernel takes it for a numeric *)
-    (* quantity, Pi or E, and any other is what an evaluation left where it gave no value. $Failed, Indeterminate *)
-    (* and True were each written to the file as they were *)
+    (* a symbol of Wolfram is C code where the kernel marks it Constant, Pi or E, and any other is what an *)
+    (* evaluation left where it gave no value. $Failed, Indeterminate and True were each written to the file as *)
+    (* they were *)
     ResetContext[];
-    NonCParts /@ {
-      2 Pi progTestU1 + E,
-      progTestU1 $Failed,
+    NonCParts[#, BoundValues[]]& /@ {
+      2 Pi progTestV1 + E,
+      progTestV1 $Failed,
       Indeterminate,
-      True progTestU2
+      True progTestV2
     },
     {
       {},
@@ -935,7 +947,72 @@ AppendTo[$AllTests,
       {Indeterminate},
       {True}
     },
-    TestID -> "NonCParts-ASymbolOfWolframIsCCodeOnlyIfNumeric"
+    TestID -> "NonCParts-ASymbolOfWolframIsCCodeOnlyIfConstant"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the values are the C expressions binding gave the components of the bound variables: with the point index *)
+    (* of its storage, or the name alone for one that is stored without. The name of a component that has a point *)
+    (* index is none without it, and a variable that is declared and not bound has none *)
+    ResetContext[];
+    With[{values = BoundValues[]},
+      {
+        AssociationQ[values],
+        KeyExistsQ[values, #]& /@ {progTestS[[ijk]], progTestU1[[ijk]], progTestT1[[tI]], progTestV1},
+        KeyExistsQ[values, #]& /@ {progTestU1, progTestD1, progTestD[{1, testCart}], progTestV}
+      }
+    ],
+    {True, {True, True, True, True}, {False, False, False, False}},
+    TestID -> "BoundValues-TheExprOfEachComponentOfABoundVariable"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a symbol is C code only where something says so: it is a value or a declared constant. Each of these was *)
+    (* written to the file as it was: a name that was mistyped, the name of a grid component without its point *)
+    (* index, the head of a tensor without its indices, bound or not, a chart, a function that is not of Wolfram, *)
+    (* a string, and a complex number *)
+    ResetContext[];
+    Sort /@ (NonCParts[#, BoundValues[]]& /@ {
+      progTestV1 progTestTypo,
+      2 progTestU1,
+      2 progTestM + progTestD,
+      testCart progTestV1,
+      progTestCFunction[progTestV1],
+      progTestV1 + "text",
+      Sqrt[-1] progTestV1
+    }),
+    {
+      {progTestTypo},
+      {progTestU1},
+      Sort[{progTestM, progTestD}],
+      {testCart},
+      {progTestCFunction[progTestV1]},
+      {"text"},
+      {I}
+    },
+    TestID -> "NonCParts-ANameNothingDeclaredIsNoCCode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation that names a constant the script declared is generated, and one that names what nothing *)
+    (* declared stops the run: a delayed equation is not read when it is set, so this is where it is found *)
+    ResetContext[];
+    {
+      progTestProblems["progTestKeep", {Store[progTestNameVarlist, "Temp"]}],
+      progTestGenerate["progTestKeep", {Store[Take[progTestNameVarlist, 1], "Temp"]}],
+      #["RHS"]& /@ progTestStatements === (progTestConst #[[ijk]]& /@ {progTestU1, progTestU2, progTestU3}),
+      progTestGenerate["progTestKeep", {"// before", Store[Drop[progTestNameVarlist, 1], "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {{}, {"store Temp progTestCK1", "store Temp progTestCK2", "store Temp progTestCK3"}, True, $Failed, False},
+    {Generate::ENoValue},
+    TestID -> "Generate-RightHandSideNamesWhatNothingDeclared-Stops"
   ]
 ];
 

@@ -40,7 +40,7 @@ CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to ve
 
 SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
 
-NonCParts::usage = "NonCParts[rhs] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none: the head of a tensor applied to anything, say wU[{1, cart}], uU[j] or uU[1], or to nothing, wS[], an expression whose head is no symbol, such as a derivative, CD[{1, -cart}][phi], a function of Wolfram or of xAct that C text is not written for, If[c > 0, a, b], and a symbol of Wolfram or of xAct that is no numeric quantity, Null, $Failed or True. It returns {} if all of the right-hand side is C code.";
+NonCParts::usage = "NonCParts[rhs, values] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none. C code is a value, one of the keys of values, which are the C expressions binding gave the components of the bound variables (BoundValues[]), a real number, a constant symbol, one DefConstantSymbol declared or one the kernel marks Constant, such as Pi, and a function the kernel marks NumericFunction of these. Anything else is returned: a tensor that was given no value, wU[{1, cart}], uU[j] or wS[], a derivative, CD[{1, -cart}][phi], an expression that was left unevaluated, If[c > 0, a, b], a symbol nothing declared, Null, $Failed or a name that was mistyped, and a function that is not numeric. It returns {} if all of the right-hand side is C code.";
 
 ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
 
@@ -123,7 +123,7 @@ IsDefined::EType = "The Expression type of '`1`' is not detectable!";
 
 Protect[IsDefined];
 
-(* The functions a right-hand side may hold are stated once, in NumericHeadQ below: what SetEQN accepts is what NonCParts lets through *)
+(* The functions a right-hand side may hold are stated once, in NumericHeadQ below: what SetEQN accepts is what NonCParts lets through. A symbol is asked one question by both too, ConstantSymbolQ *)
 IsExprComb[head_] :=
   NumericHeadQ[head];
 
@@ -283,78 +283,74 @@ Protect[ComputeRHSValue];
 
 (*
   NonCParts - the parts of an evaluated right-hand side that are no C code.
-  The question is asked of C and not of xAct: every clause says what C text
-  is written for, and what none of them names is returned. So a shape nobody
-  thought of stops the run where it would otherwise be written to the file.
+  Evaluating a right-hand side turns its tensors into values and leaves the
+  rest as it was. Wolfram and xAct leave what they cannot evaluate where it
+  is, and CForm writes text for any expression, so whether the evaluation
+  came to an end is read off its result. Every clause says what C code is,
+  and each reads a fact that is stated elsewhere, once; what none of them
+  names is returned. So a shape nobody thought of stops the run where it
+  would otherwise be written to the file.
   C code is:
-  - a number or a string;
-  - a symbol that belongs to neither Wolfram nor xAct, which is a name of
-    the C code, or one the kernel takes for a numeric quantity (NumericQ),
-    Pi. Any other symbol of the two is what an evaluation left where it
-    gave no value: Null, which is what a right-hand side that ends in ";"
-    evaluates to, $Failed, Indeterminate, True;
-  - head[arguments] whose head is a symbol and whose arguments are C code,
-    where the head is a numeric one (NumericHeadQ) or belongs to neither
-    Wolfram nor xAct: a function of the C code.
-    A function of Wolfram that is still there was left unevaluated, say an If
-    whose condition is neither True nor False.
-    A symbol is asked the same question as a leaf and as a head (OwnedQ):
-    one of Wolfram or of xAct is C code only where the kernel marks it
-    numeric;
-  - and never the head of a tensor applied to anything, or to nothing.
-    ToValues puts the C expression of a component in its place, and the
-    values are written where a variable is bound (BindVariable in
-    Component.wl). A tensor that is still there on component indices, or a
-    scalar, was given no value: it is a variable that is declared and not
-    bound, or a tensor defined outside Generato that ComponentValue was not
-    called for. One on an abstract index is on an index the left-hand side
-    does not name, which is no dummy, so no component was put in its place.
-    One on anything else, uU[1], is no component at all. The C expression of
-    a component is never of this shape: it is a name of its own, gam11, or
-    for a scalar the head alone, s, and a point index is written after it as
-    a part, gam11[[ijk]] or s[[ijk]] (NewComponentRecord in Component.wl).
-    A point index set as "[ijk]" would make a bound scalar read s[ijk],
-    which stops here; every script sets it as a part, or as "".
-  An expression whose head is no symbol is no C code, as C has no call of a
-  call: that is every derivative, CD[{1, -cart}][phi] or LieD[uU[k]][phi],
-  and none of them is named here. A derivative an equation reads is a
-  variable of its own, declared with DerivativeOf.
-    uU1 + wU[{1, cart}] + wS[] + uU[j]  ->  {wU[{1, cart}], wS[], uU[j]}
+  - a value: the C expression binding gave a component of a bound variable,
+    the "Expr" of its record, gam11[[ijk]], or vU1 for one that is stored
+    without a point index (NewComponentRecord in Component.wl). values holds
+    them as its keys (BoundValues in Variable.wl). A value is asked for
+    whole and first, so its point index is no question of its own;
+  - a real number: an integer, a rational or a real. A complex one is none;
+  - a constant symbol (ConstantSymbolQ of xAct): one DefConstantSymbol
+    declared, which is how a script names what the C code defines, a
+    parameter or the name ComponentValue gives a coordinate, or one the
+    kernel marks with the attribute Constant, Pi or E. It is the question
+    the check of SetEQN asks of a symbol (IsDefined above). Any other symbol
+    is what an evaluation left where it gave no value, Null, which is what
+    a right-hand side that ends in ";" evaluates to, $Failed or True, a name
+    that was mistyped, or the head of a tensor without its indices;
+  - head[arguments] whose head is a numeric one (NumericHeadQ) and whose
+    arguments are C code.
+  Nothing else is, and none of it is named here: a tensor that is still
+  there on component indices, or a scalar, was given no value, as a
+  variable that is declared and not bound or a tensor defined outside
+  Generato that ComponentValue was not called for; one on an abstract index
+  is on an index the left-hand side does not name; a derivative,
+  CD[{1, -cart}][phi] or LieD[uU[k]][phi], is a variable of its own,
+  declared with DerivativeOf; a function of Wolfram that is still there was
+  left unevaluated, say an If whose condition is neither True nor False;
+  and a function that is not of Wolfram has no declaration that would say
+  the C code defines it.
+    uU1[[ijk]] + wU[{1, cart}] + wS[] + uU[j]  ->  {wU[{1, cart}], wS[], uU[j]}
 
-  NumericHeadQ - the heads of Wolfram a right-hand side may hold. No list of
-  them is kept: the kernel marks a function that stays as it is on symbols
-  with the attribute NumericFunction, which is the operators and the
-  functions CForm prints under their own names, Sin, Abs, Max, Mod. What is
-  still there without the mark was left unevaluated: If, a comparison, Det,
-  a List. Part has no mark and is taken too: it is how a component names
-  its point. The kernel rewrites one marked function into another, 1/Tanh[x]
+  NumericHeadQ - the functions a right-hand side may hold. No list of them
+  is kept: the kernel marks a function that stays as it is on symbols with
+  the attribute NumericFunction, which is the operators and the functions
+  CForm prints under their own names, Sin, Abs, Max, Mod. What is still
+  there without the mark was left unevaluated: If, a comparison, Det, a
+  List. The kernel rewrites one marked function into another, 1/Tanh[x]
   into Coth[x], and the mark holds for both.
 *)
 NumericHeadQ[head_Symbol] :=
-  head === Part || MemberQ[Attributes[head], NumericFunction];
+  MemberQ[Attributes[head], NumericFunction];
 
 NumericHeadQ[_] :=
   False;
 
-(* A symbol of Wolfram or of xAct: one of them was to evaluate it away *)
-OwnedQ[symbol_Symbol] :=
-  StringStartsQ[Context[symbol], "System`" | "xAct`"];
-
-NonCParts[_?NumberQ | _String] :=
-  {};
-
-NonCParts[symbol_Symbol] :=
-  If[OwnedQ[symbol] && !NumericQ[symbol], {symbol}, {}];
-
-NonCParts[expr : head_Symbol[arguments___]] :=
-  If[(NumericHeadQ[head] || !OwnedQ[head]) && !xTensorQ[head],
-    Join @@ (NonCParts /@ {arguments})
+(* The clauses are read in this order: a value is asked for before a symbol or a function is, since a value is either *)
+NonCParts[expr_, values_Association] :=
+  Which[
+    KeyExistsQ[values, expr],
+      {}
     ,
-    {expr}
+    MatchQ[expr, _Integer | _Rational | _Real],
+      {}
+    ,
+    MatchQ[expr, _Symbol],
+      If[ConstantSymbolQ[expr], {}, {expr}]
+    ,
+    MatchQ[expr, _Symbol[___]] && NumericHeadQ[Head[expr]],
+      Join @@ (NonCParts[#, values]& /@ List @@ expr)
+    ,
+    True,
+      {expr}
   ];
-
-NonCParts[expr_] :=
-  {expr};
 
 Protect[NonCParts];
 

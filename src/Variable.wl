@@ -30,6 +30,8 @@ DeclaredVariable::usage = "DeclaredVariable[head] returns the record of a declar
 
 Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
 
+BoundValues::usage = "BoundValues[] returns the C expressions binding gave the components of every bound variable, the \"Expr\" of each of their component records, as the keys of an association.";
+
 RecordBinding::usage = "RecordBinding[head, storage, chart, components] adds \"Storage\", \"Chart\" and \"Components\" to the record of a declared variable: the storage it is kept in, the chart its components are in, and the component records. It stops the run if the head is not declared or is bound already.";
 
 Begin["`Private`"];
@@ -86,7 +88,14 @@ Begin["`Private`"];
   "Chart" is the chart the components are in, which is where the binding
   states it: a later stage reads it and names no chart of its own.
   So a variable that is declared and not bound has a record without
-  "Storage". DeclaredVariable is the one reader.
+  "Storage". DeclaredVariable reads one record by its head.
+
+  BoundValues reads across the records: the "Expr" of every component of
+  every bound variable. These are the values an evaluated right-hand side
+  may hold, each put there by ToValues in the place of a component, so the
+  guard on a right-hand side asks whether a part of it is one of them
+  (NonCParts in Basic.wl). They are the keys of an association, so that the
+  question is one lookup.
 *)
 
 $Variables = <||>;
@@ -95,6 +104,11 @@ DeclaredVariable[head_Symbol] :=
   Lookup[$Variables, head, Missing["NotDeclared", head]];
 
 Protect[DeclaredVariable];
+
+BoundValues[] :=
+  AssociationMap[True&, Catenate[Lookup[#["Components"], "Expr"]& /@ Select[Values[$Variables], KeyExistsQ[#, "Components"]&]]];
+
+Protect[BoundValues];
 
 RecordBinding[head_Symbol, storage_String, chart_, components_List] :=
   Module[{},

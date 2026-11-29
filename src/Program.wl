@@ -18,7 +18,7 @@ Store::usage = "Store[varlist, mode] is a node of a program: it writes the equat
 
 SuffixName::usage = "SuffixName -> suffix, an option of Store, selects which of the equations set for a variable is written: the one SetEQN was given the same SuffixName for. The default is the equation set without one.";
 
-ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to.";
+ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to. What a rule writes into a right-hand side is C code like the rest of it: a number, a declared constant or the C expression of a component.";
 
 Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
 
@@ -300,15 +300,18 @@ ReportProblems[problems_List] :=
   A right-hand side may also hold what is no C code (NonCParts in Basic.wl):
   a component of a variable that is declared and not bound, or of a tensor
   defined outside Generato that was given no value, a tensor on an index
-  the left-hand side does not name, a derivative, or an expression Wolfram
-  left unevaluated. It is left in the right-hand side as it is, and what an
-  equation reads is not known before it is evaluated, so the run stops here
-  too, at the first one. This is the one place the question is asked. What
-  is still there on the head of a variable that is declared and not bound
-  has a message of its own, Generate::EUnboundRead, which names the binding
-  that is missing.
+  the left-hand side does not name, a derivative, an expression Wolfram
+  left unevaluated, or a symbol nothing declared. It is left in the
+  right-hand side as it is, and what an equation reads is not known before
+  it is evaluated, so the run stops here too, at the first one. This is the
+  one place the question is asked. It is asked against values, the C
+  expressions of the components of the bound variables (BoundValues in
+  Variable.wl), which like the configuration are read once. What is still
+  there on the head of a variable that is declared and not bound has a
+  message of its own, Generate::EUnboundRead, which names the binding that
+  is missing.
 *)
-ComponentStatement[config_Association, node_Association, variable_Association, component_Association] :=
+ComponentStatement[config_Association, values_Association, node_Association, variable_Association, component_Association] :=
   If[node["Kind"] === "Load",
     LoadStatement[config, node["Mode"], variable, component]
     ,
@@ -316,7 +319,7 @@ ComponentStatement[config_Association, node_Association, variable_Association, c
       If[!FreeQ[statement["RHS"], RHSOf[variable["Head"], node["Suffix"]]],
         Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
       ];
-      With[{notc = NonCParts[statement["RHS"]]},
+      With[{notc = NonCParts[statement["RHS"], values]},
         If[notc =!= {},
           If[DeclaredUnboundQ[Head[First[notc]]],
             Stop[Generate::EUnboundRead, node["Position"], variable["Head"], SuffixText[node["Suffix"]], Head[First[notc]]]
@@ -329,15 +332,15 @@ ComponentStatement[config_Association, node_Association, variable_Association, c
     ]
   ];
 
-NodeStatements[config_Association, line_String] :=
+NodeStatements[config_Association, values_Association, line_String] :=
   {line};
 
-NodeStatements[config_Association, node_Association] :=
+NodeStatements[config_Association, values_Association, node_Association] :=
   Join @@
     Function[{variable, components},
       Function[component,
         PrintVerbose["    ", node["Kind"], " ", component["Comp"], "..."];
-        ComponentStatement[config, node, variable, component]
+        ComponentStatement[config, values, node, variable, component]
       ] /@ components
     ] @@@ node["Subjects"];
 
@@ -346,10 +349,11 @@ NodeStatements[config_Association, node_Association] :=
   then lower, render and write. Nothing is computed before every node is
   bound, and nothing is written before the last line is rendered, so a run
   that stops anywhere leaves no file. The configuration is read once and
-  copied into each statement.
+  copied into each statement, and the values of the bound variables are
+  read once, for the guard on each right-hand side.
 *)
 Generate[backend_String, file_String, program_List] :=
-  Module[{table = ResolveBackend[backend], bound, problems, config},
+  Module[{table = ResolveBackend[backend], bound, problems, config, values},
     bound = MapIndexed[BindNode[table, #1, First[#2]]&, Flatten[program]];
     problems = Join @@ Cases[bound, Problems[list_List] :> list];
     If[problems =!= {},
@@ -357,7 +361,8 @@ Generate[backend_String, file_String, program_List] :=
       Stop[Generate::EProblems, Length[problems], If[Length[problems] == 1, "problem", "problems"]]
     ];
     config = GetConfiguration[];
-    Emit[file, Render[table, Join @@ (NodeStatements[config, #]& /@ bound)]]
+    values = BoundValues[];
+    Emit[file, Render[table, Join @@ (NodeStatements[config, values, #]& /@ bound)]]
   ];
 
 (* Left undefined, a call of another shape would be inert: the script would run to its end, write nothing and report success *)
@@ -390,7 +395,7 @@ Generate::ENoRule = "Node `1`: the equation set for `3``4` gives the component `
 
 Generate::EUnboundRead = "Node `1`: the equation set for `2``3` reads `4`, which is declared and not bound, so its components have no value. Bind `4` with GridTensors, TileTensors or TempTensors before the program is generated.";
 
-Generate::ENoValue = "Node `1`: the right-hand side of `2` holds `3`, which is no C code. A tensor that is still there has no value: a variable has values once it is bound, with GridTensors, TileTensors or TempTensors, a tensor defined outside Generato once ComponentValue gives it them, and a tensor on an index the left-hand side does not name has none. A derivative has none either: declare a variable with DerivativeOf and read that. Anything else is an expression that was left unevaluated, or a function no C text is written for.";
+Generate::ENoValue = "Node `1`: the right-hand side of `2` holds `3`, which is no C code. A tensor that is still there has no value: a variable has values once it is bound, with GridTensors, TileTensors or TempTensors, a tensor defined outside Generato once ComponentValue gives it them, and a tensor on an index the left-hand side does not name has none. A derivative has none either: declare a variable with DerivativeOf and read that. A symbol is a name of the C code once DefConstantSymbol declares it. Anything else is an expression that was left unevaluated, or a function no C text is written for.";
 
 Protect[Generate];
 
