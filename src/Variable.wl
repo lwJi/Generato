@@ -131,7 +131,7 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   every bound variable. These are the values an evaluated right-hand side
   may hold, each put there by ToValues in the place of a component, so the
   guard on a right-hand side asks whether a part of it is one of them
-  (NonCParts in Basic.wl). They are the keys of an association, so that the
+  (NonCParts in Equation.wl). They are the keys of an association, so that the
   question is one lookup.
 *)
 

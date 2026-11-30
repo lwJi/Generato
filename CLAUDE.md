@@ -18,22 +18,11 @@ Before adding code, read `agent_docs/design-rules.md`, the rules the code is bei
 
 A script builds a value: setters, declarations, bindings, equations and one `Generate[backend, file, program]` call. Four stages turn it into a file: declare, bind, lower, render.
 
-### Core (src/)
-- **Generato.wl** - Package loader: loads the files from Failure.wl to Stencil.wl, in the order listed
-- **Failure.wl** - `Stop`, the one error path: a message, then a throw tagged `GeneratoFailure`
-- **Context.wl** - User configuration in `$CurrentContext`; one `defineConfig` call per key
-- **Variable.wl** - declare: var specs, `DefTensors`, the variable records
-- **Component.wl** - bind: `GridTensors`, `TileTensors`, `TempTensors`, the component records
-- **Equation.wl** - `SetEQN`/`SetEQNDelayed`, right-hand-side evaluation
-- **Backend.wl** - `DefineBackend`, the shared formatters, `Render`
-- **Emit.wl** - `Emit`, the one write
-- **Program.wl** - `Load`, `Store`, `Generate` (check, lower, render, emit); stubs for the removed names
-- **Stencil.wl** - Finite difference stencil coefficients
-- **Driver.wl** - What the `Generato` wrapper runs: clears a stale output, sets the exit status
+### Files
 
-### Backends (codes/)
-Each file is one `DefineBackend` call, a table of formatters keyed by kind (`"Load"`, `"Store"`), mode and storage:
-- CarpetXGPU.wl, AMReX.wl, Nmesh.wl
+declare is `Variable.wl`, bind `Component.wl`, lower `Program.wl` and render `Backend.wl` with the tables of `codes/`; `Emit.wl` is the one write, and `Driver.wl` is what the `Generato` wrapper runs. `agent_docs/generato-internals.md` draws what each file reads and says what each owns: read it before adding code to `src/` or `codes/`.
+
+A file of `src/` reads only the files its `BeginPackage` names. `Driver.wl` and `Generato.wl` have none: they read the files they load and the files whose context they name. `codes/` and `module/` read only the files of their rows of `$Reads` in `tool/Internals.wl`. `test/unit/InternalsTests.wl` refuses a name without an arrow, an arrow nothing is named along, and a doc that is not what `wolframscript -script tool/Internals.wl --write` writes.
 
 ### Key Patterns
 - **State**: `$CurrentContext` holds user configuration only, and a key is written by its setter. A variable's facts are its record in Variable.wl; the mode of a step is an argument of its node
@@ -46,6 +35,8 @@ Each file is one `DefineBackend` call, a table of formatters keyed by kind (`"Lo
 ```bash
 wolframscript -script test/AllTests.wl              # All tests
 wolframscript -script test/AllTests.wl --unit-only  # Unit tests only
+wolframscript -script tool/Internals.wl             # Check what each file reads and the internals doc
+wolframscript -script tool/Internals.wl --write     # Rewrite agent_docs/generato-internals.md
 ```
 
 ## Tips
