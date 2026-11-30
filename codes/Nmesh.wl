@@ -10,8 +10,9 @@
     statement and returns its lines, and reads nothing else.
 
     A variable is found by an index: the name of the variable, one letter per
-    slot, "x" for a spatial index and "t" for a spacetime one, which is the
-    index of its first component, and the slot of the component after that.
+    slot, "x" for a spatial index and "t" for a spacetime one, as the "Spatial"
+    of its record says, which is the index of its first component, and the
+    slot of the component after that.
 
     A load brings one component into scope as a pointer of its bare name:
 
@@ -32,7 +33,7 @@ With[
     index =
       Function[{name, statement},
         name
-        <> StringJoin[If[Is3DAbstractIndex[#], "x", "t"]& /@ statement["Variable", "Slots"]]
+        <> StringJoin[If[#, "x", "t"]& /@ statement["Variable", "Spatial"]]
         <> If[statement["Component", "Slot"] == 0, "", "+" <> ToString[statement["Component", "Slot"]]]
       ]
   },

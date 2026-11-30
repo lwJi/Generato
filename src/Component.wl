@@ -60,6 +60,7 @@ Protect[IndependentIndices];
   kept here.
 
     <|"Head" -> gam, "Name" -> "gam", "Slots" -> {-i, -j},                    declared
+      "Spatial" -> {True, True},
       "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "gam",
       "Relation" -> None, "Base" -> None,
       "Storage" -> "Grid", "Chart" -> cart,                                    bound
@@ -194,16 +195,17 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
   ];
 
 (*
-  The slots of a 3D index that hold the component 0. A tensor of a 4D
-  manifold whose index letter is spatial has no such component, so the
-  index tuple is dropped.
+  The spatial slots that hold the component 0. A tensor of a 4D manifold
+  has no such component on a spatial index, so the index tuple is dropped.
+  Which slots are spatial is the "Spatial" of the record, which the
+  declaration wrote: no index letter is read here.
 *)
-ZeroSpatialSlots[slots_List, indices_List] :=
-  Pick[slots, MapThread[#2 == 0 && Is3DAbstractIndex[#1]&, {slots, indices}]];
+ZeroSpatialSlots[variable_Association, indices_List] :=
+  Pick[variable["Slots"], MapThread[#1 && #2 == 0&, {variable["Spatial"], indices}]];
 
 (* A component that is dropped is the number 0 when its 0 is on an up slot and on no down slot *)
-ZeroValuedQ[slots_List, indices_List] :=
-  With[{zeroslots = ZeroSpatialSlots[slots, indices]},
+ZeroValuedQ[variable_Association, indices_List] :=
+  With[{zeroslots = ZeroSpatialSlots[variable, indices]},
     AnyTrue[zeroslots, UpIndexQ] && NoneTrue[zeroslots, DownIndexQ]
   ];
 
@@ -308,10 +310,10 @@ BindVariable[binding_Symbol, storage_String, var_] :=
       MapIndexed[
         Join[NewComponentRecord[variable, storage, coordinate, #1["Indices"], First[#2] - 1], KeyDrop[#1, "Indices"]]&
         ,
-        ComponentSplits[variable, Select[indices, ZeroSpatialSlots[slots, #] === {}&]]
+        ComponentSplits[variable, Select[indices, ZeroSpatialSlots[variable, #] === {}&]]
       ];
     PrintVerbose["  Bind ", head, " as ", storage, " in ", coordinate, ": ", Length[components], " components"];
-    Scan[ComponentValue[ComponentName[variable, #, coordinate], 0]&, Select[indices, ZeroValuedQ[slots, #]&]];
+    Scan[ComponentValue[ComponentName[variable, #, coordinate], 0]&, Select[indices, ZeroValuedQ[variable, #]&]];
     Scan[ComponentValue[#["Comp"], #["Expr"]]&, components];
     If[variable["Pairs"] =!= {},
       head @@ slots //

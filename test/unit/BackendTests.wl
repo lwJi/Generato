@@ -37,7 +37,7 @@ backendTestStatement[mode_String, storage_String] :=
   <|
     "Kind" -> "Store",
     "Mode" -> mode,
-    "Variable" -> <|"Head" -> backendTestV, "Name" -> "backendTestV", "Slots" -> {backendTestI}, "Storage" -> storage|>,
+    "Variable" -> <|"Head" -> backendTestV, "Name" -> "backendTestV", "Slots" -> {backendTestI}, "Spatial" -> {False}, "Storage" -> storage|>,
     "Component" -> <|"Indices" -> {1}, "Slot" -> 0, "Name" -> "backendTestV1", "Expr" -> backendTestV1[[backendTestIjk]]|>,
     "Base" -> None,
     "RHS" -> backendTestA backendTestB + backendTestD,
@@ -597,14 +597,14 @@ AppendTo[$AllTests,
 *)
 backendTestScalar =
   <|
-    "Head" -> backendTestW, "Name" -> "backendTestW", "Slots" -> {},
+    "Head" -> backendTestW, "Name" -> "backendTestW", "Slots" -> {}, "Spatial" -> {},
     "Relation" -> None, "Base" -> None, "Storage" -> "Grid",
     "Components" -> {<|"Indices" -> {}, "Slot" -> 0, "Name" -> "backendTestW"|>}
   |>;
 
 backendTestMatrix =
   <|
-    "Head" -> backendTestG, "Name" -> "backendTestG", "Slots" -> {-a, -b},
+    "Head" -> backendTestG, "Name" -> "backendTestG", "Slots" -> {-a, -b}, "Spatial" -> {False, False},
     "Relation" -> None, "Base" -> None, "Storage" -> "Grid",
     "Components" ->
       MapIndexed[
@@ -615,19 +615,19 @@ backendTestMatrix =
 
 backendTestDMatrix =
   <|
-    "Head" -> backendTestDG, "Name" -> "backendTestDG", "Slots" -> {-k, -a, -b},
+    "Head" -> backendTestDG, "Name" -> "backendTestDG", "Slots" -> {-k, -a, -b}, "Spatial" -> {True, False, False},
     "Relation" -> "DerivativeOf", "Base" -> backendTestG, "Order" -> 1, "Storage" -> "Temp"
   |>;
 
 backendTestDDScalar =
   <|
-    "Head" -> backendTestDDW, "Name" -> "backendTestDDW", "Slots" -> {-i, -j},
+    "Head" -> backendTestDDW, "Name" -> "backendTestDDW", "Slots" -> {-i, -j}, "Spatial" -> {True, True},
     "Relation" -> "DerivativeOf", "Base" -> backendTestW, "Order" -> 2, "Storage" -> "Temp"
   |>;
 
 backendTestDtMatrix =
   <|
-    "Head" -> backendTestDtG, "Name" -> "backendTestDtG", "Slots" -> {-a, -b},
+    "Head" -> backendTestDtG, "Name" -> "backendTestDtG", "Slots" -> {-a, -b}, "Spatial" -> {False, False},
     "Relation" -> "TimeDerivativeOf", "Base" -> backendTestG, "Order" -> 0, "Storage" -> "Grid"
   |>;
 
