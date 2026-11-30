@@ -4,7 +4,7 @@ Generato is arranged so that AI coding agents and humans can work in it safely a
 
 - Data: a design is its records and who writes and reads them. A fact about a variable is stated once, by the stage that first knows it, and kept in its record. Later stages read its fields. A name is read for meaning only where a variable is declared, and nothing after that takes one apart.
 - Architecture: the layout says where new code goes, and a file reads only what its place allows. Physics goes in `module/`, which names no storage, backend or output. What one backend writes goes in its table in `codes/`, and a backend that extends it inherits it from there. `src/` is the pipeline they plug into, and holds what any other two backends share.
-- Boundaries: a backend is one registered value, holding its formatters and the modes it accepts, and the script selects it explicitly. `src/` names no backend and nothing that only one backend understands.
+- Boundaries: a backend is one registered value, and the script selects it by name. What a backend accepts is what its table holds, and `src/` asks the table: it names no backend and never branches on which one is running.
 - State: user configuration, the mode of a step and the component registry are three separate things: the context, an argument of a node, and the variable records. Each key is declared in one place and has one writer.
 - Failure: a generator that cannot produce correct code produces none. Output is built in memory by one writer and written once, on success. An error has one path: a message with text, a non-zero exit, no file.
 - Golden: every backend and every public feature has an active golden test, and an output change is a diff of a golden file. What no test exercises may be deleted.
