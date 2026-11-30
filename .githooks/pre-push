@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Run the unit tests on each commit being pushed, in a clean worktree of that
+# commit, so uncommitted edits in this checkout cannot make a push look green.
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+# Skip once:              git push --no-verify
+
+set -u
+
+zero=0000000000000000000000000000000000000000
+
+if ! command -v wolframscript >/dev/null 2>&1; then
+  echo "pre-push: wolframscript not found; cannot run the unit tests." >&2
+  echo "pre-push: install it, or push with --no-verify to skip." >&2
+  exit 1
+fi
+
+# git feeds "<local ref> <local sha> <remote ref> <remote sha>" per ref pushed
+shas=()
+while read -r _ local_sha _ _; do
+  [ "$local_sha" = "$zero" ] && continue   # a branch deletion pushes nothing
+  case " ${shas[*]-} " in *" $local_sha "*) ;; *) shas+=("$local_sha") ;; esac
+done
+
+[ ${#shas[@]} -eq 0 ] && exit 0
+
+repo=$(git rev-parse --show-toplevel) || exit 1
+status=0
+
+for sha in "${shas[@]}"; do
+  # resolved, since tests compare paths and macOS's /var is a link to /private/var
+  dir=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/generato-prepush.XXXXXX")" && pwd -P) || exit 1
+  if ! git -C "$repo" worktree add --quiet --detach "$dir" "$sha" 2>/dev/null; then
+    echo "pre-push: could not check out $sha" >&2
+    rm -rf "$dir"
+    exit 1
+  fi
+
+  echo "pre-push: unit tests on ${sha:0:12}" >&2
+  if ! (cd "$dir" && GENERATO="$dir" wolframscript -script test/AllTests.wl --unit-only); then
+    echo "pre-push: unit tests failed on ${sha:0:12}; push refused." >&2
+    status=1
+  fi
+
+  git -C "$repo" worktree remove --force "$dir" >/dev/null 2>&1 || rm -rf "$dir"
+  [ $status -ne 0 ] && break
+done
+
+git -C "$repo" worktree prune >/dev/null 2>&1
+exit $status
