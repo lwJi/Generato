@@ -7,4 +7,4 @@ Generato is arranged so that AI coding agents and humans can work in it safely a
 - Boundaries: a backend is one registered value, and the script selects it by name. What a backend accepts is what its table holds, and `src/` asks the table: it names no backend and never branches on which one is running.
 - State: a piece of state has one file that owns it, and only that file writes it. What the user set, what a step does and what is known of a variable are kept apart: in the configuration, on a node and in a record, and none is stored in another.
 - Failure: a run that cannot produce correct code writes none. The text is whole before the one write, and a failure is raised one way: a message, then a throw that only the driver catches and turns into a non-zero exit.
-- Golden: every backend and every public feature has an active golden test, and an output change is a diff of a golden file. What no test exercises may be deleted.
+- Golden: the text a backend writes is pinned by a golden file that a test compares, so a change of output is a diff of that file. What a script can call is named by a test that runs, or it is deleted.
