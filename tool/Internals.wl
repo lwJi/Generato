@@ -58,7 +58,7 @@ InternalsDocFile[] :=
   design rules allow it.
 *)
 $Reads = <|
-  "codes/" -> {"Backend", "Variable"},
+  "codes/" -> {"Backend"},
   "module/" -> {"Variable"}
 |>;
 
@@ -74,7 +74,7 @@ $Directories = <|"codes/" -> 1, "module/" -> Infinity|>;
 $Owns = {
   "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`. It is loaded first, reads no setting and prints no banner. Nothing here ends the kernel: `Driver.wl` catches the throw.",
   "Context" -> "the user configuration and nothing else. A key is one `defineConfig` call, which makes its getter and its setter, the key's one writer. What a step of a program does is on its node and what is known of a variable is in its record, so neither is a key.",
-  "Variable" -> "declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`), and the one store of the records is here. A relation is checked where it is declared and gives the record its symmetry and its order (`RelationShape`). The index-letter rule, `Is3DAbstractIndex`, is here. It is the first file that reads xAct, so it is the one that loads it.",
+  "Variable" -> "declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`), and the one store of the records is here. A relation is checked where it is declared and gives the record its symmetry and its order (`RelationShape`). The index-letter rule, `Is3DAbstractIndex`, is here, and the declaration is its one reader: it writes what the letter says of each slot to the record. It is the first file that reads xAct, so it is the one that loads it.",
   "Component" -> "bind. A declared variable gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store of its own: a binding is written through `RecordBinding`. What is asked of a bound variable is asked here: `BoundQ`, `VariableRecord`, `FindComponent`, `ComponentRecord` and `BaseRecord`.",
   "Equation" -> "an equation and its right-hand side. `SetEQN` and `SetEQNDelayed` leave the rules of an equation on the symbol `RHSOf` names, `ComputeRHSValue` evaluates the right-hand side of one component, and `OpenParts` is the one grammar of what a right-hand side may hold, asked before the evaluation by `IsDefined` and after it by `NonCParts`. It reads no record: the chart, the suffix name and the values are arguments.",
   "Backend" -> "what a backend is. The registry, which `DefineBackend` writes and `ResolveBackend` reads, merging a table over the one it builds on; the lookup of a formatter, `AcceptedModes`, `FindFormatter` and `FormatterProblem`, which the check of a program and `Render` both ask; `Requires`, the mark of a formatter that reads a relation; the formatters and the layout rule, `IndexSuffix`, that backends share; and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",

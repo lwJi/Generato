@@ -34,7 +34,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a vector with a print name *)
     ParseVar[{varTestVec[i], PrintAs -> "vtv"}],
-    <|"Head" -> varTestVec, "Name" -> "varTestVec", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "vtv", "Relation" -> None, "Base" -> None|>,
+    <|"Head" -> varTestVec, "Name" -> "varTestVec", "Slots" -> {i}, "Spatial" -> {True}, "Pairs" -> {}, "PrintAs" -> "vtv", "Relation" -> None, "Base" -> None|>,
     TestID -> "ParseVar-Vector-Record"
   ]
 ];
@@ -43,8 +43,17 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a scalar has no slots, and a field the spec does not state is None *)
     ParseVar[{varTestScalar[]}],
-    <|"Head" -> varTestScalar, "Name" -> "varTestScalar", "Slots" -> {}, "Pairs" -> {}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>,
+    <|"Head" -> varTestScalar, "Name" -> "varTestScalar", "Slots" -> {}, "Spatial" -> {}, "Pairs" -> {}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>,
     TestID -> "ParseVar-Scalar-Record"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* "Spatial" says of each slot what its index letter says: i onward is spatial, up or down *)
+    ParseVar[{varTestMixed[a, -i, -b, j]}]["Spatial"],
+    {False, True, False, True},
+    TestID -> "ParseVar-Spatial-IsTheIndexLetterOfEachSlot"
   ]
 ];
 
@@ -52,7 +61,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the symmetry is kept as the pair of slots it names *)
     ParseVar[{varTestSym[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vts"}],
-    <|"Head" -> varTestSym, "Name" -> "varTestSym", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "vts", "Relation" -> None, "Base" -> None|>,
+    <|"Head" -> varTestSym, "Name" -> "varTestSym", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "vts", "Relation" -> None, "Base" -> None|>,
     TestID -> "ParseVar-Symmetric-Record"
   ]
 ];
@@ -61,7 +70,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the features of a var spec come in any order *)
     ParseVar[{PrintAs -> "order", Symmetric[{-i, -j}], varTestOrder[-i, -j]}],
-    <|"Head" -> varTestOrder, "Name" -> "varTestOrder", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "order", "Relation" -> None, "Base" -> None|>,
+    <|"Head" -> varTestOrder, "Name" -> "varTestOrder", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "order", "Relation" -> None, "Base" -> None|>,
     TestID -> "ParseVar-OrderIndependence"
   ]
 ];
@@ -84,7 +93,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a rule is told apart by its key: DerivativeOf names the variable a derivative is taken of *)
     ParseVar[{varTestD[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> varTestBase, PrintAs -> "d"}],
-    <|"Head" -> varTestD, "Name" -> "varTestD", "Slots" -> {-k, -i, -j}, "Pairs" -> {{2, 3, 1}}, "PrintAs" -> "d",
+    <|"Head" -> varTestD, "Name" -> "varTestD", "Slots" -> {-k, -i, -j}, "Spatial" -> {True, True, True}, "Pairs" -> {{2, 3, 1}}, "PrintAs" -> "d",
       "Relation" -> "DerivativeOf", "Base" -> varTestBase|>,
     TestID -> "ParseVar-DerivativeOf-Record"
   ]
@@ -94,7 +103,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* TimeDerivativeOf names the variable a time derivative is taken of; the relation is a rule like the print name, in any place *)
     ParseVar[{TimeDerivativeOf -> varTestBase, varTestDt[-i, -j], Symmetric[{-i, -j}]}],
-    <|"Head" -> varTestDt, "Name" -> "varTestDt", "Slots" -> {-i, -j}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> None,
+    <|"Head" -> varTestDt, "Name" -> "varTestDt", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> None,
       "Relation" -> "TimeDerivativeOf", "Base" -> varTestBase|>,
     TestID -> "ParseVar-TimeDerivativeOf-Record"
   ]
@@ -632,7 +641,7 @@ AppendTo[$AllTests,
       DeclaredVariable[varDefsTest2] === ParseVar[{varDefsTest2[-i, -j], Symmetric[{-i, -j}]}]
     },
     {
-      <|"Head" -> varDefsTest1, "Name" -> "varDefsTest1", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "a", "Relation" -> None, "Base" -> None|>,
+      <|"Head" -> varDefsTest1, "Name" -> "varDefsTest1", "Slots" -> {i}, "Spatial" -> {True}, "Pairs" -> {}, "PrintAs" -> "a", "Relation" -> None, "Base" -> None|>,
       True
     },
     TestID -> "DefTensors-DeclaredHasARecordWithoutStorage"
@@ -672,7 +681,7 @@ AppendTo[$AllTests,
     DefTensors[{varStoreTest1[i], PrintAs -> "s1"}];
     RecordBinding[varStoreTest1, "Temp", testCart, {<|"Slot" -> 0|>}];
     DeclaredVariable[varStoreTest1],
-    <|"Head" -> varStoreTest1, "Name" -> "varStoreTest1", "Slots" -> {i}, "Pairs" -> {}, "PrintAs" -> "s1", "Relation" -> None, "Base" -> None,
+    <|"Head" -> varStoreTest1, "Name" -> "varStoreTest1", "Slots" -> {i}, "Spatial" -> {True}, "Pairs" -> {}, "PrintAs" -> "s1", "Relation" -> None, "Base" -> None,
       "Storage" -> "Temp", "Chart" -> testCart, "Components" -> {<|"Slot" -> 0|>}|>,
     TestID -> "RecordBinding-ExtendsTheDeclaredRecord"
   ]

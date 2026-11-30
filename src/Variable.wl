@@ -30,7 +30,7 @@ GetDefaultChart::usage = "GetDefaultChart[] returns the first chart of the defau
 
 GetDim::usage = "GetDim[] returns the dimension of the default manifold.";
 
-ParseVar::usage = "ParseVar[var] returns the variable record of a var spec, with the fields \"Head\", \"Name\", \"Slots\", \"Pairs\", \"PrintAs\", \"Relation\" and \"Base\".";
+ParseVar::usage = "ParseVar[var] returns the variable record of a var spec, with the fields \"Head\", \"Name\", \"Slots\", \"Spatial\", \"Pairs\", \"PrintAs\", \"Relation\" and \"Base\".";
 
 DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the variable as a spatial derivative, of order 1 or 2, of the declared variable head. The derivative indices are the leading ones, and the indices after them are those of head. The symmetry follows from the relation and is left out of the spec.";
 
@@ -85,11 +85,15 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   ParseVar turns it into the variable record, the facts the spec states:
     {dgamt[-k, -i, -j], DerivativeOf -> gamt, PrintAs -> "dgamt"}
     <|"Head" -> dgamt, "Name" -> "dgamt", "Slots" -> {-k, -i, -j},
+      "Spatial" -> {True, True, True},
       "Pairs" -> {}, "PrintAs" -> "dgamt",
       "Relation" -> "DerivativeOf", "Base" -> gamt|>
 
   "Name" is the head as C code names it: without the suffix that keeps a head
   apart from a system symbol (Pi$Upt is "Pi").
+  "Spatial" says of each slot whether its index is spatial, which is what the
+  letter of the index says (Is3DAbstractIndex). The letter is read here and
+  nowhere after: a later stage reads the field.
   "Pairs" is the symmetry, in the one form it is kept in:
   {first slot, second slot, 1 symmetric | -1 antisymmetric}. The enumeration
   of components reads it, and xAct is given the generating set it spells.
@@ -247,6 +251,7 @@ ParseVar[var_List] :=
       "Head" -> Head[tensor],
       "Name" -> StringTrim[ToString[Head[tensor]], GetSuffixUnprotected[]],
       "Slots" -> List @@ tensor,
+      "Spatial" -> Is3DAbstractIndex /@ List @@ tensor,
       "Pairs" -> pairs,
       "PrintAs" -> FirstCase[rules, (PrintAs -> printas_) :> printas, None],
       "Relation" -> First[relation],

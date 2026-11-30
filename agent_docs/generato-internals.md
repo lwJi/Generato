@@ -21,7 +21,6 @@ flowchart TB
     failure["Failure.wl"]
   end
   xact["xAct"]
-  codes -- "Is3DAbstractIndex" --> variable
   codes -- "DefineBackend, Requires, DeclareAssign, IndexSuffix, BaseComponent" --> backend
   module -- "DefTensors" --> variable
   driver -- "GeneratoFailure" --> failure
@@ -41,7 +40,7 @@ flowchart TB
   equation --> xact
   component -- "Stop" --> failure
   component -- "PrintVerbose, GetCheckInputEquations, GetQuietMode, GetGridPointIndex, GetTilePointIndex, GetUseLetterForTensorComponent, GetInterfaceWithNonCoordBasis" --> context
-  component -- "GetDefaultChart, GetDim, ParseVar, DefineTensor, RelationShape, DeclaredVariable, Is3DAbstractIndex, RecordBinding" --> variable
+  component -- "GetDefaultChart, GetDim, ParseVar, DefineTensor, RelationShape, DeclaredVariable, RecordBinding" --> variable
   component --> xact
   variable -- "Stop" --> failure
   variable -- "GetQuietMode, GetSuffixUnprotected" --> context
@@ -135,12 +134,12 @@ New code goes in the file that owns what it works on. Under a file are the state
   - keeps `$CurrentContext`, written by `defineConfig` and read by `defineConfig` and `GetConfiguration`
   - keeps `$Resets`, written by `defineConfig` and read by `ResetContext`
   - exports for a script or a test, named by no other file here: `$CurrentContext` and `ResetContext`
-- `Variable.wl`: declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`), and the one store of the records is here. A relation is checked where it is declared and gives the record its symmetry and its order (`RelationShape`). The index-letter rule, `Is3DAbstractIndex`, is here. It is the first file that reads xAct, so it is the one that loads it.
+- `Variable.wl`: declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`), and the one store of the records is here. A relation is checked where it is declared and gives the record its symmetry and its order (`RelationShape`). The index-letter rule, `Is3DAbstractIndex`, is here, and the declaration is its one reader: it writes what the letter says of each slot to the record. It is the first file that reads xAct, so it is the one that loads it.
   - keeps `$Variables`, written by `RecordBinding` and `DefineTensor` and read by `DeclaredVariable`, `BoundValues` and `RecordBinding`
   - keeps `$RelationOrders`, a constant, read by `RelationShape`
-  - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Pairs"`, `"PrintAs"`, `"Relation"` and `"Base"`; `RelationShape` writes `"Pairs"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
+  - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Spatial"`, `"Pairs"`, `"PrintAs"`, `"Relation"` and `"Base"`; `RelationShape` writes `"Pairs"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
   - gives xAct the tensor of a variable: `DefTensor`, called by `DefineTensor`
-  - exports for a script or a test, named by no other file here: `GetDefaultManifold`, `DerivativeOf` and `TimeDerivativeOf`
+  - exports for a script or a test, named by no other file here: `GetDefaultManifold`, `DerivativeOf`, `TimeDerivativeOf` and `Is3DAbstractIndex`
 - `Component.wl`: bind. A declared variable gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store of its own: a binding is written through `RecordBinding`. What is asked of a bound variable is asked here: `BoundQ`, `VariableRecord`, `FindComponent`, `ComponentRecord` and `BaseRecord`.
   - builds the component record, one per independent component of a bound variable: `NewComponentRecord` writes `"Comp"`, `"Indices"`, `"Slot"`, `"Name"` and `"Expr"`; `ComponentSplits` writes `"Indices"`, `"Directions"`, `"DirectionSlot"` and `"BaseSlot"`
   - gives xAct the value of each component of a bound variable, its C expression or 0, which is what xAct puts in the place of a component when a right-hand side is evaluated: `ComponentValue`, called by `BindVariable`
