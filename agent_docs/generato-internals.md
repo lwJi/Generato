@@ -49,7 +49,7 @@ flowchart TB
   context -- "Stop" --> failure
 ```
 
-- an arrow is what a file reads, and its label is every symbol of the file it reads that it names. The rows of `$Reads` in `tool/Internals.wl` are the arrows, and the check refuses a `BeginPackage` that names other contexts than its row, a symbol named without an arrow, and an arrow nothing is named along
+- an arrow is what a file reads, and its label is every symbol of the file it reads that it names. A file with a `BeginPackage` states its arrows there, and `Generato.wl`, `Driver.wl`, `codes/` and `module/`, which have none, in their rows of `$Reads` in `tool/Internals.wl`. The check refuses a symbol named without an arrow, and an arrow nothing is named along
 - a file names another through its `BeginPackage` and gives no context. A file of `src/` that runs before the script loads Generato has no other way: `Driver.wl` names `GeneratoFailure` by its context. A file of `codes/` or `module/` is read while a script runs, with every package on the context path, and its arrows are the names alone
 - `Generato.wl` reads `Failure.wl`, `Context.wl`, `Variable.wl`, `Component.wl`, `Equation.wl`, `Backend.wl`, `Emit.wl`, `Program.wl` and `Stencil.wl`, in that order, each after the files it reads, and names `GetQuietMode` of `Context.wl`
 - no arrow enters `Program.wl` and `Stencil.wl`: a script names what they export

@@ -13,17 +13,18 @@
   path, so every symbol a file names without a context is a symbol of that
   context with no definition: a name, which is all that is asked of it.
 
-  The tables below are the part that is written by hand. $Reads is the rule,
-  and the rest is the prose of the doc; every name the prose gives is checked
-  against the sources, so a renamed function is a problem and not a stale
-  sentence. Everything else in the doc is read off the sources.
+  The tables below are the part that is written by hand. $Reads is the rule
+  for the nodes that have no BeginPackage to state it, and the rest is the
+  prose of the doc; every name the prose gives is checked against the
+  sources, so a renamed function is a problem and not a stale sentence.
+  Everything else in the doc is read off the sources.
 *)
 
 BeginPackage["GeneratoInternals`"];
 
-InternalsReads::usage = "InternalsReads[] returns the table of reads: a node, the stem of a file of src/ or a directory, to the nodes it reads.";
+InternalsReads::usage = "InternalsReads[] returns the rows of reads that are written in tool/Internals.wl: a node with no BeginPackage, the stem of a file of src/ or a directory, to the nodes it reads. A file with a BeginPackage states its row there.";
 
-InternalsProblems::usage = "InternalsProblems[] returns what in src/, codes/ and module/ differs from the tables of tool/Internals.wl, one line of text per problem, or {} if nothing does.\nInternalsProblems[reads] checks the sources against another table of reads.";
+InternalsProblems::usage = "InternalsProblems[] returns what in src/, codes/ and module/ differs from the tables of tool/Internals.wl, one line of text per problem, or {} if nothing does.\nInternalsProblems[reads] checks the sources against other written rows.\nInternalsProblems[reads, packages] checks them as if the BeginPackage of each file of packages, the stem of a file of src/ to a list of contexts, named those contexts.";
 
 InternalsDoc::usage = "InternalsDoc[] returns the text of agent_docs/generato-internals.md, as the tables and the sources give it.";
 
@@ -39,26 +40,19 @@ InternalsDocFile[] :=
   FileNameJoin[{$Root, "agent_docs", "generato-internals.md"}];
 
 (*
-  $Reads - the rule. A node is the stem of a file of src/, or a directory
-  whose files are read by a script and have no BeginPackage. A node reads
-  the nodes of its row and no other:
-  - a file with a BeginPackage names exactly the contexts of its row there;
-  - a node names a symbol another file exports only if that file is in its
-    row, and names at least one symbol of every file in its row.
-  "xAct" stands for the contexts of xAct, which only a BeginPackage states.
-  A new arrow is a new entry here, which is the place to ask whether the
-  design rules allow it.
+  $Reads - the rule, where no BeginPackage states it. A node is the stem of
+  a file of src/, or a directory whose files are read by a script and have
+  no BeginPackage. A node reads the nodes of its row and no other, and a
+  row is stated once:
+  - a file with a BeginPackage states its row there, as the contexts it
+    names, and has no row here;
+  - any other node has its row here, the only place that can say it.
+  A node names a symbol another file exports only if that file is in its
+  row, and names at least one symbol of every file in its row. A new arrow
+  is a new context in a BeginPackage or a new entry here, which is the
+  place to ask whether the design rules allow it.
 *)
 $Reads = <|
-  "Failure" -> {},
-  "Context" -> {"Failure"},
-  "Variable" -> {"xAct", "Failure", "Context"},
-  "Component" -> {"xAct", "Failure", "Context", "Variable"},
-  "Equation" -> {"xAct", "Failure", "Context"},
-  "Backend" -> {"Failure", "Context"},
-  "Emit" -> {"Context"},
-  "Program" -> {"Failure", "Context", "Variable", "Component", "Equation", "Backend", "Emit"},
-  "Stencil" -> {"Context"},
   "Generato" -> {"Context"},
   "Driver" -> {"Failure"},
   "codes/" -> {"Backend", "Variable"},
@@ -390,22 +384,7 @@ Listed[items_List] :=
 
 $TableText = "$Reads in tool/Internals.wl";
 
-(* Every node has a row, and a row reads files of src/ or xAct *)
-RowProblems[facts_, reads_] :=
-  Join[
-    ("No row of " <> $TableText <> " is for " <> NodeShown[#] <> ". Give it one: the nodes it reads.")& /@ Complement[Keys[facts["Nodes"]], Keys[reads]],
-    ("The row " <> # <> " of " <> $TableText <> " is for no file.")& /@ Complement[Keys[reads], Keys[facts["Nodes"]]],
-    Catenate[
-      KeyValueMap[
-        Function[{node, row},
-          ("The row " <> node <> " of " <> $TableText <> " reads " <> # <> ", which is no file of src/.")& /@ Complement[row, Stems[facts], {"xAct"}]
-        ],
-        reads
-      ]
-    ]
-  ];
-
-(* A context a BeginPackage names, as a node *)
+(* A context a BeginPackage names, as a node. "xAct" stands for the contexts of xAct, which only a BeginPackage states *)
 NeedNode[context_String] :=
   Which[
     StringStartsQ[context, "xAct`"], "xAct",
@@ -413,28 +392,54 @@ NeedNode[context_String] :=
     True, context
   ];
 
-(* The BeginPackage of a file of src/ names its own context and the contexts of its row *)
-PackageProblems[facts_, reads_] :=
+(* A node whose file has a BeginPackage, which states what the file reads *)
+PackageQ[facts_, node_String] :=
+  MemberQ[Stems[facts], node] && StemFacts[facts, node]["Package"] =!= None;
+
+(* The row of such a node: the nodes of the contexts its BeginPackage names *)
+PackageRow[facts_, stem_String] :=
+  Replace[StemFacts[facts, stem]["Package"], {{_, needs_List} :> DeleteDuplicates[NeedNode /@ needs], _ -> {}}];
+
+(* Every row: the written ones, and the one each BeginPackage states *)
+Rows[facts_, written_] :=
+  Join[written, AssociationMap[PackageRow[facts, #]&, Select[Stems[facts], PackageQ[facts, #]&]]];
+
+(* Where the row of a node is stated *)
+Stated[facts_, node_String] :=
+  If[PackageQ[facts, node], "the BeginPackage of src/" <> node <> ".wl", "the row " <> node <> " of " <> $TableText];
+
+(* A node has a written row if and only if it has no BeginPackage, and a row reads files of src/, or xAct if a BeginPackage states it *)
+RowProblems[facts_, written_] :=
+  With[{packages = Select[Stems[facts], PackageQ[facts, #]&]},
+    Join[
+      ("No row of " <> $TableText <> " is for " <> NodeShown[#] <> ". Give it one: the nodes it reads.")& /@ Complement[Keys[facts["Nodes"]], packages, Keys[written]],
+      ("The row " <> # <> " of " <> $TableText <> " is for no file.")& /@ Complement[Keys[written], Keys[facts["Nodes"]]],
+      ("The row " <> # <> " of " <> $TableText <> " is for a file with a BeginPackage, which states what the file reads. Take the row out.")& /@ Intersection[Keys[written], packages],
+      Catenate[
+        KeyValueMap[
+          Function[{node, row},
+            (# <> ", which " <> Stated[facts, node] <> " reads, is no file of src/.")& /@ Complement[row, Stems[facts], If[PackageQ[facts, node], {"xAct"}, {}]]
+          ],
+          Rows[facts, written]
+        ]
+      ]
+    ]
+  ];
+
+(* A file of src/ with a BeginPackage is the package of its name *)
+PackageProblems[facts_] :=
   Catenate[
     Function[stem,
-      With[{package = StemFacts[facts, stem]["Package"], row = Lookup[reads, stem, {}], path = "src/" <> stem <> ".wl"},
+      With[{package = StemFacts[facts, stem]["Package"], path = "src/" <> stem <> ".wl"},
         Which[
           package === $Failed,
             {path <> " has two BeginPackage calls that differ."}
           ,
-          package === None,
-            If[MemberQ[row, "xAct"], {"The row " <> stem <> " of " <> $TableText <> " reads xAct, and " <> path <> " has no BeginPackage to say so."}, {}]
+          package =!= None && First[package] =!= PackageContext[stem],
+            {path <> " is the package " <> First[package] <> ". A file of src/ is the package " <> PackageContext[stem] <> "."}
           ,
           True,
-            Join[
-              If[First[package] =!= PackageContext[stem], {path <> " is the package " <> First[package] <> ". A file of src/ is the package " <> PackageContext[stem] <> "."}, {}],
-              With[{needs = DeleteDuplicates[NeedNode /@ Last[package]]},
-                If[Sort[needs] =!= Sort[row],
-                  {path <> ": BeginPackage reads " <> Listed[needs] <> If[needs === {}, "nothing", ""] <> ", and its row of " <> $TableText <> " is " <> Listed[row] <> If[row === {}, "empty", ""] <> ". A file reads what its row says: change the one that is wrong."},
-                  {}
-                ]
-              ]
-            ]
+            {}
         ]
       ]
     ] /@ Stems[facts]
@@ -444,7 +449,7 @@ PackageProblems[facts_, reads_] :=
 UseProblems[facts_, reads_] :=
   Catenate[
     Function[node,
-      With[{row = DeleteCases[Lookup[reads, node, {}], "xAct"]},
+      With[{row = DeleteCases[reads[node], "xAct"], stated = Stated[facts, node]},
         Join[
           Catenate[
             Function[file,
@@ -452,15 +457,14 @@ UseProblems[facts_, reads_] :=
                 Function[{stem, names},
                   If[MemberQ[row, stem],
                     Nothing,
-                    PathOf[facts, file] <> " names " <> Listed[names] <> ", which " <> stem <> ".wl exports, and " <> stem <> " is not in the row " <> node <> " of " <> $TableText <> ". Do without it, or add the arrow: to the row"
-                    <> If[StemFacts[facts, stem] =!= facts["Files", file] && facts["Files", file]["Package"] =!= None, " and to the BeginPackage of the file.", "."]
+                    PathOf[facts, file] <> " names " <> Listed[names] <> ", which " <> stem <> ".wl exports, and " <> stated <> " does not read " <> stem <> ". Do without it, or add the arrow there."
                   ]
                 ],
                 UsesOfFile[facts, file]
               ]
             ] /@ facts["Nodes", node]
           ],
-          (NodeShown[node] <> " reads " <> # <> " by its row of " <> $TableText <> " and names nothing " <> # <> ".wl exports. Take the arrow out: of the row" <> If[DirectoryQ0[node], ".", " and of the BeginPackage of the file."])& /@
+          (NodeShown[node] <> " names nothing " <> # <> ".wl exports, and " <> stated <> " reads " <> # <> ". Take the arrow out.")& /@
             Complement[Intersection[row, Stems[facts]], Keys[UsesOfNode[facts, node]]]
         ]
       ]
@@ -669,11 +673,15 @@ ProseProblems[facts_] :=
 InternalsProblems[] :=
   InternalsProblems[$Reads];
 
-InternalsProblems[reads_Association] :=
-  With[{facts = ReadFacts[]},
+InternalsProblems[written_Association] :=
+  InternalsProblems[written, <||>];
+
+InternalsProblems[written_Association, packages_Association] :=
+  Module[{facts = WithPackages[ReadFacts[], packages], reads},
+    reads = Rows[facts, written];
     Join[
-      RowProblems[facts, reads],
-      PackageProblems[facts, reads],
+      RowProblems[facts, written],
+      PackageProblems[facts],
       UseProblems[facts, reads],
       ExplicitProblems[facts],
       LoadProblems[facts, reads],
@@ -681,6 +689,13 @@ InternalsProblems[reads_Association] :=
       BackendProblems[facts],
       ProseProblems[facts]
     ]
+  ];
+
+(* The facts as if the BeginPackage of a file named other contexts: what a test hands the check, since a row a BeginPackage states is in no table *)
+WithPackages[facts_, packages_Association] :=
+  Module[{doctored = facts},
+    KeyValueMap[(doctored["Files", First[facts["Nodes", #1]], "Package"] = {PackageContext[#1], #2})&, packages];
+    doctored
   ];
 
 (* ------------------------------------------------------------------ *)
@@ -742,7 +757,7 @@ StackSection[facts_, reads_] :=
       ],
       {
         "",
-        "- an arrow is what a file reads, and its label is every symbol of the file it reads that it names. The rows of `$Reads` in `tool/Internals.wl` are the arrows, and the check refuses a `BeginPackage` that names other contexts than its row, a symbol named without an arrow, and an arrow nothing is named along",
+        "- an arrow is what a file reads, and its label is every symbol of the file it reads that it names. A file with a `BeginPackage` states its arrows there, and " <> Listed[Ticked[NodeShown[#]]& /@ Select[Keys[reads], !PackageQ[facts, #]&]] <> ", which have none, in their rows of `$Reads` in `tool/Internals.wl`. The check refuses a symbol named without an arrow, and an arrow nothing is named along",
         "- a file names another through its `BeginPackage` and gives no context. A file of `src/` that runs before the script loads Generato has no other way" <> If[bare === {}, "", ": " <> Listed[bare]] <> ". A file of `codes/` or `module/` is read while a script runs, with every package on the context path, and its arrows are the names alone",
         "- `Generato.wl` reads " <> Listed[Ticked[# <> ".wl"]& /@ order] <> ", in that order, each after the files it reads" <>
           If[Length[loader] > 0, ", and names " <> Listed[KeyValueMap[Listed[Ticked /@ #2] <> " of " <> Ticked[#1 <> ".wl"]&, loader]], ""],
@@ -963,7 +978,7 @@ InternalsDoc[] :=
           "`wolframscript -script tool/Internals.wl --write` writes this file, from the tables of `tool/Internals.wl` and from `src/`, `codes/` and `module/`, which it reads without loading them. `wolframscript -script tool/Internals.wl` is the check: it prints what in the sources differs from the tables, and says so if this file is not what it would write. `test/unit/InternalsTests.wl` runs both.",
           ""
         },
-        StackSection[facts, $Reads],
+        StackSection[facts, Rows[facts, $Reads]],
         Catenate[FlowSection[facts, #]& /@ $Flows],
         OwnsSection[facts],
         ConfigSection[facts],

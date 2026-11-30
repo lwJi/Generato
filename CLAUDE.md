@@ -22,7 +22,7 @@ A script builds a value: setters, declarations, bindings, equations and one `Gen
 
 declare is `Variable.wl`, bind `Component.wl`, lower `Program.wl` and render `Backend.wl` with the tables of `codes/`; `Emit.wl` is the one write, and `Driver.wl` is what the `Generato` wrapper runs. `agent_docs/generato-internals.md` draws what each file reads and says what each owns: read it before adding code to `src/` or `codes/`.
 
-A file reads only the files of its row of `$Reads` in `tool/Internals.wl`. `test/unit/InternalsTests.wl` refuses a `BeginPackage` or a name outside the row, and a doc that is not what `wolframscript -script tool/Internals.wl --write` writes.
+A file of `src/` reads only the files its `BeginPackage` names. `Generato.wl`, `Driver.wl`, `codes/` and `module/` have none, and read only the files of their rows of `$Reads` in `tool/Internals.wl`. `test/unit/InternalsTests.wl` refuses a name without an arrow, an arrow nothing is named along, and a doc that is not what `wolframscript -script tool/Internals.wl --write` writes.
 
 ### Key Patterns
 - **State**: `$CurrentContext` holds user configuration only, and a key is written by its setter. A variable's facts are its record in Variable.wl; the mode of a step is an argument of its node
@@ -35,7 +35,7 @@ A file reads only the files of its row of `$Reads` in `tool/Internals.wl`. `test
 ```bash
 wolframscript -script test/AllTests.wl              # All tests
 wolframscript -script test/AllTests.wl --unit-only  # Unit tests only
-wolframscript -script tool/Internals.wl             # Check the reads table and the internals doc
+wolframscript -script tool/Internals.wl             # Check what each file reads and the internals doc
 wolframscript -script tool/Internals.wl --write     # Rewrite agent_docs/generato-internals.md
 ```
 
