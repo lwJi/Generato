@@ -187,9 +187,15 @@ $Backends = <||>;
 
 $ReadingBackendFile = False;
 
-(* Whether a file being read is the one RegisteredTable would read for its name *)
+(*
+  Whether a file being read is the one RegisteredTable would read for its name.
+  The two are compared as AbsoluteFileName gives them, with every link followed:
+  a script names the file through GENERATO, which may be a link.
+*)
 BackendFileQ[file_String] :=
-  file =!= "" && ExpandFileName[file] === ExpandFileName[BackendFile[FileBaseName[file]]];
+  With[{backend = BackendFile[FileBaseName[file]]},
+    FileExistsQ[file] && FileExistsQ[backend] && AbsoluteFileName[file] === AbsoluteFileName[backend]
+  ];
 
 DefineBackend[name_String, table_Association] :=
   Module[{},

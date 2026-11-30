@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run the unit tests on the tip of each ref being pushed, in a clean export of
+# that commit, so uncommitted edits in this checkout cannot make a push look green.
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+# Skip once:              git push --no-verify
+
+set -u -o pipefail
+
+if ! command -v wolframscript >/dev/null 2>&1; then
+  echo "pre-push: wolframscript not found; install it, or push with --no-verify." >&2
+  exit 1
+fi
+
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+# git feeds "<local ref> <local sha> <remote ref> <remote sha>" per ref pushed;
+# the local sha of a deletion is all zeros
+for sha in $(cut -d' ' -f2 | grep -v '^0*$' | sort -u); do
+  dir=$tmp/$sha
+  mkdir "$dir" && git archive "$sha" | tar -x -C "$dir" || exit 1
+  echo "pre-push: unit tests on ${sha:0:12}" >&2
+  if ! (cd "$dir" && GENERATO="$dir" wolframscript -script test/AllTests.wl --unit-only); then
+    echo "pre-push: unit tests failed on ${sha:0:12}; push refused." >&2
+    exit 1
+  fi
+done

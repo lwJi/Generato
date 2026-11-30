@@ -261,7 +261,7 @@ AppendTo[$AllTests,
     (* the backends of Generato are the files of codes/, beside src/ *)
     Generato`Backend`Private`$CodesDirectory,
     FileNameJoin[{Environment["GENERATO"], "codes"}],
-    SameTest -> (ExpandFileName[#1] === ExpandFileName[#2]&),
+    SameTest -> (AbsoluteFileName[#1] === AbsoluteFileName[#2]&),
     TestID -> "ResolveBackend-CodesDirectory"
   ]
 ];
