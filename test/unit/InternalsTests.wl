@@ -1,7 +1,7 @@
 (* ::Package:: *)
 
 (* InternalsTests.wl *)
-(* What each file of src/, codes/ and module/ reads is what its BeginPackage or its row in tool/Internals.wl states, and agent_docs/generato-internals.md is what the tool writes *)
+(* What each file of src/, codes/ and module/ reads is what the file states, or the row of its directory in tool/Internals.wl, and agent_docs/generato-internals.md is what the tool writes *)
 
 If[Environment["QUIET"] =!= "1", Print["Loading InternalsTests.wl..."]];
 
@@ -41,9 +41,10 @@ AppendTo[$AllTests,
 (* ========================================= *)
 
 (*
-  A file with a BeginPackage states what it reads there, and any other node
-  in its row of $Reads. A test hands the check another row as the first
-  argument, and another BeginPackage as the second.
+  A file of src/ states what it reads: in its BeginPackage, or with none in
+  the files it loads and the contexts it names. A directory has its row of
+  $Reads. A test hands the check another row as the first argument, and
+  another BeginPackage, or None for a file without one, as the second.
 *)
 
 AppendTo[$AllTests,
@@ -87,13 +88,13 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a row for a file that is not there, and a file with no BeginPackage and no row *)
-    GeneratoInternals`InternalsProblems[KeyDrop[Append[GeneratoInternals`InternalsReads[], "Gone" -> {}], "Driver"]],
+    (* a row for a file that is not there, and a directory with no row *)
+    GeneratoInternals`InternalsProblems[KeyDrop[Append[GeneratoInternals`InternalsReads[], "Gone" -> {}], "module/"]],
     {
-      "No row of $Reads in tool/Internals.wl is for Driver.wl. Give it one: the nodes it reads.",
+      "No row of $Reads in tool/Internals.wl is for module/. Give it one: the nodes it reads.",
       "The row Gone of $Reads in tool/Internals.wl is for no file."
     },
-    TestID -> "Internals-RefusesAFileWithoutARow"
+    TestID -> "Internals-RefusesADirectoryWithoutARow"
   ]
 ];
 
@@ -103,5 +104,26 @@ AppendTo[$AllTests,
     GeneratoInternals`InternalsProblems[Append[GeneratoInternals`InternalsReads[], "Emit" -> {"Context"}]],
     {"The row Emit of $Reads in tool/Internals.wl is for a file with a BeginPackage, which states what the file reads. Take the row out."},
     TestID -> "Internals-RefusesARowABeginPackageStates"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* Driver.wl has no BeginPackage: it states the arrow in the context it names, so a row for it is the fact a second time *)
+    GeneratoInternals`InternalsProblems[Append[GeneratoInternals`InternalsReads[], "Driver" -> {"Failure"}]],
+    {"The row Driver of $Reads in tool/Internals.wl is for a file of src/, which states what it reads in the files it loads and the contexts it names. Take the row out."},
+    TestID -> "Internals-RefusesARowAFileStates"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an Emit.wl with no BeginPackage loads nothing, so GetQuietMode with no context is a new symbol and no message: the name Driver.wl gives by its context. The loader is then one package short *)
+    GeneratoInternals`InternalsProblems[GeneratoInternals`InternalsReads[], <|"Emit" -> None|>],
+    {
+      "src/Emit.wl names GetQuietMode, GetPrintDate and GetPrintHeaderMacro with no context, which Context.wl exports, and has not loaded Context.wl. Give the context, Generato`Context`, or load the file first.",
+      "src/Generato.wl reads Failure, Context, Variable, Component, Equation, Backend, Emit, Program and Stencil, and the packages of src/ are Backend, Component, Context, Equation, Failure, Program, Stencil and Variable. The loader reads each once."
+    },
+    TestID -> "Internals-RefusesANameWithNoContextBeforeItsFileIsLoaded"
   ]
 ];
