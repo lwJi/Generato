@@ -37,8 +37,8 @@ CarpetXGPU:failOldSurface:.hxx:fails
 # A script that hands no program to Generate and still ends with the Import of a backend file
 CarpetXGPU:failBackendImport:.hxx:fails
 AMReX:test:.hxx
-#Nmesh:test:.c
-#Nmesh:GHG_rhs:.c
+Nmesh:test:.c
+Nmesh:GHG_rhs:.c
 Nmesh:GHG_set_profile_ADM:.c
 # The "Out" load: a right-hand side is read from vlr, at the index of the variable it is the time derivative of
 Nmesh:testOut:.c
