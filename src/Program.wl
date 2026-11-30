@@ -299,7 +299,7 @@ ReportProblems[problems_List] :=
   evaluated here, which is where the time of a large program goes, so it
   starts after every node is bound.
 
-  A right-hand side may hold what is no C code (NonCParts in Basic.wl). It
+  A right-hand side may hold what is no C code (NonCParts in Equation.wl). It
   is left in the right-hand side as it is, and what an equation reads is
   not known before it is evaluated, so the run stops here, at the first
   one. This is the one place the question is asked. It is asked against

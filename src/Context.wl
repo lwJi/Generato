@@ -95,8 +95,6 @@ End[];
 
 `Private`defineConfig["InterfaceWithNonCoordBasis", GetInterfaceWithNonCoordBasis, SetInterfaceWithNonCoordBasis, False, True | False, "whether every variable is bound without a point index, for an interface with tensors in a non-coordinate basis"];
 
-`Private`defineConfig["PrefixDt", GetPrefixDt, SetPrefixDt, "dt", _String, "the prefix of the name of a time derivative"];
-
 Begin["`Private`"];
 
 GetConfiguration[] := $CurrentContext;

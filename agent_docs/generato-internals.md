@@ -143,7 +143,7 @@ New code goes in the file that owns what it works on. Under a file are the state
 - `Component.wl`: bind. A declared variable gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store of its own: a binding is written through `RecordBinding`. What is asked of a bound variable is asked here: `BoundQ`, `VariableRecord`, `FindComponent`, `ComponentRecord` and `BaseRecord`.
   - builds the component record, one per independent component of a bound variable: `NewComponentRecord` writes `"Comp"`, `"Indices"`, `"Slot"`, `"Name"` and `"Expr"`; `ComponentSplits` writes `"Indices"`, `"Directions"`, `"DirectionSlot"` and `"BaseSlot"`
   - gives xAct the value of each component of a bound variable, its C expression or 0, which is what xAct puts in the place of a component when a right-hand side is evaluated: `ComponentValue`, called by `BindVariable`
-  - exports for a script or a test, named by no other file here: `IndependentIndices`, `GridTensors`, `TileTensors`, `TempTensors`, `VariableRecord`, `ComponentRecord`, `RequireChart` and `GetInterfaceName`
+  - exports for a script or a test, named by no other file here: `IndependentIndices`, `GridTensors`, `TileTensors`, `TempTensors`, `VariableRecord`, `ComponentRecord` and `RequireChart`
 - `Equation.wl`: an equation and its right-hand side. `SetEQN` and `SetEQNDelayed` leave the rules of an equation on the symbol `RHSOf` names, `ComputeRHSValue` evaluates the right-hand side of one component, and `OpenParts` is the one grammar of what a right-hand side may hold, asked before the evaluation by `IsDefined` and after it by `NonCParts`. It reads no record: the chart, the suffix name and the values are arguments.
   - gives xAct the rules of an equation, on the symbol `RHSOf` names: `IndexSet`, called by `SetEQNDetail`
   - gives xAct the rules of an equation whose right-hand side is held, on the symbol `RHSOf` names: `IndexSetDelayed`, called by `SetEQNDelayedDetail`
@@ -179,7 +179,7 @@ New code goes in the file that owns what it works on. Under a file are the state
 | `"QuietMode"` | `Environment["QUIET"] === "1"` | `Emit` in `Emit.wl`; as they load: `Backend.wl`, `Component.wl`, `Emit.wl`, `Equation.wl`, `Generato.wl`, `Program.wl`, `Stencil.wl`, `Variable.wl` |
 | `"PrintDate"` | `True` | `Emit` in `Emit.wl` |
 | `"PrintHeaderMacro"` | `True` | `Emit` in `Emit.wl` |
-| `"GridPointIndex"` | `""` | `PointIndex` and `GetInterfaceName` in `Component.wl` |
+| `"GridPointIndex"` | `""` | `PointIndex` in `Component.wl` |
 | `"TilePointIndex"` | `""` | `PointIndex` in `Component.wl` |
 | `"SuffixUnprotected"` | `"$Upt"` | `ParseVar` in `Variable.wl` |
 | `"Project"` | `"TEST"` | from a statement: `codes/Nmesh.wl` |
@@ -187,7 +187,6 @@ New code goes in the file that owns what it works on. Under a file are the state
 | `"UseLetterForTensorComponent"` | `False` | `NewComponentRecord` in `Component.wl` |
 | `"TempVariableType"` | `"double"` | from a statement: `DeclareAssignPlain` and `DeclareAssign` in `Backend.wl` |
 | `"InterfaceWithNonCoordBasis"` | `False` | `PointIndex` in `Component.wl` |
-| `"PrefixDt"` | `"dt"` | nothing here |
 
 - a key is one `defineConfig` call in `Context.wl`, and its setter is its one writer
 - a key is read where the table says, by its getter. One that is read while a variable is declared or bound is fixed in the record, so setting it afterwards changes nothing for that variable

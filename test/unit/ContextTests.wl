@@ -28,8 +28,7 @@ contextTestKeys = {
   {"SimplifyEquation", GetSimplifyEquation, SetSimplifyEquation, True, False, "yes"},
   {"UseLetterForTensorComponent", GetUseLetterForTensorComponent, SetUseLetterForTensorComponent, False, True, 0},
   {"TempVariableType", GetTempVariableType, SetTempVariableType, "double", "CCTK_REAL", 123},
-  {"InterfaceWithNonCoordBasis", GetInterfaceWithNonCoordBasis, SetInterfaceWithNonCoordBasis, False, True, "True"},
-  {"PrefixDt", GetPrefixDt, SetPrefixDt, "dt", "ddt", False}
+  {"InterfaceWithNonCoordBasis", GetInterfaceWithNonCoordBasis, SetInterfaceWithNonCoordBasis, False, True, "True"}
 };
 
 (* ========================================= *)

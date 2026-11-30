@@ -32,8 +32,6 @@ BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variab
 
 RequireChart::usage = "RequireChart[variable, component, coordinate] stops the run if a component record of the variable is not a component in the chart coordinate. The records of a variable are its components in the chart it was bound in; the component of a scalar carries no chart.";
 
-GetInterfaceName::usage = "GetInterfaceName[compname] returns the interface name for a component.";
-
 Begin["`Private`"];
 
 (*
@@ -387,25 +385,6 @@ RequireChart[variable_Association, component_Association, coordinate_] :=
 RequireChart::EChart = "Variable `1` has no components in chart `2`: it is bound in the default chart.";
 
 Protect[RequireChart];
-
-(*
-  GetInterfaceName names a component at an interface. It was shared by
-  backends that are gone: nothing in src/ or codes/ calls it, and no test
-  exercises it.
-*)
-GetInterfaceName[compname_] :=
-  Module[{intfname = ToString[compname[[0]]], colist = {"t", "x", "y", "z"}, coindex},
-    Do[
-      coindex = compname[[icomp]][[1]];
-      intfname = intfname <> colist[[coindex + 1]]
-      ,
-      {icomp, 1, Length[compname]}
-    ];
-    intfname = ToString[CForm[ToExpression[intfname <> GetGridPointIndex[]]]];
-    Return[intfname];
-  ];
-
-Protect[GetInterfaceName];
 
 End[];
 
