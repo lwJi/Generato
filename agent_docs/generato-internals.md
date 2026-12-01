@@ -40,7 +40,7 @@ flowchart TB
   equation --> xact
   component -- "Stop" --> failure
   component -- "PrintVerbose, GetDeclareOnly, GetQuietMode, GetGridPointIndex, GetTilePointIndex, GetLetterIndices, GetNoPointIndex" --> context
-  component -- "GetDefaultChart, GetDim, ParseVar, DeclareVar, DeclaredVariable, RecordBinding" --> variable
+  component -- "GetDefaultChart, GetDim, ParseVar, DefineTensor, DeclaredVariable, RecordBinding" --> variable
   component --> xact
   variable -- "Stop" --> failure
   variable -- "GetQuietMode, GetUnprotectedSuffix" --> context
@@ -96,11 +96,11 @@ New code goes in the file that owns what it works on. Under a file are the state
 - `Context.wl`: the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.
   - keeps `$CurrentContext`, written by `defineConfig` and read by `defineConfig` and `GetConfiguration`
   - keeps `$Resets`, written by `defineConfig` and read by `ResetContext`
-- `Variable.wl`: declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DeclareVar`, `DefTensors`) gives xAct its tensor and stores it; the one store of the records and the index-letter rule (`Is3DAbstractIndex`) are here.
+- `Variable.wl`: declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it; the one store of the records and the index-letter rule (`Is3DAbstractIndex`) are here.
   - keeps `$Variables`, written by `RecordBinding` and `DefineTensor` and read by `DeclaredVariable`, `BoundValues` and `RecordBinding`
   - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Spatial"`, `"Pairs"`, `"PrintAs"`, `"Relation"`, `"Base"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
   - gives xAct the tensor of a variable: `DefTensor`, called by `DefineTensor`
-- `Component.wl`: bind. A variable, declared through `DeclareVar` if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and what is asked of a bound variable is asked here.
+- `Component.wl`: bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and what is asked of a bound variable is asked here.
   - builds the component record, one per independent component of a bound variable: `NewComponentRecord` writes `"Comp"`, `"Indices"`, `"Slot"`, `"Name"` and `"Expr"`; `ComponentSplits` writes `"Indices"`, `"Directions"`, `"DirectionSlot"` and `"BaseSlot"`
   - gives xAct the value of each component of a bound variable, its C expression or 0, which is what xAct puts in the place of a component when a right-hand side is evaluated: `ComponentValue`, called by `BindVariable`
 - `Equation.wl`: an equation and its right-hand side: `ComputeRHSValue` evaluates one component, and `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record: the chart, the suffix name and the values are arguments.

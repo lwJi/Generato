@@ -368,7 +368,7 @@ AppendTo[$AllTests,
       $Failed,
       False
     },
-    {DeclareVar::EDeclared},
+    {TempTensors::EDeclared},
     TestID -> "Bind-DeclaredDerivative-ComparedInTheShapeOfItsRelation"
   ]
 ];
@@ -437,7 +437,7 @@ AppendTo[$AllTests,
       DeclaredVariable[compTestOutside]
     },
     {$Failed, Missing["NotDeclared", compTestOutside]},
-    {DeclareVar::EExists},
+    {DefineTensor::EExists},
     TestID -> "Bind-TensorDefinedOutside-Stops"
   ]
 ];
@@ -464,7 +464,7 @@ AppendTo[$AllTests,
       $Failed,
       <|"Head" -> compTestDF, "Name" -> "compTestDF", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>
     },
-    {DeclareVar::EDeclared, DeclareVar::EDeclared},
+    {GridTensors::EDeclared, GridTensors::EDeclared},
     TestID -> "Bind-DeclaredHead-StatedDifferently-Stops"
   ]
 ];

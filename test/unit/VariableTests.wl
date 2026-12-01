@@ -2,7 +2,7 @@
 
 (* VariableTests.wl *)
 (* Unit tests for Generato`Variable`: a var spec becomes a variable record and an xAct tensor *)
-(* Tests: ParseVar, DeclareVar, DefTensors, DeclaredVariable, RecordBinding, the relations DerivativeOf and TimeDerivativeOf, with the shape a relation gives the variable that declares it, *)
+(* Tests: ParseVar, DefineTensor, DefTensors, DeclaredVariable, RecordBinding, the relations DerivativeOf and TimeDerivativeOf, with the shape a relation gives the variable that declares it, *)
 (* and the manifold and the chart of the declarations *)
 (* The store of the records lasts as long as the kernel, like the xAct tensors, so each test uses heads of its own *)
 
@@ -355,84 +355,41 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
-(* Test: DeclareVar *)
+(* Test: DefineTensor *)
 (* ========================================= *)
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* DeclareVar gives xAct the tensor, stores the record of the var and returns it *)
+    (* DefineTensor gives xAct the tensor, stores the record and returns it *)
     {
-      DeclareVar[{varDefTest1[i], PrintAs -> "vdt1"}] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}],
+      DefineTensor[ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}],
       xTensorQ[varDefTest1],
       PrintAs[varDefTest1],
       DeclaredVariable[varDefTest1] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]
     },
     {True, True, "vdt1", True},
-    TestID -> "DeclareVar-CreatesXTensor"
+    TestID -> "DefineTensor-CreatesXTensor"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
     (* the symmetry reaches xAct, as the generating set the pairs spell *)
-    DeclareVar[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}];
+    DefineTensor[ParseVar[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}]];
     {xTensorQ[varDefTest2], varDefTest2[-j, -i] // ToCanonical},
     {True, varDefTest2[-i, -j]},
-    TestID -> "DeclareVar-WithSymmetry"
+    TestID -> "DefineTensor-WithSymmetry"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
     (* no print name, and an empty one, leave xAct its own *)
-    DeclareVar[{varDefTest3[i]}];
-    DeclareVar[{varDefTest4[i], PrintAs -> ""}];
+    DefineTensor[ParseVar[{varDefTest3[i]}]];
+    DefineTensor[ParseVar[{varDefTest4[i], PrintAs -> ""}]];
     {xTensorQ[varDefTest3], PrintAs[varDefTest3], PrintAs[varDefTest4]},
     {True, "varDefTest3", "varDefTest4"},
-    TestID -> "DeclareVar-NoPrintAs"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* a variable is declared once: the var it was declared with names it again, and the record stands *)
-    {
-      DeclareVar[{varDefTest1[i], PrintAs -> "vdt1"}] === DeclaredVariable[varDefTest1],
-      DeclaredVariable[varDefTest1] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]
-    },
-    {True, True},
-    TestID -> "DeclareVar-DeclaredHead-SameVar-ReturnsTheRecord"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* a var that states a declared variable differently stops, and the record of the declaration stays *)
-    {
-      Catch[
-        DeclareVar[{varDefTest1[i]}];
-        "NoThrow",
-        GeneratoFailure
-      ],
-      DeclaredVariable[varDefTest1]["PrintAs"]
-    },
-    {$Failed, "vdt1"},
-    {DeclareVar::EDeclared},
-    TestID -> "DeclareVar-DeclaredHead-StatedDifferently-Stops"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* the record of a bound variable has the fields of its binding, which no var states: it is compared without them *)
-    DeclareVar[{varDefTest5[i]}];
-    RecordBinding[varDefTest5, "Temp", testCart, {}];
-    {
-      DeclareVar[{varDefTest5[i]}] === DeclaredVariable[varDefTest5],
-      DeclaredVariable[varDefTest5]["Storage"]
-    },
-    {True, "Temp"},
-    TestID -> "DeclareVar-BoundHead-SameVar-ReturnsTheRecord"
+    TestID -> "DefineTensor-NoPrintAs"
   ]
 ];
 
@@ -448,7 +405,7 @@ AppendTo[$AllTests,
       DeclaredVariable[varDefTest1]["PrintAs"]
     },
     {$Failed, "vdt1"},
-    {DeclareVar::EExists},
+    {DefineTensor::EExists},
     TestID -> "DefTensors-ExistingTensor-Stops"
   ]
 ];

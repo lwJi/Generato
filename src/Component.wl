@@ -210,22 +210,35 @@ ZeroValuedQ[variable_Association, indices_List] :=
   ];
 
 (*
-  DeclaredForBinding - the declared record of the variable a var names,
-  which is not bound yet.
-  Declaring is DeclareVar in Variable.wl: a var whose head is not declared is
-  declared there, so a script declares and binds in one call. A head that is
-  declared already is the variable of a module, which declares with
-  DefTensors and names no storage: it is bound without being declared again,
-  by the var it was declared with, and one that states it differently stops
-  the run there.
-  What is asked here is what a binding adds: a variable is bound once.
+  DeclaredForBinding - the declared record of the variable a var names.
+  A var whose head is not declared is declared here, so a script declares
+  and binds in one call. A head that is declared already is the variable of
+  a module, which declares with DefTensors and names no storage: it is bound
+  without being declared again, and the record the declaration wrote stands.
+  The var is the spec the declaration was given, as DefTensors returned it;
+  one that states the variable differently stops the run, since the two
+  could not both be true. ParseVar gives a var the one record it has, so the
+  two are compared as they are: a derivative states the same variable with
+  its symmetry spelled out or left out. A variable is bound once.
+  A head that is a tensor and has no record was defined outside Generato:
+  DefineTensor stops at it.
 *)
 DeclaredForBinding[binding_Symbol, var_] :=
-  With[{declared = DeclareVar[var]},
-    If[BoundQ[declared],
-      Stop[MessageName[binding, "EBound"], declared["Head"], declared["Storage"]]
-    ];
-    declared
+  Module[{variable = ParseVar[var], declared},
+    declared = DeclaredVariable[variable["Head"]];
+    Which[
+      MissingQ[declared],
+        DefineTensor[variable]
+      ,
+      BoundQ[declared],
+        Stop[MessageName[binding, "EBound"], variable["Head"], declared["Storage"]]
+      ,
+      declared =!= variable,
+        Stop[MessageName[binding, "EDeclared"], variable["Head"], var]
+      ,
+      True,
+        declared
+    ]
   ];
 
 (*
@@ -272,7 +285,7 @@ ComponentSplits[variable_Association, indices_List] :=
 (*
   BindVariable - gives the variable of one var its storage and its component
   records, declaring it first if it is not declared.
-  The record that is bound is the declared one, as DeclareVar returned it,
+  The record that is bound is the declared one, as DefineTensor stored it,
   which has the symmetry a declared relation gives it.
   The independent index tuples are enumerated once. The components are the
   tuples that hold no 0 on a spatial slot, as ComponentSplits gives them,
@@ -346,10 +359,11 @@ TileTensors[vars__] :=
 TempTensors[vars__] :=
   BindVarlist[TempTensors, "Temp", VarSpecs[vars]];
 
-(* The message is on the binding the script called *)
+(* The messages are on the binding the script called *)
 Scan[
   Function[binding,
-    MessageName[binding, "EBound"] = "Variable `1` is bound already, as `2` storage. A variable is bound once."
+    MessageName[binding, "EBound"] = "Variable `1` is bound already, as `2` storage. A variable is bound once.";
+    MessageName[binding, "EDeclared"] = "Variable `1` is declared already, and the var `2` states it differently. A variable is declared once: bind it with the var it was declared with, as DefTensors returned it."
   ]
   ,
   {GridTensors, TileTensors, TempTensors}

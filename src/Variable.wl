@@ -36,7 +36,7 @@ DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the 
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
 
-DeclareVar::usage = "DeclareVar[var] returns the record of the declared variable a var spec names. A variable that is not declared yet is declared: its xAct tensor is defined and its record stored. One that is declared already is declared once, and its record is returned as it stands. It stops the run if var states a declared variable differently, or if its head is a tensor that was defined outside Generato.";
+DefineTensor::usage = "DefineTensor[variable] defines the xAct tensor of a variable record, as ParseVar built it, stores the record and returns it. It stops the run if the head is a tensor already.";
 
 DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without binding them to storage, and returns the var specs. It stops the run at a head that is a tensor already.";
 
@@ -74,7 +74,6 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
 (*
   Declaring a variable is ParseVar followed by DefineTensor: the record is
   built, whole, and then xAct is given the tensor and the store the record.
-  DeclareVar and DefTensors are the two that declare.
 
   A var spec is a list of features, in any order:
     the tensor with its slots     dgamt[-k, -i, -j]
@@ -376,7 +375,7 @@ Protect[ParseVar, DerivativeOf, TimeDerivativeOf];
 DefineTensor[variable_Association] :=
   With[{head = variable["Head"], printas = variable["PrintAs"]},
     If[xTensorQ[head],
-      Stop[DeclareVar::EExists, head]
+      Stop[DefineTensor::EExists, head]
     ];
     DefTensor @@
       Join[
@@ -387,41 +386,9 @@ DefineTensor[variable_Association] :=
     $Variables[head] = variable
   ];
 
-(*
-  DeclareVar - the declared record of the variable a var names, which is all
-  of what declaring a var again means.
-  A var whose head has no record is declared here. A head that has one is
-  declared once: the record the declaration wrote stands, and is returned.
-  The var is then the spec the declaration was given, as DefTensors returned
-  it; one that states the variable differently stops the run, since the two
-  could not both be true. ParseVar gives a var the one record it has, so the
-  two are compared as they are: a derivative states the same variable with
-  its symmetry spelled out or left out. The record of a bound variable has
-  the fields of its binding too, which no spec states and the comparison
-  leaves out.
-  A head that is a tensor and has no record was defined outside Generato:
-  DefineTensor stops at it.
-*)
-DeclareVar[var_] :=
-  Module[{variable = ParseVar[var], declared},
-    declared = DeclaredVariable[variable["Head"]];
-    Which[
-      MissingQ[declared],
-        DefineTensor[variable]
-      ,
-      KeyTake[declared, Keys[variable]] =!= variable,
-        Stop[DeclareVar::EDeclared, variable["Head"], var]
-      ,
-      True,
-        declared
-    ]
-  ];
+DefineTensor::EExists = "`1` is a tensor already. A variable is declared once, please try a different name!";
 
-DeclareVar::EExists = "`1` is a tensor already. A variable is declared once, please try a different name!";
-
-DeclareVar::EDeclared = "Variable `1` is declared already, and the var `2` states it differently. A variable is declared once: bind it with the var it was declared with, as DefTensors returned it.";
-
-Protect[DeclareVar];
+Protect[DefineTensor];
 
 (* A module declares each of its variables once, so DefTensors stops at a head that is declared already *)
 DefTensors[vars__] :=
