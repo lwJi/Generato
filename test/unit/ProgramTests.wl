@@ -26,7 +26,7 @@ If[!MemberQ[$Manifolds, TestM3],
 ];
 
 ResetContext[];
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 SetGridPointIndex["[[ijk]]"];
 SetTilePointIndex["[[tI]]"];
@@ -177,7 +177,7 @@ progTestGenerate[backend_String, program_] :=
   Module[{result, lines},
     progTestStatements = {};
     If[FileExistsQ[progTestFile], DeleteFile[progTestFile]];
-    SetPrintHeaderMacro[False];
+    SetHeaderGuard[False];
     result = Catch[Generate[backend, progTestFile, program], GeneratoFailure];
     If[result === $Failed,
       $Failed
@@ -1262,6 +1262,39 @@ AppendTo[$AllTests,
       "pr was removed. A line of output is a string in the program handed to Generate. See README, \"Porting a script\"."
     },
     TestID -> "OldSurface-MessageIsAPortingPointer"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a setter that was renamed stops the run under its old name and sets nothing: left undefined, *)
+    (* a script that still calls it would generate with the default of the key *)
+    ResetContext[];
+    {
+      Catch[SetPVerbose[False]; "NoThrow", GeneratoFailure],
+      Catch[SetPrintHeaderMacro[False]; "NoThrow", GeneratoFailure],
+      Catch[SetSuffixUnprotected["$Upt"]; "NoThrow", GeneratoFailure],
+      Catch[SetCheckInputEquations[True]; "NoThrow", GeneratoFailure],
+      Catch[SetUseLetterForTensorComponent[True]; "NoThrow", GeneratoFailure],
+      Catch[SetUseLetterForTensorComponet[True]; "NoThrow", GeneratoFailure],
+      Catch[SetInterfaceWithNonCoordBasis[True]; "NoThrow", GeneratoFailure],
+      GetConfiguration[] === (ResetContext[]; GetConfiguration[])
+    },
+    {$Failed, $Failed, $Failed, $Failed, $Failed, $Failed, $Failed, True},
+    {SetPVerbose::ERemoved, SetPrintHeaderMacro::ERemoved, SetSuffixUnprotected::ERemoved, SetCheckInputEquations::ERemoved, SetUseLetterForTensorComponent::ERemoved, SetUseLetterForTensorComponet::ERemoved, SetInterfaceWithNonCoordBasis::ERemoved},
+    TestID -> "OldSurface-EachRenamedSetter-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* and its message names the setter to call *)
+    {SetPVerbose::ERemoved, SetUseLetterForTensorComponet::ERemoved},
+    {
+      "SetPVerbose was removed. Call SetVerbose in its place. See README, \"Porting a script\".",
+      "SetUseLetterForTensorComponet was removed. Call SetLetterIndices in its place. See README, \"Porting a script\"."
+    },
+    TestID -> "OldSurface-RenamedSetter-MessageNamesTheNewSetter"
   ]
 ];
 

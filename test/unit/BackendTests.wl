@@ -13,7 +13,7 @@ If[!MemberQ[$Packages, "Generato`Backend`"],
   Needs["xAct`xCoba`", FileNameJoin[{Environment["GENERATO"], "src/Generato.wl"}]]
 ];
 
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 (* The text PutAppend writes for expr, which CText reproduces less the final newline *)

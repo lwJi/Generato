@@ -10,7 +10,7 @@ If[!MemberQ[$Packages, "Generato`Emit`"],
   Needs["xAct`xCoba`", FileNameJoin[{Environment["GENERATO"], "src/Generato.wl"}]]
 ];
 
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 (* A sum long enough to be wrapped several times *)
@@ -25,7 +25,7 @@ AppendTo[$AllTests,
     (* a file is its header, the lines it was given and its footer; the name of the file is returned *)
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit.hxx"}];
-    SetPrintHeaderMacro[True];
+    SetHeaderGuard[True];
     SetPrintDate[False];
     {
       Emit[tempFile, {"// first", "", "// second"}] === tempFile,
@@ -59,7 +59,7 @@ AppendTo[$AllTests,
     (* the second line is the one Driver.wl knows a generated file by *)
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_empty.c"}];
-    SetPrintHeaderMacro[False];
+    SetHeaderGuard[False];
     SetPrintDate[False];
     Emit[tempFile, {}];
     result = ReadString[tempFile];
@@ -80,7 +80,7 @@ AppendTo[$AllTests,
     (* an earlier file at the path is replaced, not appended to *)
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_strip.hxx"}];
-    SetPrintHeaderMacro[False];
+    SetHeaderGuard[False];
     SetPrintDate[False];
     Emit[tempFile, {"// earlier"}];
     Emit[tempFile, {"const double ", "x \t", "=", "a +  \n  b", ";", "", "  indented"}];
@@ -126,7 +126,7 @@ AppendTo[$AllTests,
        only the space CText leaves before each break is stripped *)
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_wrapped.hxx"}];
-    SetPrintHeaderMacro[False];
+    SetHeaderGuard[False];
     SetPrintDate[False];
     Emit[tempFile, {CText[emitLongSum]}];
     result = ReadString[tempFile];

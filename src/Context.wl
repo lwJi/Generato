@@ -12,7 +12,7 @@ GetConfiguration::usage = "GetConfiguration[] returns the user configuration as 
 
 ResetContext::usage = "ResetContext[] sets every key of the user configuration back to its default, through its setter.";
 
-PrintVerbose::usage = "PrintVerbose[expr, ...] prints its arguments if PVerbose is set.";
+PrintVerbose::usage = "PrintVerbose[expr, ...] prints its arguments if Verbose is set.";
 
 Begin["`Private`"];
 
@@ -69,31 +69,31 @@ End[];
   private and is named through its context.
 *)
 
-`Private`defineConfig["CheckInputEquations", GetCheckInputEquations, SetCheckInputEquations, False, True | False, "whether the input equations are only being checked, in which case a binding declares its tensors and binds nothing"];
+`Private`defineConfig["DeclareOnly", GetDeclareOnly, SetDeclareOnly, False, True | False, "whether a binding only declares its tensors and binds nothing, which is how the input equations are checked alone"];
 
-`Private`defineConfig["PVerbose", GetPVerbose, SetPVerbose, False, True | False, "whether progress messages are printed"];
+`Private`defineConfig["Verbose", GetVerbose, SetVerbose, False, True | False, "whether progress messages are printed"];
 
 `Private`defineConfig["QuietMode", GetQuietMode, SetQuietMode, Environment["QUIET"] === "1", True | False, "whether the banners of the packages and the lines that report a write are left out; the default is True when the environment variable QUIET is 1"];
 
 `Private`defineConfig["PrintDate", GetPrintDate, SetPrintDate, True, True | False, "whether the date is printed in the header of the output file"];
 
-`Private`defineConfig["PrintHeaderMacro", GetPrintHeaderMacro, SetPrintHeaderMacro, True, True | False, "whether the output file is wrapped in a header guard"];
+`Private`defineConfig["HeaderGuard", GetHeaderGuard, SetHeaderGuard, True, True | False, "whether the output file is wrapped in a header guard"];
 
 `Private`defineConfig["GridPointIndex", GetGridPointIndex, SetGridPointIndex, "", _String, "the index appended to a grid variable's C name"];
 
 `Private`defineConfig["TilePointIndex", GetTilePointIndex, SetTilePointIndex, "", _String, "the index appended to a tile variable's C name"];
 
-`Private`defineConfig["SuffixUnprotected", GetSuffixUnprotected, SetSuffixUnprotected, "$Upt", _String, "the suffix that keeps a tensor head apart from a system symbol, and that a C name leaves out"];
+`Private`defineConfig["UnprotectedSuffix", GetUnprotectedSuffix, SetUnprotectedSuffix, "$Upt", _String, "the suffix that keeps a tensor head apart from a system symbol, and that a C name leaves out"];
 
 `Private`defineConfig["Project", GetProject, SetProject, "TEST", _String, "the name of the project, for a backend that prints it"];
 
 `Private`defineConfig["SimplifyEquation", GetSimplifyEquation, SetSimplifyEquation, True, True | False, "whether a right-hand side is simplified before it is written"];
 
-`Private`defineConfig["UseLetterForTensorComponent", GetUseLetterForTensorComponent, SetUseLetterForTensorComponent, False, True | False, "whether a component is named by the letters t, x, y and z of its indices, in place of their numbers"];
+`Private`defineConfig["LetterIndices", GetLetterIndices, SetLetterIndices, False, True | False, "whether a component is named by the letters t, x, y and z of its indices, in place of their numbers"];
 
 `Private`defineConfig["TempVariableType", GetTempVariableType, SetTempVariableType, "double", _String, "the C type of a temporary variable"];
 
-`Private`defineConfig["InterfaceWithNonCoordBasis", GetInterfaceWithNonCoordBasis, SetInterfaceWithNonCoordBasis, False, True | False, "whether every variable is bound without a point index, for an interface with tensors in a non-coordinate basis"];
+`Private`defineConfig["NoPointIndex", GetNoPointIndex, SetNoPointIndex, False, True | False, "whether every variable is bound without a point index, for an interface with tensors in a non-coordinate basis"];
 
 Begin["`Private`"];
 
@@ -102,7 +102,7 @@ GetConfiguration[] := $CurrentContext;
 ResetContext[] := Scan[#[]&, $Resets];
 
 PrintVerbose[var___] :=
-  If[GetPVerbose[],
+  If[GetVerbose[],
     System`Print[var]
   ];
 

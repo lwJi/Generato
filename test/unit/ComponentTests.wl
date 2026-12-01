@@ -10,7 +10,7 @@ If[Environment["QUIET"] =!= "1", Print["Loading ComponentTests.wl..."]];
 (* Load Generato *)
 Needs["xAct`xCoba`", FileNameJoin[{Environment["GENERATO"], "src/Generato.wl"}]];
 
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 (* ========================================= *)
@@ -147,7 +147,7 @@ If[!MemberQ[$Manifolds, TestM3],
 ];
 
 ResetContext[];
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 SetGridPointIndex["[[ijk]]"];
 SetTilePointIndex["[[tI]]"];
@@ -292,9 +292,9 @@ AppendTo[$AllTests,
   VerificationTest[
     (* components may be named by letters *)
     ResetContext[];
-    SetUseLetterForTensorComponent[True];
+    SetLetterIndices[True];
     TempTensors[{compTestL[-i, -j], Antisymmetric[{-i, -j}]}];
-    SetUseLetterForTensorComponent[False];
+    SetLetterIndices[False];
     compTestFields[compTestL, "Name"],
     {"compTestLxy", "compTestLxz", "compTestLyz"},
     TestID -> "Bind-Components-NameWithLetters"
@@ -487,9 +487,9 @@ AppendTo[$AllTests,
   VerificationTest[
     (* when input equations are only checked, a binding declares and binds nothing *)
     ResetContext[];
-    SetCheckInputEquations[True];
+    SetDeclareOnly[True];
     compTestCheckVarlist = GridTensors[{compTestC[i]}];
-    SetCheckInputEquations[False];
+    SetDeclareOnly[False];
     {
       compTestCheckVarlist,
       xTensorQ[compTestC],
@@ -498,7 +498,7 @@ AppendTo[$AllTests,
     },
     {{{compTestC[i]}}, True, False, $Failed},
     {VariableRecord::EUnbound},
-    TestID -> "Bind-CheckInputEquations-DeclaresOnly"
+    TestID -> "Bind-DeclareOnly-BindsNothing"
   ]
 ];
 
@@ -507,12 +507,12 @@ AppendTo[$AllTests,
     (* and a variable that is declared already is left as it is, declared and not bound *)
     ResetContext[];
     compTestCheckVars = DefTensors[{compTestCD[i]}];
-    SetCheckInputEquations[True];
+    SetDeclareOnly[True];
     compTestCheckResult = TileTensors[compTestCheckVars];
-    SetCheckInputEquations[False];
+    SetDeclareOnly[False];
     {compTestCheckResult === compTestCheckVars, BoundQ[DeclaredVariable[compTestCD]]},
     {True, False},
-    TestID -> "Bind-CheckInputEquations-DeclaredHeadStaysUnbound"
+    TestID -> "Bind-DeclareOnly-DeclaredHeadStaysUnbound"
   ]
 ];
 
@@ -531,7 +531,7 @@ If[!MemberQ[$Manifolds, TestM4],
 ];
 
 ResetContext[];
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 Block[{$Manifolds = {TestM4}},
@@ -715,7 +715,7 @@ AppendTo[$AllTests,
 (* ========================================= *)
 
 ResetContext[];
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 SetGridPointIndex["[[ijk]]"];
 

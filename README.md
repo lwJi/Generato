@@ -172,10 +172,10 @@ Settings are setters at the top of the script. Those that shape a C name, `SetGr
 | `SetTempVariableType[string]` | `"double"` | The C type of a temporary variable |
 | `SetProject[string]` | `"TEST"` | The project name, for a backend that prints it |
 | `SetPrintDate[bool]` | `True` | Whether the date is printed in the header of the output file |
-| `SetPrintHeaderMacro[bool]` | `True` | Whether the output file is wrapped in a header guard |
+| `SetHeaderGuard[bool]` | `True` | Whether the output file is wrapped in a header guard |
 | `SetSimplifyEquation[bool]` | `True` | Whether a right-hand side is simplified before it is written |
-| `SetUseLetterForTensorComponent[bool]` | `False` | Whether a component is named by letters (`t`, `x`, `y`, `z`) in place of numbers |
-| `SetPVerbose[bool]` | `False` | Whether progress messages are printed |
+| `SetLetterIndices[bool]` | `False` | Whether a component is named by letters (`t`, `x`, `y`, `z`) in place of numbers |
+| `SetVerbose[bool]` | `False` | Whether progress messages are printed |
 
 ## Porting a script
 

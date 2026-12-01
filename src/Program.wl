@@ -34,6 +34,20 @@ PrintEquations::usage = "PrintEquations was removed, and a call of it stops the 
 
 pr::usage = "pr was removed, and a call of it stops the run. A line of output is a string in the program handed to Generate.";
 
+SetPVerbose::usage = "SetPVerbose was renamed, and a call of it stops the run. Call SetVerbose in its place.";
+
+SetPrintHeaderMacro::usage = "SetPrintHeaderMacro was renamed, and a call of it stops the run. Call SetHeaderGuard in its place.";
+
+SetSuffixUnprotected::usage = "SetSuffixUnprotected was renamed, and a call of it stops the run. Call SetUnprotectedSuffix in its place.";
+
+SetCheckInputEquations::usage = "SetCheckInputEquations was renamed, and a call of it stops the run. Call SetDeclareOnly in its place.";
+
+SetUseLetterForTensorComponent::usage = "SetUseLetterForTensorComponent was renamed, and a call of it stops the run. Call SetLetterIndices in its place.";
+
+SetUseLetterForTensorComponet::usage = "SetUseLetterForTensorComponet was renamed, and a call of it stops the run. Call SetLetterIndices in its place.";
+
+SetInterfaceWithNonCoordBasis::usage = "SetInterfaceWithNonCoordBasis was renamed, and a call of it stops the run. Call SetNoPointIndex in its place.";
+
 Begin["`Private`"];
 
 (*
@@ -445,6 +459,27 @@ RemovedName[PrintInitializations, "Write a Load[varlist, mode] node in the progr
 RemovedName[PrintEquations, "Write a Store[varlist, mode] node in the program handed to Generate."];
 
 RemovedName[pr, "A line of output is a string in the program handed to Generate."];
+
+(*
+  The setters that were renamed. An old name is no setter: it stops the run
+  like the rest of the removed surface, and says the name to call. Left
+  undefined it would be inert, and the script would generate with the
+  default of the key. SetUseLetterForTensorComponet is the spelling the
+  setter had at first, which scripts still call.
+*)
+RemovedName[SetPVerbose, "Call SetVerbose in its place."];
+
+RemovedName[SetPrintHeaderMacro, "Call SetHeaderGuard in its place."];
+
+RemovedName[SetSuffixUnprotected, "Call SetUnprotectedSuffix in its place."];
+
+RemovedName[SetCheckInputEquations, "Call SetDeclareOnly in its place."];
+
+RemovedName[SetUseLetterForTensorComponent, "Call SetLetterIndices in its place."];
+
+RemovedName[SetUseLetterForTensorComponet, "Call SetLetterIndices in its place."];
+
+RemovedName[SetInterfaceWithNonCoordBasis, "Call SetNoPointIndex in its place."];
 
 End[];
 

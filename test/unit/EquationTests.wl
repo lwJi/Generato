@@ -24,7 +24,7 @@ If[!MemberQ[$Manifolds, TestM3],
 ];
 
 ResetContext[];
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 (* Define test tensors *)

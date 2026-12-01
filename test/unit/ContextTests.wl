@@ -16,19 +16,19 @@ If[!MemberQ[$Packages, "Generato`Context`"],
   value it does not take}, in the order they are declared in Context.wl.
 *)
 contextTestKeys = {
-  {"CheckInputEquations", GetCheckInputEquations, SetCheckInputEquations, False, True, "invalid"},
-  {"PVerbose", GetPVerbose, SetPVerbose, False, True, 1},
+  {"DeclareOnly", GetDeclareOnly, SetDeclareOnly, False, True, "invalid"},
+  {"Verbose", GetVerbose, SetVerbose, False, True, 1},
   {"QuietMode", GetQuietMode, SetQuietMode, Environment["QUIET"] === "1", Environment["QUIET"] =!= "1", "1"},
   {"PrintDate", GetPrintDate, SetPrintDate, True, False, "no"},
-  {"PrintHeaderMacro", GetPrintHeaderMacro, SetPrintHeaderMacro, True, False, None},
+  {"HeaderGuard", GetHeaderGuard, SetHeaderGuard, True, False, None},
   {"GridPointIndex", GetGridPointIndex, SetGridPointIndex, "", "[[ijk]]", 123},
   {"TilePointIndex", GetTilePointIndex, SetTilePointIndex, "", "(ti,tj,tk)", contextTestSymbol},
-  {"SuffixUnprotected", GetSuffixUnprotected, SetSuffixUnprotected, "$Upt", "_test", 0},
+  {"UnprotectedSuffix", GetUnprotectedSuffix, SetUnprotectedSuffix, "$Upt", "_test", 0},
   {"Project", GetProject, SetProject, "TEST", "TestProject", True},
   {"SimplifyEquation", GetSimplifyEquation, SetSimplifyEquation, True, False, "yes"},
-  {"UseLetterForTensorComponent", GetUseLetterForTensorComponent, SetUseLetterForTensorComponent, False, True, 0},
+  {"LetterIndices", GetLetterIndices, SetLetterIndices, False, True, 0},
   {"TempVariableType", GetTempVariableType, SetTempVariableType, "double", "CCTK_REAL", 123},
-  {"InterfaceWithNonCoordBasis", GetInterfaceWithNonCoordBasis, SetInterfaceWithNonCoordBasis, False, True, "True"}
+  {"NoPointIndex", GetNoPointIndex, SetNoPointIndex, False, True, "True"}
 };
 
 (* ========================================= *)
@@ -72,11 +72,11 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* the usage of a getter and of a setter is written from the declaration of the key *)
-    {GetGridPointIndex::usage, SetGridPointIndex::usage, SetPVerbose::usage},
+    {GetGridPointIndex::usage, SetGridPointIndex::usage, SetVerbose::usage},
     {
       "GetGridPointIndex[] returns the index appended to a grid variable's C name.",
       "SetGridPointIndex[value] sets the index appended to a grid variable's C name. value is a String.",
-      "SetPVerbose[value] sets whether progress messages are printed. value is True or False."
+      "SetVerbose[value] sets whether progress messages are printed. value is True or False."
     },
     TestID -> "Context-UsageFromTheDeclaration"
   ]
@@ -122,12 +122,12 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the message says what was given and what the key takes *)
     {
-      StringTemplate[SetPVerbose::EInvalidValue][1, "True or False"],
-      Catch[SetPVerbose[1]; "NoThrow", GeneratoFailure],
+      StringTemplate[SetVerbose::EInvalidValue][1, "True or False"],
+      Catch[SetVerbose[1]; "NoThrow", GeneratoFailure],
       Catch[SetGridPointIndex[123]; "NoThrow", GeneratoFailure]
     },
     {"Invalid value: 1. Expected True or False.", $Failed, $Failed},
-    {SetPVerbose::EInvalidValue, SetGridPointIndex::EInvalidValue},
+    {SetVerbose::EInvalidValue, SetGridPointIndex::EInvalidValue},
     TestID -> "Context-InvalidValue-MessageText"
   ]
 ];
@@ -157,19 +157,19 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* its arguments are printed when PVerbose is set, and not otherwise *)
+    (* its arguments are printed when Verbose is set, and not otherwise *)
     ResetContext[];
     contextTestPrinted = {};
     Block[{Print = (AppendTo[contextTestPrinted, {##}]&)},
       PrintVerbose["not printed"];
-      SetPVerbose[True];
+      SetVerbose[True];
       PrintVerbose["printed ", 1];
-      SetPVerbose[False];
+      SetVerbose[False];
       PrintVerbose["not printed either"]
     ];
     contextTestPrinted,
     {{"printed ", 1}},
-    TestID -> "PrintVerbose-PrintsWhenPVerboseIsSet"
+    TestID -> "PrintVerbose-PrintsWhenVerboseIsSet"
   ]
 ];
 
