@@ -32,6 +32,8 @@ GetDim::usage = "GetDim[] returns the dimension of the default manifold.";
 
 ParseVar::usage = "ParseVar[var] returns the variable record of a var spec, with the fields \"Head\", \"Name\", \"Slots\", \"Spatial\", \"Pairs\", \"PrintAs\", \"Relation\" and \"Base\". The record of a var that states a relation has the symmetry the relation gives it and \"Order\", its number of derivative indices. It declares nothing. It stops the run if var is no var spec, or if the relation names a variable that is not declared or whose rank, indices or symmetry do not fit.";
 
+VarHead::usage = "VarHead[var] returns the head of the variable a var spec names. It reads the spec alone: no declaration is read and nothing is declared. It stops the run if var is no var spec.";
+
 DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the variable as a spatial derivative, of order 1 or 2, of the declared variable head. The derivative indices are the leading ones, and the indices after them are those of head. The symmetry follows from the relation and is left out of the spec.";
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
@@ -122,6 +124,10 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   The shape is read off the record of the variable the relation names, so
   that variable is declared first, and a var is read against the
   declarations there are: its record is the same whenever it is read after.
+
+  A var names its variable by its head, and what names a declared variable
+  reads the head and no record: VarHead reads the spec alone, so a node or
+  a lookup asks the store for the record the declaration wrote.
 
   The store: head -> record, one per declared variable. It is private to
   this file and has two writers, one per stage. DefineTensor writes the
@@ -290,14 +296,14 @@ RelationShape[head_Symbol, slots_List, stated_List, relation_String, basehead_Sy
   ];
 
 (*
-  ParseVar - the one function that builds a variable record. The features of
-  the spec are told apart and counted, the relation it states gives the
-  symmetry and the order (RelationShape), and the record is written once,
-  with every field as it stays. Nothing is declared here: a var is read as
-  often as it is handed on, by a declaration, a binding or a node.
+  VarFeatures - what a var spec states, read off the spec alone:
+  {tensor, stated symmetry as pairs, print name, relation, head it names}.
+  The features are told apart and counted. It is a list and no record: a
+  record is what ParseVar builds of it. What a spec does not state is None,
+  and a symmetry that is not stated is {}.
 *)
-ParseVar[var_List] :=
-  Module[{kinds, rules, tensor, symmetry, stated, relation, basehead, pairs, order},
+VarFeatures[var_List] :=
+  Module[{kinds, rules, tensor, symmetry, stated},
     kinds = FeatureKind /@ var;
     Scan[Stop[ParseVar::EVar, #, var]&, Pick[var, kinds, None]];
     (* a rule is told apart by its key: the print name, or one of the two relations *)
@@ -321,8 +327,37 @@ ParseVar[var_List] :=
     If[stated === $Failed,
       Stop[ParseVar::ESymmetryType, symmetry, tensor]
     ];
-    (* the one relation the spec states, as its name and the variable it names *)
-    {relation, basehead} = FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}];
+    Join[
+      {tensor, stated, FirstCase[rules, (PrintAs -> printas_) :> printas, None]},
+      (* the one relation the spec states, as its name and the variable it names *)
+      FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}]
+    ]
+  ];
+
+VarFeatures[var_] :=
+  Stop[ParseVar::EShape, var];
+
+(*
+  VarHead - the head of the variable a var names, read off the spec alone.
+  A node and a lookup name a variable that is declared, and its record is
+  the one in the store: they read the head here and build no record, so the
+  relation of the var is not read against the declarations again.
+*)
+VarHead[var_] :=
+  Head[First[VarFeatures[var]]];
+
+Protect[VarHead];
+
+(*
+  ParseVar - the one function that builds a variable record. The relation
+  the spec states gives the symmetry and the order (RelationShape), and the
+  record is written once, with every field as it stays. Nothing is declared
+  here: a var is read where it is declared, and where a binding compares it
+  with the declaration there is.
+*)
+ParseVar[var_] :=
+  Module[{tensor, stated, printas, relation, basehead, pairs, order},
+    {tensor, stated, printas, relation, basehead} = VarFeatures[var];
     {pairs, order} = RelationShape[Head[tensor], List @@ tensor, stated, relation, basehead];
     Join[
       <|
@@ -331,16 +366,13 @@ ParseVar[var_List] :=
         "Slots" -> List @@ tensor,
         "Spatial" -> Is3DAbstractIndex /@ List @@ tensor,
         "Pairs" -> pairs,
-        "PrintAs" -> FirstCase[rules, (PrintAs -> printas_) :> printas, None],
+        "PrintAs" -> printas,
         "Relation" -> relation,
         "Base" -> basehead
       |>,
       If[order === None, <||>, <|"Order" -> order|>]
     ]
   ];
-
-ParseVar[var_] :=
-  Stop[ParseVar::EShape, var];
 
 ParseVar::EVar = "Var feature `1` in `2` unsupported yet!";
 

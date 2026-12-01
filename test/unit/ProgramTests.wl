@@ -660,6 +660,24 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* a node names a variable by the head of its var and reads the declared record: a relation the var states *)
+    (* is not read against the declarations, so a bound variable is found, and one that is not declared is not bound *)
+    progTestProblems["progTestKeep",
+      {
+        Load[{{progTestU[i], TimeDerivativeOf -> progTestS}}, "In"],
+        Load[{{progTestU[i], DerivativeOf -> progTestNoSuchBase}}, "In"],
+        Load[{{progTestNotDeclared[i], DerivativeOf -> progTestNoSuchBase}}, "In"]
+      }
+    ],
+    {
+      {"EUnbound", 3, progTestNotDeclared}
+    },
+    TestID -> "Check-NodeNamesByHead"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* one component in place of a varlist resolves through its head, and must be an independent component of *)
     (* a bound variable: the mirror of a symmetric pair is none, and neither is the tensor with abstract indices *)
     progTestProblems["progTestKeep",

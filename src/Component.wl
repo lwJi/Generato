@@ -110,7 +110,7 @@ VariableRecord[head_Symbol] :=
   ];
 
 VariableRecord[var_] :=
-  VariableRecord[ParseVar[var]["Head"]];
+  VariableRecord[VarHead[var]];
 
 VariableRecord::EUnbound = "Variable `1` is not bound. Bind it with GridTensors, TileTensors or TempTensors before it is used.";
 

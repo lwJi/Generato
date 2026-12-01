@@ -213,12 +213,14 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a var spec resolves through its head, whatever else it states *)
+    (* a var spec resolves through its head, whatever else it states: the record is the declared one, *)
+    (* and a relation the var states is not read against the declarations *)
     {
       VariableRecord[compTestGridVarlist[[2]]] === VariableRecord[compTestM],
-      VariableRecord[{compTestM[-i, -j]}] === VariableRecord[compTestM]
+      VariableRecord[{compTestM[-i, -j]}] === VariableRecord[compTestM],
+      VariableRecord[{compTestM[-i, -j], DerivativeOf -> compTestNoSuchBase}] === VariableRecord[compTestM]
     },
-    {True, True},
+    {True, True, True},
     TestID -> "VariableRecord-VarSpecResolvesThroughHead"
   ]
 ];

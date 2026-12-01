@@ -74,7 +74,7 @@ $Directories = <|"codes/" -> 1, "module/" -> Infinity|>;
 $Owns = {
   "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`, which `Driver.wl` catches.",
   "Context" -> "the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.",
-  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it; the one store of the records and the index-letter rule (`Is3DAbstractIndex`) are here.",
+  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record; the one store of the records and the index-letter rule (`Is3DAbstractIndex`) are here.",
   "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and what is asked of a bound variable is asked here.",
   "Equation" -> "an equation and its right-hand side: `ComputeRHSValue` evaluates one component, and `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record: the chart, the suffix name and the values are arguments.",
   "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
@@ -123,7 +123,7 @@ $Flows = {
       {2, "Backend", "codes/", "Get"},
       {2, "codes/", "Backend", {"DefineBackend"}},
       {3, "Program", "Backend", {"AcceptedModes", "FormatterProblem"}},
-      {3, "Program", "Variable", {"ParseVar", "DeclaredVariable"}},
+      {3, "Program", "Variable", {"VarHead", "DeclaredVariable"}},
       {3, "Program", "Component", {"BoundQ", "FindComponent", "BaseRecord"}},
       {3, "Program", "Equation", {"RHSOf"}},
       {4, "Program", "Context", {"GetConfiguration"}},

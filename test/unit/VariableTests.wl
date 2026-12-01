@@ -151,6 +151,47 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* the head a var names is read off the spec alone: its relation is not read against the declarations, *)
+    (* so the variable it names need not be declared, and nothing is declared *)
+    {
+      VarHead[{varTestHead[-k, -i, -j], Symmetric[{-i, -j}], PrintAs -> "h"}],
+      VarHead[{DerivativeOf -> varTestNever, varTestHead[-k]}],
+      xTensorQ[varTestHead],
+      DeclaredVariable[varTestHead]
+    },
+    {varTestHead, varTestHead, False, Missing["NotDeclared", varTestHead]},
+    TestID -> "VarHead-ReadsTheSpecAlone"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what is no var spec names no variable *)
+    {
+      Catch[
+        VarHead[varTestHead];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        VarHead[{varTestHead[-i], varTestOther[-i]}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        VarHead[{varTestHead[-i], Symmetric[{-i, -j}]}];
+        "NoThrow",
+        GeneratoFailure
+      ]
+    },
+    {$Failed, $Failed, $Failed},
+    {ParseVar::EShape, ParseVar::EShape, ParseVar::ESymmetryType},
+    TestID -> "VarHead-NotAVarSpec-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* a relation names a variable by its head *)
     Catch[
       ParseVar[{varTestD[-k], DerivativeOf -> "varTestBase"}];

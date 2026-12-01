@@ -168,9 +168,9 @@ Protect[LoadStatement, StoreStatement];
   variable of its varlist.
 *)
 
-(* The head a var spec names, or $Failed if it is not a var spec *)
-VarHead[var_] :=
-  Quiet[Catch[ParseVar[var]["Head"], GeneratoFailure]];
+(* The head a var spec names (VarHead in Variable.wl), or $Failed if it is not a var spec *)
+NamedHead[var_] :=
+  Quiet[Catch[VarHead[var], GeneratoFailure]];
 
 (*
   Whether an equation is set for a head under a suffix name. SetEQN and
@@ -222,7 +222,7 @@ ParseNode[_] :=
 *)
 Subjects[varlist_List] :=
   Function[var,
-    With[{head = VarHead[var]},
+    With[{head = NamedHead[var]},
       Which[
         head === $Failed, Problem["EVar", ShortText[var]],
         !BoundQ[DeclaredVariable[head]], Problem["EUnbound", head],
