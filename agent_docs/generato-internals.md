@@ -49,45 +49,8 @@ flowchart TB
 ```
 
 - an arrow is what a file reads, and its label is every symbol of the file it reads that it names. The check refuses a symbol named without an arrow, and an arrow nothing is named along
-- a file of `src/` states its arrows where it has to, to name a symbol of another file at all. A file with a `BeginPackage` states them there, and gives no context. A file with none, `Driver.wl` and `Generato.wl`, reads the files it loads, which it names with no context from there on, and any other file it reads it names by its context, which is the arrow: `Driver.wl` names `GeneratoFailure` by its context
-- a file of `codes/` or `module/` is read while a script runs, with every package on the context path, so nothing in it states an arrow and it gives no context. Its arrows are its row of `$Reads` in `tool/Internals.wl`
 - `Generato.wl` reads `Failure.wl`, `Context.wl`, `Variable.wl`, `Component.wl`, `Equation.wl`, `Backend.wl`, `Emit.wl`, `Program.wl` and `Stencil.wl`, in that order, each after the files it reads, and names `GetQuietMode` of `Context.wl`
 - no arrow enters `Program.wl` and `Stencil.wl`: a script names what they export
-
-## One script
-
-```mermaid
-flowchart LR
-  wrapper["the Generato wrapper"]
-  driver["Driver.wl"]
-  script["a script"]
-  generato["Generato.wl"]
-  context["Context.wl"]
-  variable["Variable.wl"]
-  xact["xAct"]
-  component["Component.wl"]
-  equation["Equation.wl"]
-  program["Program.wl"]
-  wrapper -- "1 wolframscript -script Driver.wl script.wl" --> driver
-  driver -- "2 Get" --> script
-  script -- "3 Needs" --> generato
-  script -- "4 a setter" --> context
-  script -- "5 DefTensors" --> variable
-  variable -- "5 DefTensor" --> xact
-  script -- "6 GridTensors, TileTensors, TempTensors" --> component
-  component -- "6 ParseVar, DefineTensor, RelationShape, DeclaredVariable, RecordBinding" --> variable
-  component -- "6 ComponentValue" --> xact
-  script -- "7 SetEQN, SetEQNDelayed" --> equation
-  equation -- "7 IndexSet, IndexSetDelayed" --> xact
-  script -- "8 Generate" --> program
-  driver -- "9 the exit status" --> wrapper
-```
-
-- 1 and 2: the wrapper runs each script in a kernel of its own, and `RunScript` removes the file an earlier run generated before it reads the script
-- 3: the script loads `Generato.wl` itself, which reads the files of `src/`
-- 5 declares and 6 binds. A binding declares a variable that is not declared yet, so a script that reads no module calls 6 alone
-- 8 is the next picture
-- 9: the exit status is 1 at any ending but the end of the script
 
 ## One Generate call
 
@@ -127,47 +90,33 @@ flowchart LR
 
 ## What each file owns
 
-New code goes in the file that owns what it works on. Under a file are the state it keeps, with every function that writes or reads it, the records it builds, with the fields each function writes, what it gives xAct to hold, and what it exports that no other file of `src/`, `codes/` or `module/` names.
+New code goes in the file that owns what it works on. Under a file are the state it keeps, with every function that writes or reads it, the records it builds, with the fields each function writes, and what it gives xAct to hold.
 
-- `Failure.wl`: `Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`. It is loaded first, reads no setting and prints no banner. Nothing here ends the kernel: `Driver.wl` catches the throw.
-- `Context.wl`: the user configuration and nothing else. A key is one `defineConfig` call, which makes its getter and its setter, the key's one writer. What a step of a program does is on its node and what is known of a variable is in its record, so neither is a key.
+- `Failure.wl`: `Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`, which `Driver.wl` catches.
+- `Context.wl`: the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.
   - keeps `$CurrentContext`, written by `defineConfig` and read by `defineConfig` and `GetConfiguration`
   - keeps `$Resets`, written by `defineConfig` and read by `ResetContext`
-  - exports for a script or a test, named by no other file here: `$CurrentContext` and `ResetContext`
-- `Variable.wl`: declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`), and the one store of the records is here. A relation is checked where it is declared and gives the record its symmetry and its order (`RelationShape`). The index-letter rule, `Is3DAbstractIndex`, is here, and the declaration is its one reader: it writes what the letter says of each slot to the record. It is the first file that reads xAct, so it is the one that loads it.
+- `Variable.wl`: declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`); the one store of the records, the check of a relation (`RelationShape`) and the index-letter rule (`Is3DAbstractIndex`) are here.
   - keeps `$Variables`, written by `RecordBinding` and `DefineTensor` and read by `DeclaredVariable`, `BoundValues` and `RecordBinding`
-  - keeps `$RelationOrders`, a constant, read by `RelationShape`
   - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Spatial"`, `"Pairs"`, `"PrintAs"`, `"Relation"` and `"Base"`; `RelationShape` writes `"Pairs"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
   - gives xAct the tensor of a variable: `DefTensor`, called by `DefineTensor`
-  - exports for a script or a test, named by no other file here: `GetDefaultManifold`, `DerivativeOf`, `TimeDerivativeOf` and `Is3DAbstractIndex`
-- `Component.wl`: bind. A declared variable gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store of its own: a binding is written through `RecordBinding`. What is asked of a bound variable is asked here: `BoundQ`, `VariableRecord`, `FindComponent`, `ComponentRecord` and `BaseRecord`.
+- `Component.wl`: bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and what is asked of a bound variable is asked here.
   - builds the component record, one per independent component of a bound variable: `NewComponentRecord` writes `"Comp"`, `"Indices"`, `"Slot"`, `"Name"` and `"Expr"`; `ComponentSplits` writes `"Indices"`, `"Directions"`, `"DirectionSlot"` and `"BaseSlot"`
   - gives xAct the value of each component of a bound variable, its C expression or 0, which is what xAct puts in the place of a component when a right-hand side is evaluated: `ComponentValue`, called by `BindVariable`
-  - exports for a script or a test, named by no other file here: `IndependentIndices`, `GridTensors`, `TileTensors`, `TempTensors`, `VariableRecord`, `ComponentRecord` and `RequireChart`
-- `Equation.wl`: an equation and its right-hand side. `SetEQN` and `SetEQNDelayed` leave the rules of an equation on the symbol `RHSOf` names, `ComputeRHSValue` evaluates the right-hand side of one component, and `OpenParts` is the one grammar of what a right-hand side may hold, asked before the evaluation by `IsDefined` and after it by `NonCParts`. It reads no record: the chart, the suffix name and the values are arguments.
+- `Equation.wl`: an equation and its right-hand side: `ComputeRHSValue` evaluates one component, and `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record: the chart, the suffix name and the values are arguments.
   - gives xAct the rules of an equation, on the symbol `RHSOf` names: `IndexSet`, called by `SetEQNDetail`
   - gives xAct the rules of an equation whose right-hand side is held, on the symbol `RHSOf` names: `IndexSetDelayed`, called by `SetEQNDelayedDetail`
-  - exports for a script or a test, named by no other file here: `IsDefined`, `IndexType`, `IndexType3D`, `SetEQN`, `CheckRHS`, `SetEQNDelayed` and `TestEQN`
-- `Backend.wl`: what a backend is. The registry, which `DefineBackend` writes and `ResolveBackend` reads, merging a table over the one it builds on; the lookup of a formatter, `AcceptedModes`, `FindFormatter` and `FormatterProblem`, which the check of a program and `Render` both ask; `Requires`, the mark of a formatter that reads a relation; the formatters and the layout rule, `IndexSuffix`, that backends share; and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.
-  - keeps `$BackendDefaults`, a constant, read by `ResolveBackend`
-  - keeps `$CodesDirectory`, a constant, read by `BackendFile`
+- `Backend.wl`: what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.
   - keeps `$Backends`, written by `DefineBackend` and read by `RegisteredTable` and `ResolveBackend`
   - keeps `$ReadingBackendFile`, written by `RegisteredTable` and read by `DefineBackend`
-  - exports for a script or a test, named by no other file here: `CText`, `FindFormatter`, `$BackendDefaults`, `Assign`, `AddAssign` and `DeclareAssignPlain`
-- `Emit.wl`: the one write. A file is its header, the lines `Emit` is given and its footer, and it is opened only when the text is whole. The second line of the header is how `Driver.wl` knows a generated file.
-- `Program.wl`: the program as a value, and `Generate`, the one entry point. `Load` and `Store` are inert nodes. `Generate` binds every node against the backend and the records and reports every problem, then lowers each bound node to statements, one per component, which is where a right-hand side is evaluated, and hands the statements to `Render` and the lines to `Emit`. It writes no text of the target code. The names of the removed surface stay defined here, each only to stop the run (`RemovedName`).
-  - keeps `$Kinds`, a constant, read by `ParseNode`
+- `Emit.wl`: the one write: a file is its header, the lines `Emit` is given and its footer. The second line of the header is how `Driver.wl` knows a generated file.
+- `Program.wl`: the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).
   - builds the bound node, a node as the check read it: `ParseNode` writes `"Kind"`, `"Mode"`, `"Subject"`, `"Suffix"` and `"Rules"`; `BindNode` writes `"Position"` and `"Subjects"`
   - builds the statement, what a formatter is handed: `LoadStatement` writes `"Kind"`, `"Mode"`, `"Variable"`, `"Component"`, `"Base"` and `"Config"`; `StoreStatement` writes `"Kind"`, `"Mode"`, `"Variable"`, `"Component"`, `"Base"`, `"RHS"` and `"Config"`
-  - exports for a script or a test, named by no other file here: `Load`, `Store`, `ExtraReplaceRules`, `Generate`, `LoadStatement`, `StoreStatement`, `SetMainPrint`, `SetOutputFile`, `PrintInitializations`, `PrintEquations` and `pr`
-- `Stencil.wl`: finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points. It is a leaf: it reads `Context.wl` for its banner.
-  - keeps `$CenteringStencils`, a constant, read by `GetCenteringStencils`
-  - exports for a script or a test, named by no other file here: `GetFiniteDifferenceCoefficients`, `GetCenteringStencils`, `GetUpwindCoefficients`, `StencilCoefficient`, `UpwindSymmetricCoefficient`, `UpwindAntisymmetricCoefficient`, `GetGFIndexName` and `GetGFIndexNameMix2nd`
-- `Driver.wl`: what the Generato wrapper runs. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script, catches every ending, a throw, an abort or a syntax error, and the file sets the exit status from it. Nothing else in `src/` ends the kernel. It loads no other file of `src/`: the script does.
-  - keeps `$OutputExtensions`, a constant, read by `ClearStaleOutput`
-  - keeps `$GeneratedMark`, a constant, read by `GeneratedFileQ`
-- `Generato.wl`: the loader. It reads the files of `src/` in the order given under the stack, and sets the options of xAct.
-- `codes/`: one file per backend, and a file is one `DefineBackend` call: a table from the kind of a statement, its mode and the storage of its variable to a formatter. A formatter takes one statement and returns its lines; it calls no getter and the file assigns no symbol. The tables are at the end of this file.
+- `Stencil.wl`: finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points.
+- `Driver.wl`: what the Generato wrapper runs, one kernel per script. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script and catches every ending, and the exit status is 1 at any ending but the end of the script. Nothing else in `src/` ends the kernel, and it loads no other file of `src/`: the script does.
+- `Generato.wl`: the loader: it reads the files of `src/` in the order given under the stack, and sets the options of xAct.
+- `codes/`: one file per backend, and a file is one `DefineBackend` call and assigns no symbol. A formatter takes one statement, returns its lines and calls no getter. The tables are at the end of this file.
 - `module/`: reusable physics: tensors and equations. A file declares with `DefTensors` and names no storage, no backend and no output: the script that reads it binds the lists it returns.
 
 ## The configuration

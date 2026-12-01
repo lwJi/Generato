@@ -72,18 +72,18 @@ $Directories = <|"codes/" -> 1, "module/" -> Infinity|>;
   backticks is checked: some file must name it.
 *)
 $Owns = {
-  "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`. It is loaded first, reads no setting and prints no banner. Nothing here ends the kernel: `Driver.wl` catches the throw.",
-  "Context" -> "the user configuration and nothing else. A key is one `defineConfig` call, which makes its getter and its setter, the key's one writer. What a step of a program does is on its node and what is known of a variable is in its record, so neither is a key.",
-  "Variable" -> "declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`), and the one store of the records is here. A relation is checked where it is declared and gives the record its symmetry and its order (`RelationShape`). The index-letter rule, `Is3DAbstractIndex`, is here, and the declaration is its one reader: it writes what the letter says of each slot to the record. It is the first file that reads xAct, so it is the one that loads it.",
-  "Component" -> "bind. A declared variable gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store of its own: a binding is written through `RecordBinding`. What is asked of a bound variable is asked here: `BoundQ`, `VariableRecord`, `FindComponent`, `ComponentRecord` and `BaseRecord`.",
-  "Equation" -> "an equation and its right-hand side. `SetEQN` and `SetEQNDelayed` leave the rules of an equation on the symbol `RHSOf` names, `ComputeRHSValue` evaluates the right-hand side of one component, and `OpenParts` is the one grammar of what a right-hand side may hold, asked before the evaluation by `IsDefined` and after it by `NonCParts`. It reads no record: the chart, the suffix name and the values are arguments.",
-  "Backend" -> "what a backend is. The registry, which `DefineBackend` writes and `ResolveBackend` reads, merging a table over the one it builds on; the lookup of a formatter, `AcceptedModes`, `FindFormatter` and `FormatterProblem`, which the check of a program and `Render` both ask; `Requires`, the mark of a formatter that reads a relation; the formatters and the layout rule, `IndexSuffix`, that backends share; and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
-  "Emit" -> "the one write. A file is its header, the lines `Emit` is given and its footer, and it is opened only when the text is whole. The second line of the header is how `Driver.wl` knows a generated file.",
-  "Program" -> "the program as a value, and `Generate`, the one entry point. `Load` and `Store` are inert nodes. `Generate` binds every node against the backend and the records and reports every problem, then lowers each bound node to statements, one per component, which is where a right-hand side is evaluated, and hands the statements to `Render` and the lines to `Emit`. It writes no text of the target code. The names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
-  "Stencil" -> "finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points. It is a leaf: it reads `Context.wl` for its banner.",
-  "Driver" -> "what the Generato wrapper runs. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script, catches every ending, a throw, an abort or a syntax error, and the file sets the exit status from it. Nothing else in `src/` ends the kernel. It loads no other file of `src/`: the script does.",
-  "Generato" -> "the loader. It reads the files of `src/` in the order given under the stack, and sets the options of xAct.",
-  "codes/" -> "one file per backend, and a file is one `DefineBackend` call: a table from the kind of a statement, its mode and the storage of its variable to a formatter. A formatter takes one statement and returns its lines; it calls no getter and the file assigns no symbol. The tables are at the end of this file.",
+  "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`, which `Driver.wl` catches.",
+  "Context" -> "the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.",
+  "Variable" -> "declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`); the one store of the records, the check of a relation (`RelationShape`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
+  "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and what is asked of a bound variable is asked here.",
+  "Equation" -> "an equation and its right-hand side: `ComputeRHSValue` evaluates one component, and `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record: the chart, the suffix name and the values are arguments.",
+  "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
+  "Emit" -> "the one write: a file is its header, the lines `Emit` is given and its footer. The second line of the header is how `Driver.wl` knows a generated file.",
+  "Program" -> "the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
+  "Stencil" -> "finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points.",
+  "Driver" -> "what the Generato wrapper runs, one kernel per script. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script and catches every ending, and the exit status is 1 at any ending but the end of the script. Nothing else in `src/` ends the kernel, and it loads no other file of `src/`: the script does.",
+  "Generato" -> "the loader: it reads the files of `src/` in the order given under the stack, and sets the options of xAct.",
+  "codes/" -> "one file per backend, and a file is one `DefineBackend` call and assigns no symbol. A formatter takes one statement, returns its lines and calls no getter. The tables are at the end of this file.",
   "module/" -> "reusable physics: tensors and equations. A file declares with `DefTensors` and names no storage, no backend and no output: the script that reads it binds the lists it returns."
 };
 
@@ -108,39 +108,14 @@ $xActWrites = {
 };
 
 (*
-  $Flows - the two runs the doc draws. A step is {number, from, to, what}:
+  $Flows - the runs the doc draws. A step is {number, from, to, what}:
   what is a list of symbols, each checked (from names it, and to exports it,
   or to is xAct), or a line of text, which is not checked. A node that is
   no file of src/ and no directory is one of $Outsiders.
 *)
-$Outsiders = <|"wrapper" -> "the Generato wrapper", "script" -> "a script", "xAct" -> "xAct", "file" -> "the output file"|>;
+$Outsiders = <|"xAct" -> "xAct", "file" -> "the output file"|>;
 
 $Flows = {
-  <|
-    "Title" -> "One script",
-    "Steps" -> {
-      {1, "wrapper", "Driver", "wolframscript -script Driver.wl script.wl"},
-      {2, "Driver", "script", "Get"},
-      {3, "script", "Generato", "Needs"},
-      {4, "script", "Context", "a setter"},
-      {5, "script", "Variable", {"DefTensors"}},
-      {5, "Variable", "xAct", {"DefTensor"}},
-      {6, "script", "Component", {"GridTensors", "TileTensors", "TempTensors"}},
-      {6, "Component", "Variable", {"ParseVar", "DefineTensor", "RelationShape", "DeclaredVariable", "RecordBinding"}},
-      {6, "Component", "xAct", {"ComponentValue"}},
-      {7, "script", "Equation", {"SetEQN", "SetEQNDelayed"}},
-      {7, "Equation", "xAct", {"IndexSet", "IndexSetDelayed"}},
-      {8, "script", "Program", {"Generate"}},
-      {9, "Driver", "wrapper", "the exit status"}
-    },
-    "Notes" -> {
-      "1 and 2: the wrapper runs each script in a kernel of its own, and `RunScript` removes the file an earlier run generated before it reads the script",
-      "3: the script loads `Generato.wl` itself, which reads the files of `src/`",
-      "5 declares and 6 binds. A binding declares a variable that is not declared yet, so a script that reads no module calls 6 alone",
-      "8 is the next picture",
-      "9: the exit status is 1 at any ending but the end of the script"
-    }
-  |>,
   <|
     "Title" -> "One Generate call",
     "Steps" -> {
@@ -785,18 +760,10 @@ StackNodes[facts_] :=
   Join[Select[Keys[facts["Nodes"]], DirectoryQ0], Reverse[DeleteCases[OrderedStems[facts], "Generato"]]];
 
 StackSection[facts_, reads_] :=
-  Module[{nodes = StackNodes[facts], order = LoadOrder[facts], entered, never, loader, bare, files},
-    files = Ticked[# <> ".wl"]& /@ Select[Stems[facts], !PackageQ[facts, #]&];
+  Module[{nodes = StackNodes[facts], order = LoadOrder[facts], entered, never, loader},
     entered = Union @@ (Keys[UsesOfNode[facts, #]]& /@ nodes);
     never = Select[order, !MemberQ[entered, #]&];
     loader = If[KeyExistsQ[facts["Nodes"], "Generato"], OrderedUses[facts, "Generato"], <||>];
-    (* the files of src/ that name another by its context, each with the names it gives so *)
-    bare =
-      Function[stem,
-        With[{given = Cases[StemFacts[facts, stem]["Explicit"], {context_, name_} /; context =!= PackageContext[stem] :> Ticked[name]]},
-          If[given === {}, Nothing, Ticked[stem <> ".wl"] <> " names " <> Listed[given] <> " by its context"]
-        ]
-      ] /@ DeleteCases[OrderedStems[facts], "Generato"];
     Join[
       {"## The stack", ""},
       Fenced[
@@ -819,10 +786,6 @@ StackSection[facts_, reads_] :=
       {
         "",
         "- an arrow is what a file reads, and its label is every symbol of the file it reads that it names. The check refuses a symbol named without an arrow, and an arrow nothing is named along",
-        "- a file of `src/` states its arrows where it has to, to name a symbol of another file at all. A file with a `BeginPackage` states them there, and gives no context" <>
-          If[files === {}, "", ". A file with none, " <> Listed[files] <> ", reads the files it loads, which it names with no context from there on, and any other file it reads it names by its context, which is the arrow"] <>
-          If[bare === {}, "", ": " <> Listed[bare]],
-        "- a file of `codes/` or `module/` is read while a script runs, with every package on the context path, so nothing in it states an arrow and it gives no context. Its arrows are its row of `$Reads` in `tool/Internals.wl`",
         "- `Generato.wl` reads " <> Listed[Ticked[# <> ".wl"]& /@ order] <> ", in that order, each after the files it reads" <>
           If[Length[loader] > 0, ", and names " <> Listed[KeyValueMap[Listed[Ticked /@ #2] <> " of " <> Ticked[#1 <> ".wl"]&, loader]], ""],
         If[never === {}, Nothing, "- no arrow enters " <> Listed[Ticked[# <> ".wl"]& /@ never] <> ": a script names what " <> If[Length[never] == 1, "it exports", "they export"]],
@@ -855,7 +818,8 @@ FlowSection[facts_, flow_Association] :=
 (*
   A store is a symbol whose name starts with $ that a file sets as it
   loads. A definition writes it if it assigns it, a key of it, or appends
-  to it, and reads it if it names it anywhere else.
+  to it, and reads it if it names it anywhere else. A store nothing writes
+  is a constant, and has no line.
 *)
 StoreNames[held_] :=
   DeleteDuplicates[
@@ -884,9 +848,11 @@ StoreLine[facts_, stem_String, store_String] :=
     others = If[MemberQ[own["Exports"], store], Select[DeleteCases[Keys[facts["Files"]], own["File"]], MemberQ[facts["Files", #]["Names"], store]&], {}];
     writers = Join[writers, Ticked[ShownFile[facts, #]]& /@ Select[others, WritesQ[facts["Files", #]["Held"], s]&]];
     readers = Join[readers, Ticked[ShownFile[facts, #]]& /@ Select[others, ReadsQ[facts["Files", #]["Held"], s]&]];
-    "  - keeps " <> Ticked[store] <>
-      If[writers === {}, ", a constant,", ", written by " <> Listed[writers] <> " and"] <>
-      If[readers === {}, " read by nothing", " read by " <> Listed[readers]]
+    If[writers === {},
+      Nothing,
+      "  - keeps " <> Ticked[store] <> ", written by " <> Listed[writers] <> " and" <>
+        If[readers === {}, " read by nothing", " read by " <> Listed[readers]]
+    ]
   ];
 
 (* The fields a definition writes: the keys of the associations it builds, and the keys it assigns *)
@@ -916,21 +882,12 @@ xActLines[facts_, stem_String] :=
     ] @@@ $xActWrites
   ];
 
-(* The exports of a file that no other file of the nodes names; a getter or a setter is in the table of the configuration *)
-UnnamedLine[facts_, stem_String] :=
-  Module[{own = StemFacts[facts, stem], named, unnamed},
-    named = Union @@ (facts["Files", #]["Names"]& /@ DeleteCases[Keys[facts["Files"]], own["File"]]);
-    unnamed = Complement[own["Exports"], named, Catenate[{#["Getter"], #["Setter"]}& /@ own["Config"]]];
-    unnamed = Select[own["Exports"], MemberQ[unnamed, #]&];
-    If[unnamed === {}, Nothing, "  - exports for a script or a test, named by no other file here: " <> Listed[Ticked /@ unnamed]]
-  ];
-
 OwnsSection[facts_] :=
   Join[
     {
       "## What each file owns",
       "",
-      "New code goes in the file that owns what it works on. Under a file are the state it keeps, with every function that writes or reads it, the records it builds, with the fields each function writes, what it gives xAct to hold, and what it exports that no other file of `src/`, `codes/` or `module/` names.",
+      "New code goes in the file that owns what it works on. Under a file are the state it keeps, with every function that writes or reads it, the records it builds, with the fields each function writes, and what it gives xAct to hold.",
       ""
     },
     Catenate[
@@ -942,8 +899,7 @@ OwnsSection[facts_] :=
             Join[
               StoreLine[facts, node, #]& /@ StoreNames[StemFacts[facts, node]["Held"]],
               (RecordLine[facts, node, #2, #3]&) @@@ Select[$Records, First[#] === node&],
-              xActLines[facts, node],
-              {UnnamedLine[facts, node]}
+              xActLines[facts, node]
             ]
           ]
         ]
