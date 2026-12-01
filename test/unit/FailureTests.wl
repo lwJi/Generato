@@ -10,7 +10,7 @@ If[!MemberQ[$Packages, "Generato`Failure`"],
   Needs["xAct`xCoba`", FileNameJoin[{Environment["GENERATO"], "src/Generato.wl"}]]
 ];
 
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 failureTest::EWithText = "Stopped with `1` and `2`.";
@@ -43,7 +43,7 @@ AppendTo[$AllTests,
     (* a message name that has text evaluates to it, so a name left unevaluated here has none *)
     Select[
       Hold[
-        SetPVerbose::EInvalidValue,
+        SetVerbose::EInvalidValue,
         GetDefaultManifold::NoManifolds,
         IsDefined::ETerm,
         RHSOf::Eargs,
@@ -83,6 +83,13 @@ AppendTo[$AllTests,
         PrintInitializations::ERemoved,
         PrintEquations::ERemoved,
         pr::ERemoved,
+        SetPVerbose::ERemoved,
+        SetPrintHeaderMacro::ERemoved,
+        SetSuffixUnprotected::ERemoved,
+        SetCheckInputEquations::ERemoved,
+        SetUseLetterForTensorComponent::ERemoved,
+        SetUseLetterForTensorComponet::ERemoved,
+        SetInterfaceWithNonCoordBasis::ERemoved,
         TestEQN::EFailed
       ],
       Function[name, !StringQ[name], HoldFirst]

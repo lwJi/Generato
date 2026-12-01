@@ -172,10 +172,10 @@ Settings are setters at the top of the script. Those that shape a C name, `SetGr
 | `SetTempVariableType[string]` | `"double"` | The C type of a temporary variable |
 | `SetProject[string]` | `"TEST"` | The project name, for a backend that prints it |
 | `SetPrintDate[bool]` | `True` | Whether the date is printed in the header of the output file |
-| `SetPrintHeaderMacro[bool]` | `True` | Whether the output file is wrapped in a header guard |
+| `SetHeaderGuard[bool]` | `True` | Whether the output file is wrapped in a header guard |
 | `SetSimplifyEquation[bool]` | `True` | Whether a right-hand side is simplified before it is written |
-| `SetUseLetterForTensorComponent[bool]` | `False` | Whether a component is named by letters (`t`, `x`, `y`, `z`) in place of numbers |
-| `SetPVerbose[bool]` | `False` | Whether progress messages are printed |
+| `SetLetterIndices[bool]` | `False` | Whether a component is named by letters (`t`, `x`, `y`, `z`) in place of numbers |
+| `SetVerbose[bool]` | `False` | Whether progress messages are printed |
 
 ## Porting a script
 
@@ -238,6 +238,19 @@ Generate["CarpetXGPU", "testDerivs.hxx", {
 | `PrintEquations[{Mode -> "MainOut", SuffixName -> "Msqr", ChartName -> cart}, v]` | `Store[v, "Out", SuffixName -> "Msqr", ChartName -> cart]` |
 | `WithMode[{"EquationsMode" -> "MainOut"}, PrintComponentEquation[chart, comp, rules]]` | `Store[comp, "Out", ChartName -> chart, ExtraReplaceRules -> rules]` |
 | `Do[...print calls..., {k, 3}]` | `Table[...nodes..., {k, 3}]` |
+
+### Settings that were renamed
+
+A setter that was renamed stops the run under its old name, like the rest of the removed surface.
+
+| Before | After |
+|--------|-------|
+| `SetPVerbose[bool]` | `SetVerbose[bool]` |
+| `SetPrintHeaderMacro[bool]` | `SetHeaderGuard[bool]` |
+| `SetUseLetterForTensorComponent[bool]`, `SetUseLetterForTensorComponet[bool]` | `SetLetterIndices[bool]` |
+| `SetCheckInputEquations[bool]` | `SetDeclareOnly[bool]` |
+| `SetInterfaceWithNonCoordBasis[bool]` | `SetNoPointIndex[bool]` |
+| `SetSuffixUnprotected[string]` | `SetUnprotectedSuffix[string]` |
 
 ### What a step no longer states
 

@@ -7,7 +7,7 @@
 
 Needs["xAct`xCoba`", FileNameJoin[{Environment["GENERATO"], "src/Generato.wl"}]]
 
-SetPVerbose[False];
+SetVerbose[False];
 
 SetPrintDate[False];
 

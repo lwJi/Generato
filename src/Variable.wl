@@ -249,7 +249,7 @@ ParseVar[var_List] :=
     relation = FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}];
     <|
       "Head" -> Head[tensor],
-      "Name" -> StringTrim[ToString[Head[tensor]], GetSuffixUnprotected[]],
+      "Name" -> StringTrim[ToString[Head[tensor]], GetUnprotectedSuffix[]],
       "Slots" -> List @@ tensor,
       "Spatial" -> Is3DAbstractIndex /@ List @@ tensor,
       "Pairs" -> pairs,

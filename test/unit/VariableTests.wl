@@ -12,7 +12,7 @@ If[Environment["QUIET"] =!= "1", Print["Loading VariableTests.wl..."]];
 Needs["xAct`xCoba`", FileNameJoin[{Environment["GENERATO"], "src/Generato.wl"}]];
 
 ResetContext[];
-SetPVerbose[False];
+SetVerbose[False];
 SetPrintDate[False];
 
 (* ========================================= *)

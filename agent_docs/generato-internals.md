@@ -32,18 +32,18 @@ flowchart TB
   program -- "RHSOf, SuffixName, NonCParts, ComputeRHSValue" --> equation
   program -- "ResolveBackend, AcceptedModes, Render, FormatterProblem" --> backend
   program -- "Emit" --> emit
-  emit -- "GetQuietMode, GetPrintDate, GetPrintHeaderMacro" --> context
+  emit -- "GetQuietMode, GetPrintDate, GetHeaderGuard" --> context
   backend -- "Stop" --> failure
   backend -- "GetQuietMode" --> context
   equation -- "Stop" --> failure
   equation -- "GetQuietMode, GetSimplifyEquation" --> context
   equation --> xact
   component -- "Stop" --> failure
-  component -- "PrintVerbose, GetCheckInputEquations, GetQuietMode, GetGridPointIndex, GetTilePointIndex, GetUseLetterForTensorComponent, GetInterfaceWithNonCoordBasis" --> context
+  component -- "PrintVerbose, GetDeclareOnly, GetQuietMode, GetGridPointIndex, GetTilePointIndex, GetLetterIndices, GetNoPointIndex" --> context
   component -- "GetDefaultChart, GetDim, ParseVar, DefineTensor, RelationShape, DeclaredVariable, RecordBinding" --> variable
   component --> xact
   variable -- "Stop" --> failure
-  variable -- "GetQuietMode, GetSuffixUnprotected" --> context
+  variable -- "GetQuietMode, GetUnprotectedSuffix" --> context
   variable --> xact
   context -- "Stop" --> failure
 ```
@@ -123,19 +123,19 @@ New code goes in the file that owns what it works on. Under a file are the state
 
 | Key | Default | Read by |
 |---|---|---|
-| `"CheckInputEquations"` | `False` | `BindVarlist` in `Component.wl` |
-| `"PVerbose"` | `False` | `PrintVerbose` in `Context.wl` |
+| `"DeclareOnly"` | `False` | `BindVarlist` in `Component.wl` |
+| `"Verbose"` | `False` | `PrintVerbose` in `Context.wl` |
 | `"QuietMode"` | `Environment["QUIET"] === "1"` | `Emit` in `Emit.wl`; as they load: `Backend.wl`, `Component.wl`, `Emit.wl`, `Equation.wl`, `Generato.wl`, `Program.wl`, `Stencil.wl`, `Variable.wl` |
 | `"PrintDate"` | `True` | `Emit` in `Emit.wl` |
-| `"PrintHeaderMacro"` | `True` | `Emit` in `Emit.wl` |
+| `"HeaderGuard"` | `True` | `Emit` in `Emit.wl` |
 | `"GridPointIndex"` | `""` | `PointIndex` in `Component.wl` |
 | `"TilePointIndex"` | `""` | `PointIndex` in `Component.wl` |
-| `"SuffixUnprotected"` | `"$Upt"` | `ParseVar` in `Variable.wl` |
+| `"UnprotectedSuffix"` | `"$Upt"` | `ParseVar` in `Variable.wl` |
 | `"Project"` | `"TEST"` | from a statement: `codes/Nmesh.wl` |
 | `"SimplifyEquation"` | `True` | `ComputeRHSValue` in `Equation.wl` |
-| `"UseLetterForTensorComponent"` | `False` | `NewComponentRecord` in `Component.wl` |
+| `"LetterIndices"` | `False` | `NewComponentRecord` in `Component.wl` |
 | `"TempVariableType"` | `"double"` | from a statement: `DeclareAssignPlain` and `DeclareAssign` in `Backend.wl` |
-| `"InterfaceWithNonCoordBasis"` | `False` | `PointIndex` in `Component.wl` |
+| `"NoPointIndex"` | `False` | `PointIndex` in `Component.wl` |
 
 - a key is one `defineConfig` call in `Context.wl`, and its setter is its one writer
 - a key is read where the table says, by its getter. One that is read while a variable is declared or bound is fixed in the record, so setting it afterwards changes nothing for that variable

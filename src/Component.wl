@@ -160,7 +160,7 @@ ComponentName[variable_Association, indices_List, coordinate_] :=
 (* The point index an equation writes after the C name, which is what storage decides *)
 PointIndex[storage_String] :=
   Which[
-    storage === "Temp" || GetInterfaceWithNonCoordBasis[],
+    storage === "Temp" || GetNoPointIndex[],
       ""
     ,
     storage === "Tile",
@@ -179,7 +179,7 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
     name =
       variable["Name"] <>
         StringJoin[
-          If[GetUseLetterForTensorComponent[],
+          If[GetLetterIndices[],
             colist[[# + 1]]
             ,
             ToString[#]
@@ -331,7 +331,7 @@ BindVariable[binding_Symbol, storage_String, var_] :=
 *)
 BindVarlist[binding_Symbol, storage_String, varlist_List] :=
   Module[{},
-    If[GetCheckInputEquations[],
+    If[GetDeclareOnly[],
       Scan[DeclaredForBinding[binding, #]&, varlist]
       ,
       Scan[BindVariable[binding, storage, #]&, varlist]

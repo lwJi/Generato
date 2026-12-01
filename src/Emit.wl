@@ -35,7 +35,7 @@ StripTrailingWhitespace[text_String] :=
   generated file.
 *)
 Emit[outputfile_String, lines_List] :=
-  Module[{name = FileNameTake[outputfile], macro = GetPrintHeaderMacro[], headerGuard, text, stream},
+  Module[{name = FileNameTake[outputfile], guarded = GetHeaderGuard[], headerGuard, text, stream},
     If[!GetQuietMode[],
       System`Print["Writing to \"", outputfile, "\"...\n"]
     ];
@@ -58,10 +58,10 @@ Emit[outputfile_String, lines_List] :=
                 ] <> " */",
               ""
             },
-            If[macro, {"#ifndef " <> headerGuard, "#define " <> headerGuard, ""}, {}],
+            If[guarded, {"#ifndef " <> headerGuard, "#define " <> headerGuard, ""}, {}],
             lines,
             {""},
-            If[macro, {"#endif // #ifndef " <> headerGuard, ""}, {}],
+            If[guarded, {"#endif // #ifndef " <> headerGuard, ""}, {}],
             {"/* " <> name <> " */"}
           ],
           "\n"
