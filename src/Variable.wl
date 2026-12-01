@@ -338,23 +338,16 @@ VarFeatures[var_List] :=
 VarFeatures[var_] :=
   Stop[ParseVar::EShape, var];
 
-(*
-  VarHead - the head of the variable a var names, read off the spec alone.
-  A node and a lookup name a variable that is declared, and its record is
-  the one in the store: they read the head here and build no record, so the
-  relation of the var is not read against the declarations again.
-*)
+(* VarHead - the head of the variable a var names, read off the spec alone *)
 VarHead[var_] :=
   Head[First[VarFeatures[var]]];
 
 Protect[VarHead];
 
 (*
-  ParseVar - the one function that builds a variable record. The relation
-  the spec states gives the symmetry and the order (RelationShape), and the
-  record is written once, with every field as it stays. Nothing is declared
-  here: a var is read where it is declared, and where a binding compares it
-  with the declaration there is.
+  ParseVar - the one function that builds a variable record: what the spec
+  states (VarFeatures) and the shape its relation gives (RelationShape),
+  written once. Nothing is declared here.
 *)
 ParseVar[var_] :=
   Module[{tensor, stated, printas, relation, basehead, pairs, order},
@@ -400,11 +393,9 @@ Protect[ParseVar, DerivativeOf, TimeDerivativeOf];
 (*
   DefineTensor - declares the variable of a var: builds its record, gives
   xAct the tensor and stores the record.
-  It is handed the var and no record, so what is stored is what ParseVar
-  built. The record is whole before xAct is given anything, so a var that
-  fails leaves no tensor behind. A head that is a tensor already is a
-  variable that is declared, or a tensor defined outside Generato, which has
-  no record.
+  The record is whole before xAct is given anything, so a var that fails
+  leaves no tensor behind. A head that is a tensor already is a variable
+  that is declared, or a tensor defined outside Generato, which has no record.
   xAct is given the symmetry as the generating set the pairs spell.
   An empty PrintAs is not handed on: xAct then prints the tensor by its head.
 *)

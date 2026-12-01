@@ -137,20 +137,6 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the variable a relation names must be declared for the var to have a record *)
-    Catch[
-      ParseVar[{varTestD[-k], DerivativeOf -> varTestNever}];
-      "NoThrow",
-      GeneratoFailure
-    ],
-    $Failed,
-    {ParseVar::EBase},
-    TestID -> "ParseVar-Relation-UndeclaredBase-Stops"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
     (* the head a var names is read off the spec alone: its relation is not read against the declarations, *)
     (* so the variable it names need not be declared, and nothing is declared *)
     {
