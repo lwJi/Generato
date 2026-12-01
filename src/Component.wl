@@ -220,21 +220,23 @@ ZeroValuedQ[variable_Association, indices_List] :=
   could not both be true. ParseVar gives a var the one record it has, so the
   two are compared as they are: a derivative states the same variable with
   its symmetry spelled out or left out. A variable is bound once.
+  The var names its variable by its head (VarHead in Variable.wl), and the
+  declaration is asked for before a record is built of the var: a bound
+  variable bound again stops at EBound, whatever else the var states.
   A head that is a tensor and has no record was defined outside Generato:
   DefineTensor stops at it.
 *)
 DeclaredForBinding[binding_Symbol, var_] :=
-  Module[{variable = ParseVar[var], declared},
-    declared = DeclaredVariable[variable["Head"]];
+  With[{declared = DeclaredVariable[VarHead[var]]},
     Which[
       MissingQ[declared],
-        DefineTensor[variable]
+        DefineTensor[var]
       ,
       BoundQ[declared],
-        Stop[MessageName[binding, "EBound"], variable["Head"], declared["Storage"]]
+        Stop[MessageName[binding, "EBound"], declared["Head"], declared["Storage"]]
       ,
-      declared =!= variable,
-        Stop[MessageName[binding, "EDeclared"], variable["Head"], var]
+      declared =!= ParseVar[var],
+        Stop[MessageName[binding, "EDeclared"], declared["Head"], var]
       ,
       True,
         declared

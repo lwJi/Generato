@@ -38,7 +38,7 @@ DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the 
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
 
-DefineTensor::usage = "DefineTensor[variable] defines the xAct tensor of a variable record, as ParseVar built it, stores the record and returns it. It stops the run if the head is a tensor already.";
+DefineTensor::usage = "DefineTensor[var] declares the variable of a var spec: it defines the xAct tensor of the record ParseVar builds of var, stores the record and returns it. It stops the run where ParseVar does, or if the head is a tensor already.";
 
 DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without binding them to storage, and returns the var specs. It stops the run at a head that is a tensor already.";
 
@@ -74,8 +74,8 @@ GetDim[] :=
 Protect[GetDefaultManifold, GetDefaultChart, GetDim];
 
 (*
-  Declaring a variable is ParseVar followed by DefineTensor: the record is
-  built, whole, and then xAct is given the tensor and the store the record.
+  Declaring a variable is DefineTensor on its var: ParseVar builds the
+  record, whole, and then xAct is given the tensor and the store the record.
 
   A var spec is a list of features, in any order:
     the tensor with its slots     dgamt[-k, -i, -j]
@@ -130,8 +130,9 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   a lookup asks the store for the record the declaration wrote.
 
   The store: head -> record, one per declared variable. It is private to
-  this file and has two writers, one per stage. DefineTensor writes the
-  record as ParseVar gives it. RecordBinding, which the binding in
+  this file and has two writers, one per stage. DefineTensor is handed a
+  var and writes the record ParseVar builds of it, so a stored record is
+  one ParseVar built. RecordBinding, which the binding in
   Component.wl calls, adds to that same record:
       "Storage" -> "Grid", "Chart" -> cart,
       "Components" -> {<|"Comp" -> gam[{1, -cart}, {1, -cart}], "Indices" -> {1, 1}, "Slot" -> 0,
@@ -397,15 +398,20 @@ ParseVar::ESymmetry = "`1` declares `2` -> `3` and states a symmetry the relatio
 Protect[ParseVar, DerivativeOf, TimeDerivativeOf];
 
 (*
-  DefineTensor - gives xAct the tensor of a variable record, and stores the record.
-  The record is whole before it is handed here, so a var that fails leaves no
-  tensor behind. A head that is a tensor already is a variable that is
-  declared, or a tensor defined outside Generato, which has no record.
+  DefineTensor - declares the variable of a var: builds its record, gives
+  xAct the tensor and stores the record.
+  It is handed the var and no record, so what is stored is what ParseVar
+  built. The record is whole before xAct is given anything, so a var that
+  fails leaves no tensor behind. A head that is a tensor already is a
+  variable that is declared, or a tensor defined outside Generato, which has
+  no record.
   xAct is given the symmetry as the generating set the pairs spell.
   An empty PrintAs is not handed on: xAct then prints the tensor by its head.
 *)
-DefineTensor[variable_Association] :=
-  With[{head = variable["Head"], printas = variable["PrintAs"]},
+DefineTensor[var_] :=
+  Module[{variable = ParseVar[var], head, printas},
+    head = variable["Head"];
+    printas = variable["PrintAs"];
     If[xTensorQ[head],
       Stop[DefineTensor::EExists, head]
     ];
@@ -425,7 +431,7 @@ Protect[DefineTensor];
 (* A module declares each of its variables once, so DefTensors stops at a head that is declared already *)
 DefTensors[vars__] :=
   Module[{arglist = List[vars]},
-    Scan[DefineTensor[ParseVar[#]]&, arglist];
+    Scan[DefineTensor, arglist];
     arglist
   ];
 

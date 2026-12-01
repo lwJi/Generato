@@ -428,6 +428,29 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* whether a variable is bound is asked before a record is built of the var: a bound variable bound again *)
+    (* stops at EBound, and a relation the var states is not read against the declarations *)
+    {
+      Catch[
+        TempTensors[{compTestM[-i, -j], DerivativeOf -> compTestNoSuchBase}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        TempTensors[{compTestM[-i, -j], DerivativeOf -> compTestS}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      VariableRecord[compTestM]["Storage"]
+    },
+    {$Failed, $Failed, "Grid"},
+    {TempTensors::EBound, TempTensors::EBound},
+    TestID -> "Bind-BoundHead-OtherRelation-StopsAtBound"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* a tensor defined outside Generato has no record, and cannot be bound *)
     DefTensor[compTestOutside[i], TestM3];
     {

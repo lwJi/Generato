@@ -401,9 +401,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* DefineTensor gives xAct the tensor, stores the record and returns it *)
+    (* DefineTensor is handed a var: it gives xAct the tensor, stores the record ParseVar builds of the var and returns it *)
     {
-      DefineTensor[ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}],
+      DefineTensor[{varDefTest1[i], PrintAs -> "vdt1"}] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}],
       xTensorQ[varDefTest1],
       PrintAs[varDefTest1],
       DeclaredVariable[varDefTest1] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]
@@ -416,7 +416,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* the symmetry reaches xAct, as the generating set the pairs spell *)
-    DefineTensor[ParseVar[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}]];
+    DefineTensor[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}];
     {xTensorQ[varDefTest2], varDefTest2[-j, -i] // ToCanonical},
     {True, varDefTest2[-i, -j]},
     TestID -> "DefineTensor-WithSymmetry"
@@ -426,11 +426,29 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* no print name, and an empty one, leave xAct its own *)
-    DefineTensor[ParseVar[{varDefTest3[i]}]];
-    DefineTensor[ParseVar[{varDefTest4[i], PrintAs -> ""}]];
+    DefineTensor[{varDefTest3[i]}];
+    DefineTensor[{varDefTest4[i], PrintAs -> ""}];
     {xTensorQ[varDefTest3], PrintAs[varDefTest3], PrintAs[varDefTest4]},
     {True, "varDefTest3", "varDefTest4"},
     TestID -> "DefineTensor-NoPrintAs"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a record is no var: DefineTensor stores only what ParseVar built, so one made by hand is not stored *)
+    {
+      Catch[
+        DefineTensor[<|"Head" -> varDefTest5, "Name" -> "varDefTest5", "Slots" -> {}, "Spatial" -> {}, "Pairs" -> {}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      xTensorQ[varDefTest5],
+      DeclaredVariable[varDefTest5]
+    },
+    {$Failed, False, Missing["NotDeclared", varDefTest5]},
+    {ParseVar::EShape},
+    TestID -> "DefineTensor-RecordMadeByHand-Stops"
   ]
 ];
 
