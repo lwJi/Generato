@@ -239,19 +239,6 @@ Generate["CarpetXGPU", "testDerivs.hxx", {
 | `WithMode[{"EquationsMode" -> "MainOut"}, PrintComponentEquation[chart, comp, rules]]` | `Store[comp, "Out", ChartName -> chart, ExtraReplaceRules -> rules]` |
 | `Do[...print calls..., {k, 3}]` | `Table[...nodes..., {k, 3}]` |
 
-### Settings that were renamed
-
-A setter that was renamed stops the run under its old name, like the rest of the removed surface.
-
-| Before | After |
-|--------|-------|
-| `SetPVerbose[bool]` | `SetVerbose[bool]` |
-| `SetPrintHeaderMacro[bool]` | `SetHeaderGuard[bool]` |
-| `SetUseLetterForTensorComponent[bool]`, `SetUseLetterForTensorComponet[bool]` | `SetLetterIndices[bool]` |
-| `SetCheckInputEquations[bool]` | `SetDeclareOnly[bool]` |
-| `SetInterfaceWithNonCoordBasis[bool]` | `SetNoPointIndex[bool]` |
-| `SetSuffixUnprotected[string]` | `SetUnprotectedSuffix[string]` |
-
 ### What a step no longer states
 
 - **Storage comes from the binding.** No node takes `StorageType`. A formatter is looked up under the storage the variable was bound with, so bind each variable as what it is in the generated code: `GridTensors` for a grid function, `TileTensors` for a tile, `TempTensors` for a local. A derivative computed inline with `"Derivs"` is a local, so it is bound with `TempTensors`; a derivative read from a tile is bound with `TileTensors` and loaded with `"In"`.
