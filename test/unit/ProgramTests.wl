@@ -219,14 +219,14 @@ AppendTo[$AllTests,
     ResetContext[];
     progTestCount = 0;
     If[FileExistsQ[progTestFile], DeleteFile[progTestFile]];
-    Module[{before = GetConfiguration[], bound = VariableRecord[progTestU], program},
+    Module[{before = GetConfiguration[], bound = DeclaredVariable[progTestU], program},
       program = {
         "// a line",
         Load[progTestGridVarlist, "NoSuchMode"],
         {Load[progTestDeclaredVarlist, "In"], Store[progTestCountedVarlist, "Temp"]},
         Store[progTestThrowingVarlist, "Temp"]
       };
-      {Length[Flatten[program]], GetConfiguration[] === before, VariableRecord[progTestU] === bound, progTestCount, FileExistsQ[progTestFile]}
+      {Length[Flatten[program]], GetConfiguration[] === before, DeclaredVariable[progTestU] === bound, progTestCount, FileExistsQ[progTestFile]}
     ],
     {5, True, True, 0, False},
     TestID -> "Node-BuildingAProgramIsInert"
@@ -311,10 +311,10 @@ AppendTo[$AllTests,
     SetTempVariableType["progTestReal"];
     progTestGenerate["progTestKeep", {Load[Take[progTestGridVarlist, 1], "In"], Store[progTestTempVarlist, "Temp"]}];
     {
-      First[progTestStatements] === KeyDrop[LoadStatement[GetConfiguration[], "In", VariableRecord[progTestS], First[VariableRecord[progTestS]["Components"]]], "Base"],
+      First[progTestStatements] === KeyDrop[LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestS], First[DeclaredVariable[progTestS]["Components"]]], "Base"],
       Keys /@ progTestStatements,
-      Union[#["Variable"]& /@ Rest[progTestStatements]] === {VariableRecord[progTestV]},
-      (#["Component"]& /@ Rest[progTestStatements]) === VariableRecord[progTestV]["Components"],
+      Union[#["Variable"]& /@ Rest[progTestStatements]] === {DeclaredVariable[progTestV]},
+      (#["Component"]& /@ Rest[progTestStatements]) === DeclaredVariable[progTestV]["Components"],
       Union[#["Config"]& /@ progTestStatements] === {GetConfiguration[]},
       First[progTestStatements]["Config", "TempVariableType"],
       ToString[#["RHS"], InputForm]& /@ Rest[progTestStatements]
@@ -360,7 +360,7 @@ AppendTo[$AllTests,
     ResetContext[];
     {
       progTestGenerate["progTestKeep", {Load[progTestDerivVarlist, "Derivs"]}],
-      Union[#["Base"]& /@ progTestStatements] === {VariableRecord[progTestS]}
+      Union[#["Base"]& /@ progTestStatements] === {DeclaredVariable[progTestS]}
     },
     {{"deriv Derivs progTestDS1", "deriv Derivs progTestDS2", "deriv Derivs progTestDS3"}, True},
     TestID -> "Generate-LoadThatReadsARelation"
@@ -373,7 +373,7 @@ AppendTo[$AllTests,
     ResetContext[];
     {
       progTestGenerate["progTestKeepDt", {Store[progTestDtVarlist, "Out"]}],
-      Union[#["Base"]& /@ progTestStatements] === {VariableRecord[progTestU]}
+      Union[#["Base"]& /@ progTestStatements] === {DeclaredVariable[progTestU]}
     },
     {{"store Out progTestDtU1", "store Out progTestDtU2", "store Out progTestDtU3"}, True},
     TestID -> "Generate-StoreCarriesTheRecordOfARelation"
@@ -408,7 +408,7 @@ AppendTo[$AllTests,
     ];
     Append[
       {ToString[#["RHS"], InputForm], ToString[#["Component", "Expr"], InputForm], #["Component", "Name"]}& /@ Take[progTestStatements, 2],
-      ToString[First[VariableRecord[progTestR]["Components"]]["Expr"], InputForm]
+      ToString[First[DeclaredVariable[progTestR]["Components"]]["Expr"], InputForm]
     ],
     {
       {"progTestRhs", "progTestLhs", "progTestR1"},
@@ -425,7 +425,7 @@ AppendTo[$AllTests,
     (* evaluated in it, so no component in the notation of the chart is left in one *)
     ResetContext[];
     progTestGenerate["progTestKeep", {Store[progTestTempVarlist, "Temp"]}];
-    {VariableRecord[#]["Chart"]& /@ {progTestS, progTestU, progTestV}, FreeQ[#["RHS"]& /@ progTestStatements, testCart]},
+    {DeclaredVariable[#]["Chart"]& /@ {progTestS, progTestU, progTestV}, FreeQ[#["RHS"]& /@ progTestStatements, testCart]},
     {{testCart, testCart, testCart}, True},
     TestID -> "Generate-ChartOfTheBinding"
   ]
@@ -469,9 +469,9 @@ AppendTo[$AllTests,
         {Load[progTestM[{2, -testCart}, {3, -testCart}], "In"], Load[progTestS[], "In"], Load[progTestT[{3, testCart}], "In"]}
       ],
       progTestStatements === (KeyDrop[#, "Base"]& /@ {
-        LoadStatement[GetConfiguration[], "In", VariableRecord[progTestM], VariableRecord[progTestM]["Components"][[5]]],
-        LoadStatement[GetConfiguration[], "In", VariableRecord[progTestS], First[VariableRecord[progTestS]["Components"]]],
-        LoadStatement[GetConfiguration[], "In", VariableRecord[progTestT], Last[VariableRecord[progTestT]["Components"]]]
+        LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestM], DeclaredVariable[progTestM]["Components"][[5]]],
+        LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestS], First[DeclaredVariable[progTestS]["Components"]]],
+        LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestT], Last[DeclaredVariable[progTestT]["Components"]]]
       })
     },
     {{"grid In progTestM23", "grid In progTestS", "tile In progTestT3"}, True},
