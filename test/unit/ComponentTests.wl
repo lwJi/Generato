@@ -213,12 +213,14 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a var spec resolves through its head, whatever else it states *)
+    (* a var spec resolves through its head, whatever else it states: the record is the declared one, *)
+    (* and a relation the var states is not read against the declarations *)
     {
       VariableRecord[compTestGridVarlist[[2]]] === VariableRecord[compTestM],
-      VariableRecord[{compTestM[-i, -j]}] === VariableRecord[compTestM]
+      VariableRecord[{compTestM[-i, -j]}] === VariableRecord[compTestM],
+      VariableRecord[{compTestM[-i, -j], DerivativeOf -> compTestNoSuchBase}] === VariableRecord[compTestM]
     },
-    {True, True},
+    {True, True, True},
     TestID -> "VariableRecord-VarSpecResolvesThroughHead"
   ]
 ];
@@ -421,6 +423,29 @@ AppendTo[$AllTests,
     {$Failed, "Grid", 6},
     {TempTensors::EBound},
     TestID -> "Bind-BoundHead-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* whether a variable is bound is asked before a record is built of the var: a bound variable bound again *)
+    (* stops at EBound, and a relation the var states is not read against the declarations *)
+    {
+      Catch[
+        TempTensors[{compTestM[-i, -j], DerivativeOf -> compTestNoSuchBase}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        TempTensors[{compTestM[-i, -j], DerivativeOf -> compTestS}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      VariableRecord[compTestM]["Storage"]
+    },
+    {$Failed, $Failed, "Grid"},
+    {TempTensors::EBound, TempTensors::EBound},
+    TestID -> "Bind-BoundHead-OtherRelation-StopsAtBound"
   ]
 ];
 

@@ -27,7 +27,7 @@ flowchart TB
   stencil -- "GetQuietMode" --> context
   program -- "Stop, GeneratoFailure" --> failure
   program -- "GetConfiguration, PrintVerbose, GetQuietMode" --> context
-  program -- "ParseVar, DeclaredVariable, BoundValues" --> variable
+  program -- "VarHead, DeclaredVariable, BoundValues" --> variable
   program -- "BoundQ, FindComponent, BaseRecord" --> component
   program -- "RHSOf, SuffixName, NonCParts, ComputeRHSValue" --> equation
   program -- "ResolveBackend, AcceptedModes, Render, FormatterProblem" --> backend
@@ -40,7 +40,7 @@ flowchart TB
   equation --> xact
   component -- "Stop" --> failure
   component -- "PrintVerbose, GetDeclareOnly, GetQuietMode, GetGridPointIndex, GetTilePointIndex, GetLetterIndices, GetNoPointIndex" --> context
-  component -- "GetDefaultChart, GetDim, ParseVar, DefineTensor, RelationShape, DeclaredVariable, RecordBinding" --> variable
+  component -- "GetDefaultChart, GetDim, ParseVar, VarHead, DefineTensor, DeclaredVariable, RecordBinding" --> variable
   component --> xact
   variable -- "Stop" --> failure
   variable -- "GetQuietMode, GetUnprotectedSuffix" --> context
@@ -69,7 +69,7 @@ flowchart LR
   backend -- "2 Get" --> codes
   codes -- "2 DefineBackend" --> backend
   program -- "3 AcceptedModes, FormatterProblem" --> backend
-  program -- "3 ParseVar, DeclaredVariable" --> variable
+  program -- "3 VarHead, DeclaredVariable" --> variable
   program -- "3 BoundQ, FindComponent, BaseRecord" --> component
   program -- "3 RHSOf" --> equation
   program -- "4 GetConfiguration" --> context
@@ -96,9 +96,9 @@ New code goes in the file that owns what it works on. Under a file are the state
 - `Context.wl`: the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.
   - keeps `$CurrentContext`, written by `defineConfig` and read by `defineConfig` and `GetConfiguration`
   - keeps `$Resets`, written by `defineConfig` and read by `ResetContext`
-- `Variable.wl`: declare. A var spec becomes a variable record (`ParseVar`) and an xAct tensor (`DefineTensor`); the one store of the records, the check of a relation (`RelationShape`) and the index-letter rule (`Is3DAbstractIndex`) are here.
+- `Variable.wl`: declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record; the one store of the records and the index-letter rule (`Is3DAbstractIndex`) are here.
   - keeps `$Variables`, written by `RecordBinding` and `DefineTensor` and read by `DeclaredVariable`, `BoundValues` and `RecordBinding`
-  - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Spatial"`, `"Pairs"`, `"PrintAs"`, `"Relation"` and `"Base"`; `RelationShape` writes `"Pairs"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
+  - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Spatial"`, `"Pairs"`, `"PrintAs"`, `"Relation"`, `"Base"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
   - gives xAct the tensor of a variable: `DefTensor`, called by `DefineTensor`
 - `Component.wl`: bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and what is asked of a bound variable is asked here.
   - builds the component record, one per independent component of a bound variable: `NewComponentRecord` writes `"Comp"`, `"Indices"`, `"Slot"`, `"Name"` and `"Expr"`; `ComponentSplits` writes `"Indices"`, `"Directions"`, `"DirectionSlot"` and `"BaseSlot"`

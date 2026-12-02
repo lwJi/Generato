@@ -89,12 +89,15 @@ AppendTo[$AllTests,
 (* Test: ParseVar - a declared relation *)
 (* ========================================= *)
 
+(* a relation is read against the record of the variable it names, which is declared first *)
+DefTensors[{varTestBase[-i, -j], Symmetric[{-i, -j}]}];
+
 AppendTo[$AllTests,
   VerificationTest[
-    (* a rule is told apart by its key: DerivativeOf names the variable a derivative is taken of *)
+    (* a rule is told apart by its key: DerivativeOf names the variable a derivative is taken of, and the record has its order *)
     ParseVar[{varTestD[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> varTestBase, PrintAs -> "d"}],
     <|"Head" -> varTestD, "Name" -> "varTestD", "Slots" -> {-k, -i, -j}, "Spatial" -> {True, True, True}, "Pairs" -> {{2, 3, 1}}, "PrintAs" -> "d",
-      "Relation" -> "DerivativeOf", "Base" -> varTestBase|>,
+      "Relation" -> "DerivativeOf", "Base" -> varTestBase, "Order" -> 1|>,
     TestID -> "ParseVar-DerivativeOf-Record"
   ]
 ];
@@ -104,8 +107,72 @@ AppendTo[$AllTests,
     (* TimeDerivativeOf names the variable a time derivative is taken of; the relation is a rule like the print name, in any place *)
     ParseVar[{TimeDerivativeOf -> varTestBase, varTestDt[-i, -j], Symmetric[{-i, -j}]}],
     <|"Head" -> varTestDt, "Name" -> "varTestDt", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> None,
-      "Relation" -> "TimeDerivativeOf", "Base" -> varTestBase|>,
+      "Relation" -> "TimeDerivativeOf", "Base" -> varTestBase, "Order" -> 0|>,
     TestID -> "ParseVar-TimeDerivativeOf-Record"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a var has one record: the symmetry a relation gives is in it whether the spec spells it out or leaves it out *)
+    {
+      ParseVar[{varTestD[-k, -i, -j], DerivativeOf -> varTestBase}] === ParseVar[{varTestD[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> varTestBase}],
+      ParseVar[{varTestD[-k, -i, -j], DerivativeOf -> varTestBase}]["Pairs"],
+      ParseVar[{varTestDt[-i, -j], TimeDerivativeOf -> varTestBase}]["Pairs"]
+    },
+    {True, {{2, 3, 1}}, {{1, 2, 1}}},
+    TestID -> "ParseVar-Relation-OneRecordPerVar"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a var is read and nothing is declared: no tensor, and no record *)
+    ParseVar[{varTestD[-k, -i, -j], DerivativeOf -> varTestBase}];
+    {xTensorQ[varTestD], DeclaredVariable[varTestD]},
+    {False, Missing["NotDeclared", varTestD]},
+    TestID -> "ParseVar-DeclaresNothing"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the head a var names is read off the spec alone: its relation is not read against the declarations, *)
+    (* so the variable it names need not be declared, and nothing is declared *)
+    {
+      VarHead[{varTestHead[-k, -i, -j], Symmetric[{-i, -j}], PrintAs -> "h"}],
+      VarHead[{DerivativeOf -> varTestNever, varTestHead[-k]}],
+      xTensorQ[varTestHead],
+      DeclaredVariable[varTestHead]
+    },
+    {varTestHead, varTestHead, False, Missing["NotDeclared", varTestHead]},
+    TestID -> "VarHead-ReadsTheSpecAlone"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what is no var spec names no variable *)
+    {
+      Catch[
+        VarHead[varTestHead];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        VarHead[{varTestHead[-i], varTestOther[-i]}];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      Catch[
+        VarHead[{varTestHead[-i], Symmetric[{-i, -j}]}];
+        "NoThrow",
+        GeneratoFailure
+      ]
+    },
+    {$Failed, $Failed, $Failed},
+    {ParseVar::EShape, ParseVar::EShape, ParseVar::ESymmetryType},
+    TestID -> "VarHead-NotAVarSpec-Stops"
   ]
 ];
 
@@ -320,9 +387,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* DefineTensor gives xAct the tensor, stores the record and returns it *)
+    (* DefineTensor is handed a var: it gives xAct the tensor, stores the record ParseVar builds of the var and returns it *)
     {
-      DefineTensor[ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}],
+      DefineTensor[{varDefTest1[i], PrintAs -> "vdt1"}] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}],
       xTensorQ[varDefTest1],
       PrintAs[varDefTest1],
       DeclaredVariable[varDefTest1] === ParseVar[{varDefTest1[i], PrintAs -> "vdt1"}]
@@ -335,7 +402,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* the symmetry reaches xAct, as the generating set the pairs spell *)
-    DefineTensor[ParseVar[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}]];
+    DefineTensor[{varDefTest2[-i, -j], Symmetric[{-i, -j}], PrintAs -> "vdt2"}];
     {xTensorQ[varDefTest2], varDefTest2[-j, -i] // ToCanonical},
     {True, varDefTest2[-i, -j]},
     TestID -> "DefineTensor-WithSymmetry"
@@ -345,8 +412,8 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* no print name, and an empty one, leave xAct its own *)
-    DefineTensor[ParseVar[{varDefTest3[i]}]];
-    DefineTensor[ParseVar[{varDefTest4[i], PrintAs -> ""}]];
+    DefineTensor[{varDefTest3[i]}];
+    DefineTensor[{varDefTest4[i], PrintAs -> ""}];
     {xTensorQ[varDefTest3], PrintAs[varDefTest3], PrintAs[varDefTest4]},
     {True, "varDefTest3", "varDefTest4"},
     TestID -> "DefineTensor-NoPrintAs"
@@ -355,10 +422,28 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a variable is declared once, and the record of the first declaration stays *)
+    (* a record is no var: DefineTensor stores only what ParseVar built, so one made by hand is not stored *)
     {
       Catch[
-        DefineTensor[ParseVar[{varDefTest1[i]}]];
+        DefineTensor[<|"Head" -> varDefTest5, "Name" -> "varDefTest5", "Slots" -> {}, "Spatial" -> {}, "Pairs" -> {}, "PrintAs" -> None, "Relation" -> None, "Base" -> None|>];
+        "NoThrow",
+        GeneratoFailure
+      ],
+      xTensorQ[varDefTest5],
+      DeclaredVariable[varDefTest5]
+    },
+    {$Failed, False, Missing["NotDeclared", varDefTest5]},
+    {ParseVar::EShape},
+    TestID -> "DefineTensor-RecordMadeByHand-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* DefTensors declares what is not declared: a head that is a tensor already stops it, and the first record stays *)
+    {
+      Catch[
+        DefTensors[{varDefTest1[i], PrintAs -> "vdt1"}];
         "NoThrow",
         GeneratoFailure
       ],
@@ -366,12 +451,12 @@ AppendTo[$AllTests,
     },
     {$Failed, "vdt1"},
     {DefineTensor::EExists},
-    TestID -> "DefineTensor-ExistingTensor-Stops"
+    TestID -> "DefTensors-ExistingTensor-Stops"
   ]
 ];
 
 (* ========================================= *)
-(* Test: DefineTensor - a relation is checked where it is declared *)
+(* Test: a relation is checked where its var is read *)
 (* ========================================= *)
 
 DefTensors[{varRelScalar[]}, {varRelVec[i]}, {varRelSym[-i, -j], Symmetric[{-i, -j}]}];
@@ -392,7 +477,7 @@ AppendTo[$AllTests,
       Lookup[DeclaredVariable[varRelDtSym], {"Relation", "Base"}]
     },
     {{"DerivativeOf", varRelScalar}, {"DerivativeOf", varRelScalar}, {"DerivativeOf", varRelSym}, {"TimeDerivativeOf", varRelSym}},
-    TestID -> "DefineTensor-Relation-Declared"
+    TestID -> "Relation-Declared"
   ]
 ];
 
@@ -409,8 +494,8 @@ AppendTo[$AllTests,
       DeclaredVariable[varRelDNever]
     },
     {$Failed, False, Missing["NotDeclared", varRelDNever]},
-    {DefineTensor::EBase},
-    TestID -> "DefineTensor-DerivativeOf-UndeclaredBase-Stops"
+    {ParseVar::EBase},
+    TestID -> "Relation-DerivativeOf-UndeclaredBase-Stops"
   ]
 ];
 
@@ -423,8 +508,8 @@ AppendTo[$AllTests,
       GeneratoFailure
     ],
     $Failed,
-    {DefineTensor::EBase},
-    TestID -> "DefineTensor-TimeDerivativeOf-UndeclaredBase-Stops"
+    {ParseVar::EBase},
+    TestID -> "Relation-TimeDerivativeOf-UndeclaredBase-Stops"
   ]
 ];
 
@@ -437,8 +522,8 @@ AppendTo[$AllTests,
       GeneratoFailure
     ],
     $Failed,
-    {DefineTensor::EBase},
-    TestID -> "DefineTensor-DerivativeOf-Itself-Stops"
+    {ParseVar::EBase},
+    TestID -> "Relation-DerivativeOf-Itself-Stops"
   ]
 ];
 
@@ -454,8 +539,8 @@ AppendTo[$AllTests,
       xTensorQ[varRelDEqual]
     },
     {$Failed, False},
-    {DefineTensor::EDerivativeOf},
-    TestID -> "DefineTensor-DerivativeOf-EqualRank-Stops"
+    {ParseVar::EDerivativeOf},
+    TestID -> "Relation-DerivativeOf-EqualRank-Stops"
   ]
 ];
 
@@ -468,8 +553,8 @@ AppendTo[$AllTests,
       GeneratoFailure
     ],
     $Failed,
-    {DefineTensor::EDerivativeOf},
-    TestID -> "DefineTensor-DerivativeOf-HigherRank-Stops"
+    {ParseVar::EDerivativeOf},
+    TestID -> "Relation-DerivativeOf-HigherRank-Stops"
   ]
 ];
 
@@ -489,13 +574,13 @@ AppendTo[$AllTests,
       ]
     },
     {$Failed, $Failed},
-    {DefineTensor::ETimeDerivativeOf, DefineTensor::ETimeDerivativeOf},
-    TestID -> "DefineTensor-TimeDerivativeOf-OtherRank-Stops"
+    {ParseVar::ETimeDerivativeOf, ParseVar::ETimeDerivativeOf},
+    TestID -> "Relation-TimeDerivativeOf-OtherRank-Stops"
   ]
 ];
 
 (* ========================================= *)
-(* Test: DefineTensor - a relation gives the variable its shape *)
+(* Test: a relation gives the variable its shape *)
 (* ========================================= *)
 
 AppendTo[$AllTests,
@@ -511,7 +596,7 @@ AppendTo[$AllTests,
     ];
     DeclaredVariable[#]["Pairs"]& /@ {varShpDVec, varShpDSym, varShpDDScalar, varShpDDVec, varShpDDSym, varShpDtSym},
     {{}, {{2, 3, 1}}, {{1, 2, 1}}, {{1, 2, 1}}, {{1, 2, 1}, {3, 4, 1}}, {{1, 2, 1}}},
-    TestID -> "DefineTensor-Relation-GivesTheSymmetry"
+    TestID -> "Relation-GivesTheSymmetry"
   ]
 ];
 
@@ -523,7 +608,7 @@ AppendTo[$AllTests,
       KeyExistsQ[DeclaredVariable[varRelSym], "Order"]
     },
     {{1, 1, 2, 2, 2, 0}, False},
-    TestID -> "DefineTensor-Relation-GivesTheOrder"
+    TestID -> "Relation-GivesTheOrder"
   ]
 ];
 
@@ -538,7 +623,7 @@ AppendTo[$AllTests,
       DeclaredVariable[varShpDSym]["Pairs"] === DeclaredVariable[varRelDSym]["Pairs"]
     },
     {varShpDSym[-k, -i, -j], varShpDDSym[-l, -m, -i, -j], varShpDtSym[-i, -j], True, True},
-    TestID -> "DefineTensor-Relation-SymmetryReachesXAct"
+    TestID -> "Relation-SymmetryReachesXAct"
   ]
 ];
 
@@ -553,8 +638,8 @@ AppendTo[$AllTests,
       DeclaredVariable[varShpBad1]
     },
     {$Failed, $Failed, {False, False}, Missing["NotDeclared", varShpBad1]},
-    {DefineTensor::ESymmetry, DefineTensor::ESymmetry},
-    TestID -> "DefineTensor-DerivativeOf-OtherSymmetry-Stops"
+    {ParseVar::ESymmetry, ParseVar::ESymmetry},
+    TestID -> "Relation-DerivativeOf-OtherSymmetry-Stops"
   ]
 ];
 
@@ -567,8 +652,8 @@ AppendTo[$AllTests,
       xTensorQ /@ {varShpBad3, varShpBad4}
     },
     {$Failed, $Failed, {False, False}},
-    {DefineTensor::ESymmetry, DefineTensor::ESymmetry},
-    TestID -> "DefineTensor-Relation-OtherSymmetry-Stops"
+    {ParseVar::ESymmetry, ParseVar::ESymmetry},
+    TestID -> "Relation-OtherSymmetry-Stops"
   ]
 ];
 
@@ -581,8 +666,8 @@ AppendTo[$AllTests,
       xTensorQ /@ {varShpDown, varShpLetter}
     },
     {$Failed, $Failed, {False, False}},
-    {DefineTensor::ESlots, DefineTensor::ESlots},
-    TestID -> "DefineTensor-DerivativeOf-OtherSlots-Stops"
+    {ParseVar::ESlots, ParseVar::ESlots},
+    TestID -> "Relation-DerivativeOf-OtherSlots-Stops"
   ]
 ];
 
@@ -594,8 +679,8 @@ AppendTo[$AllTests,
       xTensorQ[varShpDtDown]
     },
     {$Failed, False},
-    {DefineTensor::ESlots},
-    TestID -> "DefineTensor-TimeDerivativeOf-OtherSlots-Stops"
+    {ParseVar::ESlots},
+    TestID -> "Relation-TimeDerivativeOf-OtherSlots-Stops"
   ]
 ];
 
@@ -607,8 +692,8 @@ AppendTo[$AllTests,
       xTensorQ[varShpD3]
     },
     {$Failed, False},
-    {DefineTensor::EDerivativeOf},
-    TestID -> "DefineTensor-DerivativeOf-Order3-Stops"
+    {ParseVar::EDerivativeOf},
+    TestID -> "Relation-DerivativeOf-Order3-Stops"
   ]
 ];
 

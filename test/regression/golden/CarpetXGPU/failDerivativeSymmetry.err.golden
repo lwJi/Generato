@@ -1,1 +1,1 @@
-DefineTensor::ESymmetry: dgamt declares DerivativeOf -> gamt and states a symmetry the relation does not give it. Leave the symmetry out: derivative indices commute, and the indices after them have the symmetry of gamt.
+ParseVar::ESymmetry: dgamt declares DerivativeOf -> gamt and states a symmetry the relation does not give it. Leave the symmetry out: derivative indices commute, and the indices after them have the symmetry of gamt.

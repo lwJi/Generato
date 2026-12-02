@@ -110,7 +110,7 @@ VariableRecord[head_Symbol] :=
   ];
 
 VariableRecord[var_] :=
-  VariableRecord[ParseVar[var]["Head"]];
+  VariableRecord[VarHead[var]];
 
 VariableRecord::EUnbound = "Variable `1` is not bound. Bind it with GridTensors, TileTensors or TempTensors before it is used.";
 
@@ -217,26 +217,26 @@ ZeroValuedQ[variable_Association, indices_List] :=
   without being declared again, and the record the declaration wrote stands.
   The var is the spec the declaration was given, as DefTensors returned it;
   one that states the variable differently stops the run, since the two
-  could not both be true. The record a declaration stores has the shape its
-  relation gives it (RelationShape in Variable.wl), so the var is given the
-  same shape before the two are compared: a derivative states the same
-  variable with its symmetry spelled out or left out. A variable is bound
-  once.
+  could not both be true. ParseVar gives a var the one record it has, so the
+  two are compared as they are: a derivative states the same variable with
+  its symmetry spelled out or left out. A variable is bound once.
+  The var names its variable by its head (VarHead in Variable.wl), and the
+  declaration is asked for before a record is built of the var: a bound
+  variable bound again stops at EBound, whatever else the var states.
   A head that is a tensor and has no record was defined outside Generato:
   DefineTensor stops at it.
 *)
 DeclaredForBinding[binding_Symbol, var_] :=
-  Module[{variable = ParseVar[var], declared},
-    declared = DeclaredVariable[variable["Head"]];
+  With[{declared = DeclaredVariable[VarHead[var]]},
     Which[
       MissingQ[declared],
-        DefineTensor[variable]
+        DefineTensor[var]
       ,
       BoundQ[declared],
-        Stop[MessageName[binding, "EBound"], variable["Head"], declared["Storage"]]
+        Stop[MessageName[binding, "EBound"], declared["Head"], declared["Storage"]]
       ,
-      declared =!= RelationShape[variable],
-        Stop[MessageName[binding, "EDeclared"], variable["Head"], var]
+      declared =!= ParseVar[var],
+        Stop[MessageName[binding, "EDeclared"], declared["Head"], var]
       ,
       True,
         declared
@@ -248,7 +248,7 @@ DeclaredForBinding[binding_Symbol, var_] :=
   each as its index tuple and how it splits. indices are the index tuples of
   its components, as the one enumeration gives them.
   A variable that declares no relation has its index tuples and no split.
-  One that declares a relation has the shape of a product (RelationShape in
+  One that declares a relation has the shape of a product (ParseVar in
   Variable.wl): its "Order" leading slots are the direction, and the slots
   after them are those of the variable it names, with its symmetry. The
   enumeration runs the first slot slowest, so the tuples come as one block
