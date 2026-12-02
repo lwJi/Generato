@@ -25,9 +25,9 @@ flowchart TB
   module -- "DefTensors" --> variable
   driver -- "GeneratoFailure" --> failure
   stencil -- "GetQuietMode" --> context
-  program -- "Stop, GeneratoFailure" --> failure
+  program -- "Stop" --> failure
   program -- "GetConfiguration, PrintVerbose, GetQuietMode" --> context
-  program -- "VarHead, DeclaredVariable, BoundQ, BaseRecord, BoundValues" --> variable
+  program -- "ParseVar, VarHead, VarProblem, DeclaredVariable, BoundQ, BaseRecord, BoundValues" --> variable
   program -- "FindComponent" --> component
   program -- "EquationSetQ, SuffixName, NonCParts, ComputeRHSValue" --> equation
   program -- "ResolveBackend, AcceptedModes, Render, FormatterProblem" --> backend
@@ -69,7 +69,7 @@ flowchart LR
   backend -- "2 Get" --> codes
   codes -- "2 DefineBackend" --> backend
   program -- "3 AcceptedModes, FormatterProblem" --> backend
-  program -- "3 VarHead, DeclaredVariable, BoundQ, BaseRecord" --> variable
+  program -- "3 VarProblem, VarHead, DeclaredVariable, BoundQ, BaseRecord" --> variable
   program -- "3 FindComponent" --> component
   program -- "3 EquationSetQ" --> equation
   program -- "4 GetConfiguration" --> context
@@ -96,7 +96,7 @@ New code goes in the file that owns what it works on. Under a file are the state
 - `Context.wl`: the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.
   - keeps `$CurrentContext`, written by `defineConfig` and read by `defineConfig` and `GetConfiguration`
   - keeps `$Resets`, written by `defineConfig` and read by `ResetContext`
-- `Variable.wl`: declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.
+- `Variable.wl`: declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record, and whether a var is a var spec is an answer (`VarProblem`) that `VarHead` and `ParseVar` stop at; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.
   - keeps `$Variables`, written by `RecordBinding` and `DefineTensor` and read by `DeclaredVariable` and `BoundValues`
   - builds the variable record, one per declared variable: `ParseVar` writes `"Head"`, `"Name"`, `"Slots"`, `"Spatial"`, `"Pairs"`, `"PrintAs"`, `"Relation"`, `"Base"` and `"Order"`; `RecordBinding` writes `"Storage"`, `"Chart"` and `"Components"`
   - gives xAct the tensor of a variable: `DefTensor`, called by `DefineTensor`

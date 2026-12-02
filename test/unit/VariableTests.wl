@@ -178,6 +178,34 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* whether a var is a var spec is an answer: the tag and the arguments of the message VarHead and ParseVar stop with, *)
+    (* the first thing that keeps it from being one, or None. Nothing stops, and no message is issued *)
+    {
+      VarProblem[{varTestHead[-k, -i, -j], Symmetric[{-i, -j}], PrintAs -> "h"}],
+      VarProblem[{DerivativeOf -> varTestNever, varTestHead[-k]}],
+      VarProblem[varTestHead],
+      VarProblem[{varTestHead[-i], 3}],
+      VarProblem[{varTestHead[-i], PrintAs -> 3}],
+      VarProblem[{varTestHead[-i], varTestOther[-i]}],
+      VarProblem[{varTestHead[-a, -b, -c, -d, -e]}],
+      VarProblem[{varTestHead[-i], Symmetric[{-i, -j}]}]
+    },
+    {
+      None,
+      None,
+      {"EShape", varTestHead},
+      {"EVar", 3, {varTestHead[-i], 3}},
+      {"EKey", PrintAs -> 3, {varTestHead[-i], PrintAs -> 3}},
+      {"EShape", {varTestHead[-i], varTestOther[-i]}},
+      {"ERank", varTestHead[-a, -b, -c, -d, -e], 5},
+      {"ESymmetryType", Symmetric[{-i, -j}], varTestHead[-i]}
+    },
+    TestID -> "VarProblem-IsAnAnswer"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* a relation names a variable by its head *)
     Catch[
       ParseVar[{varTestD[-k], DerivativeOf -> "varTestBase"}];

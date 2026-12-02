@@ -103,8 +103,8 @@ AppendTo[$AllTests,
     ResetContext[];
     {
       RHSOf[eqnTestU, "Joined"] === RHSOf[eqnTestUJoined],
-      ToString[ComputeRHSValue[testCart, eqnTestU[{1, testCart}], "Joined", True, {}], InputForm],
-      ToString[ComputeRHSValue[testCart, eqnTestUJoined[{1, testCart}], "", True, {}], InputForm]
+      ToString[ComputeRHSValue[testCart, eqnTestU[{1, testCart}], "Joined", True], InputForm],
+      ToString[ComputeRHSValue[testCart, eqnTestUJoined[{1, testCart}], "", True], InputForm]
     },
     {False, "2*eqnTestR1", "3*eqnTestR1"},
     TestID -> "SetEQN-SuffixNameAndHeadDoNotCollide"
@@ -150,16 +150,15 @@ SetEQNDelayed[{SuffixName -> "delayed"}, eqnTestR[i_], If[i[[1]] == 1, 0, eqnTes
 AppendTo[$AllTests,
   VerificationTest[
     (* the right-hand side of one component, as values: the suffix name selects the equation, *)
-    (* a delayed one is evaluated for the component, and the replace rules are applied last *)
+    (* and a delayed one is evaluated for the component *)
     ResetContext[];
     ToString[#, InputForm]& /@ {
-      ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "", True, {}],
-      ComputeRHSValue[testCart, eqnTestR[{2, testCart}], "alt", True, {}],
-      ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "delayed", True, {}],
-      ComputeRHSValue[testCart, eqnTestR[{3, testCart}], "delayed", True, {}],
-      ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "", True, {eqnTestU1 -> eqnTestRenamed}]
+      ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "", True],
+      ComputeRHSValue[testCart, eqnTestR[{2, testCart}], "alt", True],
+      ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "delayed", True],
+      ComputeRHSValue[testCart, eqnTestR[{3, testCart}], "delayed", True]
     },
-    {"2*eqnTestU1", "3*eqnTestU2", "0", "eqnTestU3", "2*eqnTestRenamed"},
+    {"2*eqnTestU1", "3*eqnTestU2", "0", "eqnTestU3"},
     TestID -> "ComputeRHSValue-OneComponent"
   ]
 ];
@@ -174,10 +173,10 @@ AppendTo[$AllTests,
     (* variable no equation is set for are answers, and nothing is evaluated for them *)
     ResetContext[];
     {
-      ToString[ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "trig", True, {}], InputForm],
-      FreeQ[ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "trig", False, {}], Sin],
-      ComputeRHSValue[testCart, eqnTestR[{2, testCart}], "first", True, {}],
-      ComputeRHSValue[testCart, eqnTestNone[{1, testCart}], "", True, {}]
+      ToString[ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "trig", True], InputForm],
+      FreeQ[ComputeRHSValue[testCart, eqnTestR[{1, testCart}], "trig", False], Sin],
+      ComputeRHSValue[testCart, eqnTestR[{2, testCart}], "first", True],
+      ComputeRHSValue[testCart, eqnTestNone[{1, testCart}], "", True]
     },
     {"eqnTestU1", False, Missing["NoRule"], Missing["NoEquation", {eqnTestNone, ""}]},
     TestID -> "ComputeRHSValue-NoRuleAndNoEquationAreAnswers"

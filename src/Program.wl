@@ -22,7 +22,7 @@ Generate::usage = "Generate[backend, file, program] writes file: the program, re
 
 LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
 
-StoreStatement::usage = "StoreStatement[config, mode, suffix, coordinate, variable, component, extrareplacerules] returns the Store statement of one component, with the right-hand side of the equation set under the suffix name suffix, evaluated in the chart coordinate. A node gives the \"Chart\" of the variable record.";
+StoreStatement::usage = "StoreStatement[config, node, variable, component] returns the Store statement of one component. node is a bound Store node, read for its \"Mode\", \"Suffix\" and \"Rules\": the right-hand side is that of the equation set under the suffix name, evaluated in the \"Chart\" of the variable record, and the rules are applied to it and to what the equation assigns to.";
 
 SetMainPrint::usage = "SetMainPrint was removed, and a call of it stops the run. Pass the program as a list to Generate.";
 
@@ -126,10 +126,16 @@ SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
   A statement is self-contained: it carries the records and a copy of the
   user configuration, and a Store its evaluated right-hand side, so the
   formatter that gets it reads nothing else. Whether a right-hand side is
-  simplified is a key of that configuration, read here and handed on. The replace rules are applied
-  to the right-hand side and to what the equation assigns to, the "Expr" of
-  the statement's copy of the component record; the "Name" a declaration
-  prints is not rewritten.
+  simplified is a key of that configuration, read here and handed on.
+
+  A Store statement is made of the bound node and one component of one of
+  its variables. The node says which equation, by its suffix name, and the
+  record of the variable in which chart. The replace rules of the node are
+  applied here and nowhere else, to both sides: to the right-hand side as
+  the equation gave it, and to what the equation assigns to, the "Expr" of
+  the statement's copy of the component record. The "Name" a declaration
+  prints is not rewritten, and neither is an answer that is no right-hand
+  side, a Missing (ComputeRHSValue in Equation.wl).
 *)
 LoadStatement[config_Association, mode_String, variable_Association, component_Association] :=
   <|
@@ -141,16 +147,22 @@ LoadStatement[config_Association, mode_String, variable_Association, component_A
     "Config" -> config
   |>;
 
-StoreStatement[config_Association, mode_String, suffix_String, coordinate_, variable_Association, component_Association, extrareplacerules_] :=
-  <|
-    "Kind" -> "Store",
-    "Mode" -> mode,
-    "Variable" -> variable,
-    "Component" -> MapAt[ReplaceAll[extrareplacerules], component, "Expr"],
-    "Base" -> BaseRecord[variable],
-    "RHS" -> ComputeRHSValue[coordinate, component["Comp"], suffix, config["SimplifyEquation"], extrareplacerules],
-    "Config" -> config
-  |>;
+StoreStatement[config_Association, node_Association, variable_Association, component_Association] :=
+  With[{rewrite = ReplaceAll[node["Rules"]]},
+    <|
+      "Kind" -> "Store",
+      "Mode" -> node["Mode"],
+      "Variable" -> variable,
+      "Component" -> MapAt[rewrite, component, "Expr"],
+      "Base" -> BaseRecord[variable],
+      "RHS" ->
+        Replace[
+          ComputeRHSValue[variable["Chart"], component["Comp"], node["Suffix"], config["SimplifyEquation"]],
+          value : Except[_Missing] :> rewrite[value]
+        ],
+      "Config" -> config
+    |>
+  ];
 
 Protect[LoadStatement, StoreStatement];
 
@@ -168,10 +180,6 @@ Protect[LoadStatement, StoreStatement];
   program, counted from 1. A node may have several problems, and one per
   variable of its varlist.
 *)
-
-(* The head a var spec names (VarHead in Variable.wl), or $Failed if it is not a var spec *)
-NamedHead[var_] :=
-  Quiet[Catch[VarHead[var], GeneratoFailure]];
 
 (*
   Whether a head is a variable that is declared and not bound. Such a
@@ -210,15 +218,31 @@ ParseNode[_] :=
   components. One component names its variable by its head too, and must be
   one of its independent components: the mirror of a symmetric pair is
   none, and neither is the tensor with its abstract indices.
+
+  Whether a var is a var spec is asked of Variable.wl, which answers
+  (VarProblem) and stops nothing, like every other question of the check.
+  The answer is the message ParseVar would stop with, so the problem says
+  it: its text is that of ParseVar, with each argument cut short.
 *)
+VarProblemText[tag_String, arguments___] :=
+  ToString[StringForm[MessageName[ParseVar, tag], Sequence @@ (ShortText /@ {arguments})]];
+
 Subjects[varlist_List] :=
   Function[var,
-    With[{head = NamedHead[var]},
-      Which[
-        head === $Failed, Problem["EVar", ShortText[var]],
-        !BoundQ[DeclaredVariable[head]], Problem["EUnbound", head],
-        True, {DeclaredVariable[head], DeclaredVariable[head]["Components"]}
-      ]
+    Replace[
+      VarProblem[var]
+      ,
+      {
+        {tag_String, arguments___} :> Problem["EVar", ShortText[var], VarProblemText[tag, arguments]],
+        None :>
+          With[{variable = DeclaredVariable[VarHead[var]]},
+            If[BoundQ[variable],
+              {variable, variable["Components"]}
+              ,
+              Problem["EUnbound", VarHead[var]]
+            ]
+          ]
+      }
     ]
   ] /@ varlist;
 
@@ -333,7 +357,7 @@ ComponentStatement[config_Association, values_Association, node_Association, var
   If[node["Kind"] === "Load",
     LoadStatement[config, node["Mode"], variable, component]
     ,
-    With[{statement = StoreStatement[config, node["Mode"], node["Suffix"], variable["Chart"], variable, component, node["Rules"]]},
+    With[{statement = StoreStatement[config, node, variable, component]},
       Replace[
         NonCParts[statement["RHS"], values]
         ,
@@ -397,7 +421,7 @@ Generate::EArguments = "Generate takes the name of a backend, the name of the ou
 
 Generate::ENode = "Node `1`: `2` is not a part of a program. A program is made of lines of text, Load[varlist, mode] and Store[varlist, mode] nodes, and lists of these. A node takes one component in place of a varlist. Load takes no option; Store takes SuffixName, a string, and ExtraReplaceRules, a list of rules.";
 
-Generate::EVar = "Node `1`: `2` is not a var spec. A node takes a varlist as GridTensors, TileTensors or TempTensors returned it, or a part of one, or one component that is not in a list.";
+Generate::EVar = "Node `1`: `2` is not a var spec: `3` A node takes a varlist as GridTensors, TileTensors or TempTensors returned it, or a part of one, or one component that is not in a list.";
 
 Generate::EComponent = "Node `1`: `2` is not an independent component of the bound variable `3`. A component is written in xAct's notation, with a number and a chart on each slot, and the mirror of a symmetric pair is not independent.";
 
