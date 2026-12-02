@@ -194,6 +194,42 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* a configuration without a key Emit reads is another shape: the text would not be a string, and would be written as it is *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_keys.hxx"}];
+    (* a run that failed here left the file, and it is not what this run wrote *)
+    If[FileExistsQ[tempFile], DeleteFile[tempFile]];
+    Function[emitConfig,
+      {
+        Catch[Emit[tempFile, {"// x"}, emitConfig]; "NoThrow", GeneratoFailure],
+        FileExistsQ[tempFile]
+      }
+    ] /@ {<||>, KeyDrop[GetConfiguration[], "QuietMode"]},
+    {{$Failed, False}, {$Failed, False}},
+    {Emit::EArguments, Emit::EArguments},
+    TestID -> "Emit-StopsAtAConfigurationWithoutItsKeys"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a line that is not a string is another shape: it would be turned into text with no message *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_lines.hxx"}];
+    (* a run that failed here left the file, and it is not what this run wrote *)
+    If[FileExistsQ[tempFile], DeleteFile[tempFile]];
+    {
+      Catch[Emit[tempFile, {"// x", {"// nested"}}, GetConfiguration[]]; "NoThrow", GeneratoFailure],
+      FileExistsQ[tempFile]
+    },
+    {$Failed, False},
+    {Emit::EArguments},
+    TestID -> "Emit-StopsAtALineThatIsNotAString"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* the mark Driver.wl knows a generated file by is the start of the second line Emit writes, with the date and without it *)
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_mark.hxx"}];

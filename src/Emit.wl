@@ -12,7 +12,7 @@ If[!GetQuietMode[],
   System`Print["------------------------------------------------------------"];
 ];
 
-Emit::usage = "Emit[filename, lines, config] writes the file once: the header, the lines and the footer, with the whitespace that ends a line removed. config is the user configuration, read for \"HeaderGuard\", \"PrintDate\" and \"QuietMode\". It returns filename, and stops the run if the file cannot be opened. Nothing else writes output, so a file exists only when its last line has been built.";
+Emit::usage = "Emit[filename, lines, config] writes the file once: the header, the lines and the footer, with the whitespace that ends a line removed. lines is a list of strings, and config is the user configuration, as GetConfiguration[] returns it, read for \"HeaderGuard\", \"PrintDate\" and \"QuietMode\". It returns filename, and stops the run if the file cannot be opened or the call has another shape. Nothing else writes output, so a file exists only when its last line has been built.";
 
 Begin["`Private`"];
 
@@ -63,9 +63,15 @@ FileText[name_String, lines_List, config_Association] :=
   lines are being built writes nothing. A file that cannot be opened stops
   the run: left unchecked, the script would run to its end, write nothing
   and report success. The configuration is the copy Generate hands on, so no
-  key is read a second time.
+  key is read a second time. The pattern says what can be written: lines
+  that are strings and a configuration that holds the three keys read here,
+  so the text is a string before the file is opened.
 *)
-Emit[outputfile_String, lines_List, config_Association] :=
+Emit[
+  outputfile_String,
+  lines : {___String},
+  config : KeyValuePattern[{"HeaderGuard" -> True | False, "PrintDate" -> True | False, "QuietMode" -> True | False}]
+] :=
   Module[{text = FileText[FileNameTake[outputfile], lines, config], quiet = config["QuietMode"], stream},
     If[!quiet,
       System`Print["Writing to \"", outputfile, "\"...\n"]
@@ -85,13 +91,18 @@ Emit[outputfile_String, lines_List, config_Association] :=
     outputfile
   ];
 
-(* Left undefined, a call of another shape would be inert: the script would run to its end, write nothing and report success *)
+(*
+  Left undefined, a call of another shape would be inert: the script would
+  run to its end, write nothing and report success. A configuration without
+  its keys is another shape too: its text would not be a string, and would
+  be written as it is.
+*)
 Emit[arguments___] :=
   Stop[Emit::EArguments, StringTake[ToString[{arguments}, InputForm], UpTo[200]]];
 
 Emit::EOpen = "The output file \"`1`\" cannot be opened for writing. Nothing was written.";
 
-Emit::EArguments = "Emit takes the name of the output file, its lines and the user configuration: Emit[filename, lines, config]. It was given the arguments `1`.";
+Emit::EArguments = "Emit takes the name of the output file, its lines, a list of strings, and the user configuration, as GetConfiguration[] returns it: Emit[filename, lines, config]. It was given the arguments `1`.";
 
 Protect[Emit];
 
