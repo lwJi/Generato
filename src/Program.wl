@@ -125,7 +125,8 @@ SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
 
   A statement is self-contained: it carries the records and a copy of the
   user configuration, and a Store its evaluated right-hand side, so the
-  formatter that gets it reads nothing else. The replace rules are applied
+  formatter that gets it reads nothing else. Whether a right-hand side is
+  simplified is a key of that configuration, read here and handed on. The replace rules are applied
   to the right-hand side and to what the equation assigns to, the "Expr" of
   the statement's copy of the component record; the "Name" a declaration
   prints is not rewritten.
@@ -147,7 +148,7 @@ StoreStatement[config_Association, mode_String, suffix_String, coordinate_, vari
     "Variable" -> variable,
     "Component" -> MapAt[ReplaceAll[extrareplacerules], component, "Expr"],
     "Base" -> BaseRecord[variable],
-    "RHS" -> ComputeRHSValue[coordinate, component["Comp"], suffix, extrareplacerules],
+    "RHS" -> ComputeRHSValue[coordinate, component["Comp"], suffix, config["SimplifyEquation"], extrareplacerules],
     "Config" -> config
   |>;
 
@@ -171,16 +172,6 @@ Protect[LoadStatement, StoreStatement];
 (* The head a var spec names (VarHead in Variable.wl), or $Failed if it is not a var spec *)
 NamedHead[var_] :=
   Quiet[Catch[VarHead[var], GeneratoFailure]];
-
-(*
-  Whether an equation is set for a head under a suffix name. SetEQN and
-  SetEQNDelayed leave a rule on the symbol RHSOf names for the two
-  (SetEQNDetail in Equation.wl), so the question is asked of that symbol. It is
-  asked per variable: a component that no rule matches is found when the
-  equation is evaluated.
-*)
-EquationSetQ[head_Symbol, suffix_String] :=
-  DownValues[Evaluate[RHSOf[head, suffix]]] =!= {};
 
 (*
   Whether a head is a variable that is declared and not bound. Such a
@@ -245,7 +236,9 @@ Subjects[comp_] :=
 (*
   The problems of one variable of a node: the backend can format it
   (FormatterProblem in Backend.wl, which is also what Render stops at), and
-  a Store has an equation.
+  a Store has an equation (EquationSetQ in Equation.wl). That is asked per
+  variable: a component that no rule of the equation matches is found when
+  the equation is evaluated.
 *)
 SubjectProblems[table_Association, node_Association, modeknown_, Problem[problem__]] :=
   {{problem}};
@@ -320,10 +313,10 @@ ReportProblems[problems_List] :=
   values, the C expressions of the components of the bound variables
   (BoundValues in Variable.wl), which like the configuration are read once.
 
-  What the guard finds is told apart once, by its head, for the message:
-  - the symbol RHSOf names. The variable has an equation and no rule of it
-    matches the component, so the right-hand side evaluated to itself,
-    that symbol applied to the component (Generate::ENoRule);
+  What the guard finds is told apart once, for the message:
+  - Missing["NoRule"], which is what ComputeRHSValue answers where the
+    variable has an equation and no rule of it matches the component
+    (Generate::ENoRule);
   - a variable that is declared and not bound, whose components have no
     value (Generate::EUnboundRead, which names the binding that is
     missing);
@@ -348,7 +341,7 @@ ComponentStatement[config_Association, values_Association, node_Association, var
           {} :> statement,
           {part_, ___} :>
             Which[
-              Head[part] === RHSOf[variable["Head"], node["Suffix"]],
+              part === Missing["NoRule"],
                 Stop[Generate::ENoRule, node["Position"], ShortText[component["Comp"]], variable["Head"], SuffixText[node["Suffix"]]]
               ,
               DeclaredUnboundQ[Head[part]],

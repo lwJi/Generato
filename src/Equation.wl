@@ -1,6 +1,6 @@
 (* ::Package:: *)
 
-(* Generato`Equation`, an equation is set on a tensor with SetEQN, and its right-hand side is evaluated for one component *)
+(* Generato`Equation`, the store of the equations: one is set with SetEQN, asked for with EquationSetQ, and its right-hand side is evaluated for one component *)
 
 (* (c) Liwei Ji, 01/2024 *)
 
@@ -12,206 +12,186 @@ If[!GetQuietMode[],
   System`Print["------------------------------------------------------------"];
 ];
 
-IsDefined::usage = "IsDefined[term] returns True if a right-hand side as a script writes it holds only what is defined: a tensor, a covariant derivative, a real number, a constant symbol, and a function the kernel marks NumericFunction of these. It is False otherwise, with a message that names the first term that is not.";
+UndefinedParts::usage = "UndefinedParts[rhs] returns the parts of a right-hand side as a script writes it that are not defined, each the outermost expression that is none. Defined is a tensor, a covariant derivative, a real number, a constant symbol, and a function the kernel marks NumericFunction of these. It returns {} if all of the right-hand side is defined.";
 
 IndexType::usage = "IndexType[compindexlist, indextype] returns True if the second component index satisfies indextype.";
 
-IndexType3D::usage = "IndexType3D[compindexlist, indextype] returns True if the second component index satisfies indextype and is a 3D index.";
+RHSOf::usage = "RHSOf[head] returns the symbol that holds the rules of the equation set for the tensor head, so RHSOf[head][indices] is its right-hand side on those indices.\nRHSOf[head, suffix] returns the one of the equation set under the suffix name suffix.\nIt returns Missing[\"NoEquation\", {head, suffix}] if none is set.";
 
-RHSOf::usage = "RHSOf[var] returns the symbol var$RHS.\nRHSOf[var, suffix] returns the symbol varsuffix$RHS.";
+EquationSetQ::usage = "EquationSetQ[head, suffix] returns True if SetEQN or SetEQNDelayed set an equation for the tensor head under the suffix name suffix, \"\" for an equation set without one.";
 
-SetEQN::usage = "SetEQN[var, varrhs] assigns varrhs to var$RHS using IndexSet.\nSetEQN[{CheckRHS->bool, SuffixName->suffix}, var, varrhs] assigns with options.";
+SetEQN::usage = "SetEQN[var, varrhs] sets the equation of var: the right-hand side varrhs, on the index patterns of var, as IndexSet reads them.\nSetEQN[{CheckRHS->bool, SuffixName->suffix}, var, varrhs] sets it with options.";
 
 CheckRHS::usage = "CheckRHS is an option for SetEQN that specifies whether to verify all terms in the right-hand side are defined.";
 
-SuffixName::usage = "SuffixName -> suffix, an option of SetEQN and SetEQNDelayed, names the equation that is set, so a variable may have several. As an option of Store it selects which of them is written: the one set under the same SuffixName. The default is the equation set without one.";
+SuffixName::usage = "SuffixName -> suffix, an option of SetEQN and SetEQNDelayed, names the equation that is set, so a variable may have several. suffix is a string. As an option of Store it selects which of them is written: the one set under the same SuffixName. The default is \"\", the equation set without one.";
 
-SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] assigns varrhs to var$RHS using IndexSetDelayed.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] assigns with a suffix.";
+SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] sets the equation of var with its right-hand side held, as IndexSetDelayed reads it: varrhs is evaluated for each component.\nSetEQNDelayed[{SuffixName->suffix}, var, varrhs] sets it under a suffix name.";
 
 NonCParts::usage = "NonCParts[rhs, values] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none. C code is a value, one of the keys of values, which are the C expressions binding gave the components of the bound variables (BoundValues[]), a real number, a constant symbol, one DefConstantSymbol declared or one the kernel marks Constant, such as Pi, and a function the kernel marks NumericFunction of these. Anything else is returned: a tensor that was given no value, wU[{1, cart}], uU[j] or wS[], a derivative, CD[{1, -cart}][phi], an expression that was left unevaluated, If[c > 0, a, b], a symbol nothing declared, Null, $Failed or a name that was mistyped, and a function that is not numeric. A part a list would not keep, Nothing, is returned held, as HoldForm[Nothing]. It returns {} if all of the right-hand side is C code.";
 
-ComputeRHSValue::usage = "ComputeRHSValue[coordinate, compname, suffix, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one.";
+ComputeRHSValue::usage = "ComputeRHSValue[coordinate, component, suffix, simplify, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one. simplify, True or False, says whether the value is simplified. It returns Missing[\"NoRule\"] if no rule of the equation matches the component, and Missing[\"NoEquation\", {head, suffix}] if no equation is set.";
 
 TestEQN::usage = "TestEQN[bool, label] prints 'SUCCEED' if bool is True, otherwise stops the run with the message TestEQN::EFailed.";
 
 Begin["`Private`"];
-
-(*
-  IsDefined - whether a right-hand side as a script writes it holds only
-  what is defined. It is the question NonCParts asks of an evaluated
-  right-hand side, asked before the evaluation: the grammar is the same one
-  (OpenParts below), and only what stands for a tensor differs. Here it is
-  the tensor itself, a head xAct knows on any indices, or a covariant
-  derivative; there it is the value binding gave a component.
-  False is the answer, not a failure of generation: SetEQN reads it and
-  stops with its own message. The message here names the first term that is
-  not defined.
-*)
-TensorTermQ[term_] :=
-  xTensorQ[Head[term]] || CovDQ[Head[Head[term]]];
-
-IsDefined[term_] :=
-  With[{open = OpenParts[term, TensorTermQ]},
-    If[open =!= {},
-      Message[IsDefined::ETerm, First[open]]
-    ];
-    open === {}
-  ];
-
-IsDefined::ETerm = "The term '`1`' is not defined!";
-
-Protect[IsDefined];
 
 IndexType[compindexlist_?ListQ, indextype_] :=
   indextype[compindexlist[[2]]];
 
 Protect[IndexType];
 
-IndexType3D[compindexlist_?ListQ, indextype_] :=
-  indextype[compindexlist[[2]]] && (compindexlist[[1]] > 0);
+(*
+  The store: {head, suffix name} -> the symbol that holds the rules of the
+  equation, one per equation that is set. It is private to this file, and
+  SetRules is its one writer.
 
-Protect[IndexType3D];
+  An equation is rules of xAct: IndexSet turns the indices of a left-hand
+  side into patterns and writes one rule per call, so an equation may be
+  set in several calls, each on a pattern of its own. xAct writes them on
+  the head of the left-hand side. That head is not the tensor: a tensor
+  with rules of its own would evaluate wherever it is written. So each
+  equation gets a symbol nothing else names, made here once, and the
+  left-hand side is handed to xAct on it.
+    SetEQN[{SuffixName -> "alt"}, rU[i_], 3 uU[i]]
+    $Equations[{rU, "alt"}]  ->  rU$RHS12, with rU$RHS12[i_] :> 3 uU[i]
+  The symbol is found by its key and never by its name, which says the head
+  only for whoever reads it in a message: two equations cannot share one,
+  and it does not matter in which context an equation was set.
 
-RHSOf[var__] :=
-  Module[{arglist = List[var]},
-    Switch[Length[arglist],
-      1,
-        ToExpression[ToString[var] <> "$RHS"]
-      ,
-      2,
-        ToExpression[ToString[arglist[[1]]] <> ToString[arglist[[2]]] <> "$RHS"]
-      ,
-      _,
-        Stop[RHSOf::Eargs, Length[arglist]]
-    ]
-  ];
+  What is asked of the store is asked here: whether an equation is set
+  (EquationSetQ), its symbol (RHSOf), and the right-hand side of one
+  component (ComputeRHSValue). No other file reads a rule.
+*)
+$Equations = <||>;
 
-RHSOf::Eargs = "`1` arguments unsupported yet!";
+RHSOf[head_Symbol, suffix_String : ""] :=
+  Lookup[$Equations, Key[{head, suffix}], Missing["NoEquation", {head, suffix}]];
+
+(* Left undefined, a call of another shape would be inert, and what is read of it would be RHSOf itself *)
+RHSOf[arguments___] :=
+  Stop[RHSOf::EArguments, {arguments}];
+
+RHSOf::EArguments = "RHSOf takes the head of a tensor and, after it, a suffix name that is a string. It was given the arguments `1`.";
 
 Protect[RHSOf];
 
-(* Replace -x with x for free indexes in eqs, to support patterns like {1, -cart} *)
+EquationSetQ[head_Symbol, suffix_String] :=
+  KeyExistsQ[$Equations, {head, suffix}];
 
-AdjustEQNIndexes[var_, varrhs_] :=
-  Module[{var0, varrhs0, idxname},
-    varrhs0 = varrhs;
-    (* replace -x_ with x_ for free indexes in varrhs *)
-    Do[
-      If[Head[var[[idx]]] === Times && var[[idx]][[1]] === -1, (* arguments start with '-' *)
-        (* get x from x_ from -x_ *)
-        idxname = var[[idx]][[2]][[1]];
-        (* replace -x with x in varrhs *)
-        varrhs0 = varrhs0 /. {-idxname -> idxname}
-      ]
-      ,
-      {idx, 1, Length[var]}
-    ];
-    (* replace -x_ with x_ in var *)
-    var0 = var /. var[[0]][indices__] :> var[[0]] @@ Map[Replace[#, -x_ :> x]&, {indices}];
-    Return[{var0, varrhs0}]
+Protect[EquationSetQ];
+
+(* A symbol nothing else names, in a context of its own *)
+NewRHSSymbol[head_Symbol] :=
+  Block[{$Context = "Generato`Equation`Rules`"},
+    Unique[SymbolName[head] <> "$RHS"]
   ];
-
-Protect[AdjustEQNIndexes];
-
-(* Detailed implementation of SetEQN and SetEQNDelayed *)
-
-SetEQNDetail[checkrhs_, suffix_, var_, varrhs_] :=
-  Module[{suffix0, replacetimes = 0},
-    suffix0 =
-      If[suffix === Null,
-        ""
-        ,
-        ToString[suffix]
-      ];
-    If[NumericHeadQ[Head[var]],
-      Stop[SetEQNDetail::Evar, var]
-    ];
-    If[checkrhs && !IsDefined[varrhs],
-      Stop[SetEQNDetail::Evarrhs, varrhs]
-    ];
-    ReleaseHold[Hold[IndexSet[var, varrhs]] /. {var[[0]] :> RHSOf[ToString[var[[0]]] <> suffix0] /; replacetimes++ == 0}]
-  ];
-
-SetEQNDetail::Evarrhs = "There are undefined terms in the RHS '`1`'!";
-
-SetEQNDetail::Evar = "Var '`1`' is used with IndexSet before, please use a different name!";
-
-Protect[SetEQNDetail];
-
-SetAttributes[SetEQNDelayedDetail, {HoldAll, SequenceHold}];
-
-SetEQNDelayedDetail[suffix_, var_, varrhs_] :=
-  Module[{suffix0, replacetimes = 0},
-    suffix0 =
-      If[suffix === Null,
-        ""
-        ,
-        ToString[suffix]
-      ];
-    If[NumericHeadQ[Head[var]],
-      Stop[SetEQNDelayedDetail::Evar, var]
-    ];
-    ReleaseHold[Hold[IndexSetDelayed[var, varrhs]] /. {var[[0]] :> RHSOf[ToString[var[[0]]] <> suffix0] /; replacetimes++ == 0}]
-  ];
-
-SetEQNDelayedDetail::Evar = "Var '`1`' is used with IndexSet before, please use a different name!";
-
-Protect[SetEQNDelayedDetail];
 
 (*
-  Assign var$RHS to varrhs, allowing index patterns such as {1, -cart}.
-  - Internally uses 'IndexSetDelayed'.
-  - Ensures all variables used in varrhs are defined beforehand.
-  - Verifies that the symbol used in var has not been used previously.
+  The head a left-hand side sets an equation for. The left-hand side is
+  handed over held, and is a symbol with its indices. Evaluated, it must
+  be itself: a tensor that was given rules of its own, by IndexSet, is
+  its value wherever it is written, and its head is then the operator of
+  that value.
 *)
+EquationHead[setter_Symbol, Hold[var : head_Symbol[___]]] /; !NumericHeadQ[Head[var]] :=
+  head;
 
-Options[SetEQN] = {CheckRHS -> True, SuffixName -> Null};
+EquationHead[setter_Symbol, Hold[var_]] :=
+  Stop[MessageName[setter, "EVar"], HoldForm[var]];
 
-SetEQN[OptionsPattern[], var_, varrhs_] :=
-  Module[{checkrhs, suffix},
-    {checkrhs, suffix} = OptionValue[{CheckRHS, SuffixName}];
-    (* If[allowlowerfreeindex, {var0, varrhs0} = AdjustEQNIndexes[var, varrhs]]; *)
-    SetEQNDetail[checkrhs, suffix, var, varrhs]
+(*
+  SetRules - the one writer of the store. setter is SetEQN or SetEQNDelayed,
+  for the message, and set the function of xAct that writes the rule,
+  IndexSet or IndexSetDelayed. Both sides are handed over held: the head of
+  the left-hand side is swapped for the symbol of the equation without
+  either being evaluated, and what xAct holds of them is its own matter.
+  The key is written after xAct took the rule, so an equation xAct refused
+  is not set.
+*)
+SetRules[setter_Symbol, set_Symbol, suffix_, Hold[var_], Hold[varrhs_]] :=
+  With[{head = EquationHead[setter, Hold[var]]},
+    If[!StringQ[suffix],
+      Stop[MessageName[setter, "ESuffix"], suffix]
+    ];
+    With[{symbol = Lookup[$Equations, Key[{head, suffix}], NewRHSSymbol[head]]},
+      With[{result = Replace[Hold[var], Hold[_[indices___]] :> set[symbol[indices], varrhs]]},
+        $Equations[{head, suffix}] = symbol;
+        result
+      ]
+    ]
   ];
+
+(*
+  SetEQN - sets an equation. The right-hand side is evaluated as the script
+  wrote it, and is checked before it is set: it holds only what is defined
+  (UndefinedParts), unless CheckRHS -> False says not to ask.
+*)
+Options[SetEQN] = {CheckRHS -> True, SuffixName -> ""};
+
+SetEQN[OptionsPattern[], var_, varrhs_] := (
+  If[OptionValue[CheckRHS],
+    Replace[UndefinedParts[varrhs], {term_, ___} :> Stop[SetEQN::ETerm, term, varrhs]]
+  ];
+  SetRules[SetEQN, IndexSet, OptionValue[SuffixName], Hold[var], Hold[varrhs]]
+);
+
+SetEQN::ETerm = "The term '`1`' of the right-hand side '`2`' is not defined!";
+
+SetEQN::EVar = "The left-hand side '`1`' is no tensor with its indices. A tensor that was used with IndexSet before is its value wherever it is written, please use a different name!";
+
+SetEQN::ESuffix = "SuffixName -> `1` is no string. A suffix name is a string, the one a Store selects the equation by.";
 
 Protect[SetEQN];
 
 (*
-  Delayed version of SetEQN.
+  SetEQNDelayed - sets an equation whose right-hand side is held.
   - Does not inspect 'varrhs', as it may contain unconventional or unevaluated expressions.
   - HoldAll:      prevents evaluation of arguments for symbolic manipulation.
   - SequenceHold: preserves argument structure by preventing sequence flattening.
 *)
-
 SetAttributes[SetEQNDelayed, {HoldAll, SequenceHold}];
 
-Options[SetEQNDelayed] = {SuffixName -> Null};
+Options[SetEQNDelayed] = {SuffixName -> ""};
 
 SetEQNDelayed[OptionsPattern[], var_, varrhs_] :=
-  Module[{suffix},
-    {suffix} = OptionValue[{SuffixName}];
-    SetEQNDelayedDetail[suffix, var, varrhs]
-  ];
+  SetRules[SetEQNDelayed, IndexSetDelayed, OptionValue[SuffixName], Hold[var], Hold[varrhs]];
+
+SetEQNDelayed::EVar = SetEQN::EVar;
+
+SetEQNDelayed::ESuffix = SetEQN::ESuffix;
 
 Protect[SetEQNDelayed];
 
 (*
-  ComputeRHSValue - Computes the RHS value for an equation
-  The suffix name selects which of the equations set for the variable is
-  evaluated; it is an argument, so nothing here reads a mode.
+  ComputeRHSValue - the right-hand side of one component, as values.
+  The component is handed to the rules of its equation, and what they give
+  is put in the chart, its dummies summed and its components replaced by
+  their values. The suffix name selects the equation and simplify says
+  whether the value is simplified; both are arguments, so nothing here
+  reads a mode or the configuration.
+  A component no rule matches is found here, where it is known: the symbol
+  of the equation is still the head. The answer is then Missing["NoRule"],
+  which is no C code, so the guard on a right-hand side (NonCParts below)
+  stops at it like at anything else that is none.
 *)
-ComputeRHSValue[coordinate_, compname_, suffix_String, extrareplacerules_] :=
-  Module[{rhssToValue},
-    rhssToValue =
-      (compname /. {compname[[0]] -> RHSOf[compname[[0]], suffix]}) //
-      DummyToBasis[coordinate] // TraceBasisDummy // ToValues;
-    If[GetSimplifyEquation[],
-      rhssToValue = rhssToValue // Simplify
+ComputeRHSValue[coordinate_, component_, suffix_String, simplify : True | False, extrareplacerules_] :=
+  Module[{symbol = RHSOf[Head[component], suffix], value},
+    If[MissingQ[symbol],
+      Return[symbol]
+    ];
+    value = symbol @@ component;
+    If[Head[value] === symbol,
+      Return[Missing["NoRule"]]
+    ];
+    value = value // DummyToBasis[coordinate] // TraceBasisDummy // ToValues;
+    If[simplify,
+      value = value // Simplify
     ];
     If[Length[extrareplacerules] > 0,
-      rhssToValue = (rhssToValue // ToValues) /. extrareplacerules
+      value = (value // ToValues) /. extrareplacerules
     ];
-    rhssToValue
+    value
   ];
 
 Protect[ComputeRHSValue];
@@ -236,9 +216,9 @@ Protect[ComputeRHSValue];
   part would be gone from the answer and the right-hand side would pass.
   So it is returned held (Outside), and the arguments of a function are
   read by their position, not as a list.
-  The grammar is stated here once and asked twice. IsDefined asks it of a
-  right-hand side as the script wrote it, where a leaf is a tensor or a
-  covariant derivative; NonCParts asks it of the evaluated one, where a
+  The grammar is stated here once and asked twice. UndefinedParts asks it
+  of a right-hand side as the script wrote it, where a leaf is a tensor or
+  a covariant derivative; NonCParts asks it of the evaluated one, where a
   leaf is a value. So what the check of SetEQN accepts is what the guard
   lets through once every tensor has become a value.
 
@@ -278,6 +258,24 @@ OpenParts[expr_, leafQ_] :=
     True,
       Outside[expr]
   ];
+
+(*
+  UndefinedParts - the parts of a right-hand side as a script writes it
+  that are not defined. It is the question NonCParts asks of an evaluated
+  right-hand side, asked before the evaluation: the grammar is the same
+  one, and only what stands for a tensor differs. Here it is the tensor
+  itself, a head xAct knows on any indices, or a covariant derivative;
+  there it is the value binding gave a component.
+  It is an answer and no failure: SetEQN reads it and stops with its own
+  message, which names the first part.
+*)
+TensorTermQ[term_] :=
+  xTensorQ[Head[term]] || CovDQ[Head[Head[term]]];
+
+UndefinedParts[expr_] :=
+  OpenParts[expr, TensorTermQ];
+
+Protect[UndefinedParts];
 
 (*
   NonCParts - the parts of an evaluated right-hand side that are no C code.
