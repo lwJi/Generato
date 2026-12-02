@@ -34,6 +34,8 @@ ParseVar::usage = "ParseVar[var] returns the variable record of a var spec, with
 
 VarHead::usage = "VarHead[var] returns the head of the variable a var spec names. It reads the spec alone: no declaration is read and nothing is declared. It stops the run if var is no var spec.";
 
+VarProblem::usage = "VarProblem[var] returns what keeps var from being a var spec, as {tag, arguments...} for the message ParseVar::tag, or None if it is one. It reads the spec alone and stops nothing: VarHead and ParseVar stop at a problem, and a check before anything is computed collects it.";
+
 DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the variable as a spatial derivative, of order 1 or 2, of the declared variable head. The derivative indices are the leading ones, and the indices after them are those of head. The symmetry follows from the relation and is left out of the spec.";
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
@@ -131,7 +133,10 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
 
   A var names its variable by its head, and what names a declared variable
   reads the head and no record: VarHead reads the spec alone, so a node or
-  a lookup asks the store for the record the declaration wrote.
+  a lookup asks the store for the record the declaration wrote. Whether a
+  var is a var spec at all is asked the same way, of the spec alone, and is
+  an answer (VarProblem): VarHead and ParseVar stop at what is none, and
+  the check of a program reports it with the place of its node.
 
   The store: head -> record, one per declared variable. It is private to
   this file and has two writers, one per stage. DefineTensor is handed a
@@ -327,52 +332,82 @@ RelationShape[head_Symbol, slots_List, stated_List, relation_String, basehead_Sy
   ];
 
 (*
-  VarFeatures - what a var spec states, read off the spec alone:
+  ReadVar - what a var spec states, read off the spec alone:
   {tensor, stated symmetry as pairs, print name, relation, head it names}.
   The features are told apart and counted. It is a list and no record: a
   record is what ParseVar builds of it. What a spec does not state is None,
   and a symmetry that is not stated is {}.
+  It is an answer and no failure. Of what is no var spec it returns
+  Missing["NotAVarSpec", {tag, arguments...}], the first thing that keeps
+  it from being one, for the message ParseVar::tag. This is the one reading
+  of a spec, and its two readers differ in what they do with that answer:
+  VarFeatures stops at it, and VarProblem hands it on.
 *)
-VarFeatures[var_List] :=
-  Module[{kinds, rules, tensor, symmetry, stated},
-    kinds = FeatureKind /@ var;
-    Scan[Stop[ParseVar::EVar, #, var]&, Pick[var, kinds, None]];
-    (* a rule is told apart by its key: the print name, or one of the two relations *)
-    rules = Pick[var, kinds, "Rule"];
-    Scan[
-      If[!MatchQ[#, (PrintAs -> _String) | ((DerivativeOf | TimeDerivativeOf) -> _Symbol)],
-        Stop[ParseVar::EKey, #, var]
-      ]&
-      ,
-      rules
-    ];
-    If[Count[kinds, "Tensor"] =!= 1 || Count[kinds, "Symmetry"] > 1 || Count[rules, PrintAs -> _] > 1 || Count[rules, (DerivativeOf | TimeDerivativeOf) -> _] > 1,
-      Stop[ParseVar::EShape, var]
-    ];
-    tensor = First[Pick[var, kinds, "Tensor"]];
-    symmetry = First[Pick[var, kinds, "Symmetry"], None];
-    If[Length[tensor] > 4,
-      Stop[ParseVar::ERank, tensor, Length[tensor]]
-    ];
-    stated = SymmetryPairs[symmetry, List @@ tensor];
-    If[stated === $Failed,
-      Stop[ParseVar::ESymmetryType, symmetry, tensor]
-    ];
-    Join[
-      {tensor, stated, FirstCase[rules, (PrintAs -> printas_) :> printas, None]},
-      (* the one relation the spec states, as its name and the variable it names *)
-      FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}]
+(* A rule is told apart by its key: the print name, or one of the two relations *)
+$VarRule = (PrintAs -> _String) | ((DerivativeOf | TimeDerivativeOf) -> _Symbol);
+
+NotAVarSpec[problem__] :=
+  Missing["NotAVarSpec", {problem}];
+
+ReadVar[var_List] :=
+  With[{kinds = FeatureKind /@ var},
+    With[{rules = Pick[var, kinds, "Rule"]},
+      Which[
+        MemberQ[kinds, None],
+          NotAVarSpec["EVar", First[Pick[var, kinds, None]], var]
+        ,
+        !MatchQ[rules, {$VarRule...}],
+          NotAVarSpec["EKey", First[DeleteCases[rules, $VarRule]], var]
+        ,
+        Count[kinds, "Tensor"] =!= 1 || Count[kinds, "Symmetry"] > 1 || Count[rules, PrintAs -> _] > 1 || Count[rules, (DerivativeOf | TimeDerivativeOf) -> _] > 1,
+          NotAVarSpec["EShape", var]
+        ,
+        True,
+          ReadFeatures[First[Pick[var, kinds, "Tensor"]], First[Pick[var, kinds, "Symmetry"], None], rules]
+      ]
     ]
   ];
 
+ReadVar[var_] :=
+  NotAVarSpec["EShape", var];
+
+(* The features of a spec whose features are told apart and counted: its one tensor, its symmetry or None, and its rules *)
+ReadFeatures[tensor_, symmetry_, rules_List] :=
+  With[{stated = SymmetryPairs[symmetry, List @@ tensor]},
+    Which[
+      Length[tensor] > 4,
+        NotAVarSpec["ERank", tensor, Length[tensor]]
+      ,
+      stated === $Failed,
+        NotAVarSpec["ESymmetryType", symmetry, tensor]
+      ,
+      True,
+        Join[
+          {tensor, stated, FirstCase[rules, (PrintAs -> printas_) :> printas, None]},
+          (* the one relation the spec states, as its name and the variable it names *)
+          FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}]
+        ]
+    ]
+  ];
+
+(* VarFeatures - the features of a var spec, for whoever needs them: what is no var spec stops the run *)
 VarFeatures[var_] :=
-  Stop[ParseVar::EShape, var];
+  Replace[ReadVar[var], Missing["NotAVarSpec", {tag_String, arguments___}] :> Stop[MessageName[ParseVar, tag], arguments]];
+
+(*
+  VarProblem - what keeps a var from being a var spec, as {tag,
+  arguments...} for the message ParseVar::tag, or None. It stops nothing:
+  whoever checks a program before anything is computed collects it, and
+  VarHead and ParseVar stop at what it returns.
+*)
+VarProblem[var_] :=
+  Replace[ReadVar[var], {Missing["NotAVarSpec", problem_List] :> problem, _ -> None}];
 
 (* VarHead - the head of the variable a var names, read off the spec alone *)
 VarHead[var_] :=
   Head[First[VarFeatures[var]]];
 
-Protect[VarHead];
+Protect[VarProblem, VarHead];
 
 (*
   ParseVar - the one function that builds a variable record: what the spec

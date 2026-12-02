@@ -74,7 +74,7 @@ $Directories = <|"codes/" -> 1, "module/" -> Infinity|>;
 $Owns = {
   "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`, which `Driver.wl` catches.",
   "Context" -> "the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.",
-  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
+  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record, and whether a var is a var spec is an answer (`VarProblem`) that `VarHead` and `ParseVar` stop at; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
   "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and the one thing asked here is a component of a bound variable (`FindComponent`).",
   "Equation" -> "the equations and their right-hand sides. The one store of the equations is here, with its one writer (`SetRules`, which `SetEQN` and `SetEQNDelayed` call) and what is asked of it: whether one is set (`EquationSetQ`), its symbol (`RHSOf`) and the right-hand side of one component (`ComputeRHSValue`). `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record and no key of the configuration: the chart, the suffix name, whether to simplify and the values are arguments.",
   "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
@@ -123,7 +123,7 @@ $Flows = {
       {2, "Backend", "codes/", "Get"},
       {2, "codes/", "Backend", {"DefineBackend"}},
       {3, "Program", "Backend", {"AcceptedModes", "FormatterProblem"}},
-      {3, "Program", "Variable", {"VarHead", "DeclaredVariable", "BoundQ", "BaseRecord"}},
+      {3, "Program", "Variable", {"VarProblem", "VarHead", "DeclaredVariable", "BoundQ", "BaseRecord"}},
       {3, "Program", "Component", {"FindComponent"}},
       {3, "Program", "Equation", {"EquationSetQ"}},
       {4, "Program", "Context", {"GetConfiguration"}},

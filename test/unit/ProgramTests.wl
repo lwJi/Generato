@@ -421,6 +421,23 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* A Store statement is made of the bound node: its rules rewrite both sides, in the chart of the variable record, *)
+    (* and an answer that is no right-hand side, that of a component no rule of the equation matches, is not rewritten *)
+    ResetContext[];
+    With[{node = <|"Mode" -> "Out", "Suffix" -> "", "Rules" -> {progTestV1 -> progTestRhs, progTestR1[[ijk]] -> progTestLhs, _Missing -> progTestRhs}|>},
+      {
+        {#["Kind"], #["Mode"], ToString[#["RHS"], InputForm], ToString[#["Component", "Expr"], InputForm]}& @
+          StoreStatement[GetConfiguration[], node, DeclaredVariable[progTestR], First[DeclaredVariable[progTestR]["Components"]]],
+        StoreStatement[GetConfiguration[], node, DeclaredVariable[progTestT], DeclaredVariable[progTestT]["Components"][[2]]]["RHS"]
+      }
+    ],
+    {{"Store", "Out", "progTestRhs", "progTestLhs"}, Missing["NoRule"]},
+    TestID -> "StoreStatement-RulesRewriteBothSides"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* the chart is stated once, where a variable is bound: its record has it, and a right-hand side is *)
     (* evaluated in it, so no component in the notation of the chart is left in one *)
     ResetContext[];
@@ -649,7 +666,7 @@ AppendTo[$AllTests,
       }
     ],
     {
-      {"EVar", 1, "progTestU"},
+      {"EVar", 1, "progTestU", "Var progTestU must be a list of one tensor, at most one symmetry, at most one PrintAs and at most one of DerivativeOf and TimeDerivativeOf."},
       {"EUnbound", 1, progTestNotDeclared},
       {"EUnbound", 2, progTestD},
       {"EBase", 3, progTestDD, "DerivativeOf", progTestD, "Load", "Derivs", "progTestKeep"}

@@ -30,7 +30,7 @@ SetEQNDelayed::usage = "SetEQNDelayed[var, varrhs] sets the equation of var with
 
 NonCParts::usage = "NonCParts[rhs, values] returns the parts of an evaluated right-hand side that are no C code, each the outermost expression that is none. C code is a value, one of the keys of values, which are the C expressions binding gave the components of the bound variables (BoundValues[]), a real number, a constant symbol, one DefConstantSymbol declared or one the kernel marks Constant, such as Pi, and a function the kernel marks NumericFunction of these. Anything else is returned: a tensor that was given no value, wU[{1, cart}], uU[j] or wS[], a derivative, CD[{1, -cart}][phi], an expression that was left unevaluated, If[c > 0, a, b], a symbol nothing declared, Null, $Failed or a name that was mistyped, and a function that is not numeric. A part a list would not keep, Nothing, is returned held, as HoldForm[Nothing]. It returns {} if all of the right-hand side is C code.";
 
-ComputeRHSValue::usage = "ComputeRHSValue[coordinate, component, suffix, simplify, extrareplacerules] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one. simplify, True or False, says whether the value is simplified. It returns Missing[\"NoRule\"] if no rule of the equation matches the component, and Missing[\"NoEquation\", {head, suffix}] if no equation is set.";
+ComputeRHSValue::usage = "ComputeRHSValue[coordinate, component, suffix, simplify] computes the RHS value of the equation set for a component under the suffix name suffix, \"\" for an equation set without one. simplify, True or False, says whether the value is simplified. It returns Missing[\"NoRule\"] if no rule of the equation matches the component, and Missing[\"NoEquation\", {head, suffix}] if no equation is set.";
 
 TestEQN::usage = "TestEQN[bool, label] prints 'SUCCEED' if bool is True, otherwise stops the run with the message TestEQN::EFailed.";
 
@@ -169,13 +169,15 @@ Protect[SetEQNDelayed];
   is put in the chart, its dummies summed and its components replaced by
   their values. The suffix name selects the equation and simplify says
   whether the value is simplified; both are arguments, so nothing here
-  reads a mode or the configuration.
+  reads a mode or the configuration. The value is that of the equation
+  alone: what a Store rewrites in it is the matter of the Store
+  (StoreStatement in Program.wl).
   A component no rule matches is found here, where it is known: the symbol
   of the equation is still the head. The answer is then Missing["NoRule"],
   which is no C code, so the guard on a right-hand side (NonCParts below)
   stops at it like at anything else that is none.
 *)
-ComputeRHSValue[coordinate_, component_, suffix_String, simplify : True | False, extrareplacerules_] :=
+ComputeRHSValue[coordinate_, component_, suffix_String, simplify : True | False] :=
   Module[{symbol = RHSOf[Head[component], suffix], value},
     If[MissingQ[symbol],
       Return[symbol]
@@ -186,12 +188,10 @@ ComputeRHSValue[coordinate_, component_, suffix_String, simplify : True | False,
     ];
     value = value // DummyToBasis[coordinate] // TraceBasisDummy // ToValues;
     If[simplify,
-      value = value // Simplify
-    ];
-    If[Length[extrareplacerules] > 0,
-      value = (value // ToValues) /. extrareplacerules
-    ];
-    value
+      Simplify[value]
+      ,
+      value
+    ]
   ];
 
 Protect[ComputeRHSValue];
