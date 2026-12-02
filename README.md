@@ -262,7 +262,7 @@ A file that an earlier run generated is removed before the script starts, when i
 ## Tips
 
 - **Variable naming**: Use lowercase to avoid conflicts with built-ins like `Pi`
-- **Debugging**: Use `IsDefined[term]` to check if a tensor/component is defined
+- **Debugging**: Use `UndefinedParts[rhs]` to list the terms of a right-hand side that are not defined, and `RHSOf[head][indices]` to read the right-hand side an equation was set with
 - **Conditional code**: Use the `SuffixName` option to set several equations for one variable, and put each `Store` between the strings of a C branch
 
 ## Running Tests

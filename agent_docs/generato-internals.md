@@ -29,14 +29,14 @@ flowchart TB
   program -- "GetConfiguration, PrintVerbose, GetQuietMode" --> context
   program -- "VarHead, DeclaredVariable, BoundQ, BaseRecord, BoundValues" --> variable
   program -- "FindComponent" --> component
-  program -- "RHSOf, SuffixName, NonCParts, ComputeRHSValue" --> equation
+  program -- "EquationSetQ, SuffixName, NonCParts, ComputeRHSValue" --> equation
   program -- "ResolveBackend, AcceptedModes, Render, FormatterProblem" --> backend
   program -- "Emit" --> emit
   emit -- "GetQuietMode, GetPrintDate, GetHeaderGuard" --> context
   backend -- "Stop" --> failure
   backend -- "GetQuietMode" --> context
   equation -- "Stop" --> failure
-  equation -- "GetQuietMode, GetSimplifyEquation" --> context
+  equation -- "GetQuietMode" --> context
   equation --> xact
   component -- "Stop" --> failure
   component -- "PrintVerbose, GetDeclareOnly, GetQuietMode, GetGridPointIndex, GetTilePointIndex, GetLetterIndices, GetNoPointIndex" --> context
@@ -71,7 +71,7 @@ flowchart LR
   program -- "3 AcceptedModes, FormatterProblem" --> backend
   program -- "3 VarHead, DeclaredVariable, BoundQ, BaseRecord" --> variable
   program -- "3 FindComponent" --> component
-  program -- "3 RHSOf" --> equation
+  program -- "3 EquationSetQ" --> equation
   program -- "4 GetConfiguration" --> context
   program -- "4 BoundValues" --> variable
   program -- "5 ComputeRHSValue, NonCParts" --> equation
@@ -103,9 +103,10 @@ New code goes in the file that owns what it works on. Under a file are the state
 - `Component.wl`: bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and the one thing asked here is a component of a bound variable (`FindComponent`).
   - builds the component record, one per independent component of a bound variable: `NewComponentRecord` writes `"Comp"`, `"Indices"`, `"Slot"`, `"Name"` and `"Expr"`; `ComponentSplits` writes `"Directions"`, `"DirectionSlot"` and `"BaseSlot"`
   - gives xAct the value of each component of a bound variable, its C expression or 0, which is what xAct puts in the place of a component when a right-hand side is evaluated: `ComponentValue`, called by `BindVariable`
-- `Equation.wl`: an equation and its right-hand side: `ComputeRHSValue` evaluates one component, and `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record: the chart, the suffix name and the values are arguments.
-  - gives xAct the rules of an equation, on the symbol `RHSOf` names: `IndexSet`, called by `SetEQNDetail`
-  - gives xAct the rules of an equation whose right-hand side is held, on the symbol `RHSOf` names: `IndexSetDelayed`, called by `SetEQNDelayedDetail`
+- `Equation.wl`: the equations and their right-hand sides. The one store of the equations is here, with its one writer (`SetRules`, which `SetEQN` and `SetEQNDelayed` call) and what is asked of it: whether one is set (`EquationSetQ`), its symbol (`RHSOf`) and the right-hand side of one component (`ComputeRHSValue`). `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record and no key of the configuration: the chart, the suffix name, whether to simplify and the values are arguments.
+  - keeps `$Equations`, written by `SetRules` and read by `RHSOf`, `EquationSetQ` and `SetRules`
+  - gives xAct the rules of an equation, on the symbol the store keeps for it: `IndexSet`, called by `SetEQN`
+  - gives xAct the rules of an equation whose right-hand side is held, on the symbol the store keeps for it: `IndexSetDelayed`, called by `SetEQNDelayed`
 - `Backend.wl`: what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.
   - keeps `$Backends`, written by `DefineBackend` and read by `RegisteredTable` and `ResolveBackend`
   - keeps `$ReadingBackendFile`, written by `RegisteredTable` and read by `DefineBackend`
@@ -132,14 +133,14 @@ New code goes in the file that owns what it works on. Under a file are the state
 | `"TilePointIndex"` | `""` | `PointIndex` in `Component.wl` |
 | `"UnprotectedSuffix"` | `"$Upt"` | `ParseVar` in `Variable.wl` |
 | `"Project"` | `"TEST"` | from a statement: `codes/Nmesh.wl` |
-| `"SimplifyEquation"` | `True` | `ComputeRHSValue` in `Equation.wl` |
+| `"SimplifyEquation"` | `True` | from the configuration it is handed: `StoreStatement` in `Program.wl` |
 | `"LetterIndices"` | `False` | `NewComponentRecord` in `Component.wl` |
 | `"TempVariableType"` | `"double"` | from a statement: `DeclareAssignPlain` and `DeclareAssign` in `Backend.wl` |
 | `"NoPointIndex"` | `False` | `PointIndex` in `Component.wl` |
 
 - a key is one `defineConfig` call in `Context.wl`, and its setter is its one writer
 - a key is read where the table says, by its getter. One that is read while a variable is declared or bound is fixed in the record, so setting it afterwards changes nothing for that variable
-- `Generate` copies the whole configuration into each statement, once, after the check. A formatter reads a key from the statement and calls no getter
+- `Generate` copies the whole configuration into each statement, once, after the check. A formatter reads a key from the statement and calls no getter, and what makes a statement reads a key from the copy it is handed
 
 ## What each backend accepts
 

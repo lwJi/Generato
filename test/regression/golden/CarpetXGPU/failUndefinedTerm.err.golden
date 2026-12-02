@@ -1,2 +1,1 @@
-IsDefined::ETerm: The term 'kapa' is not defined!
-Generato`Equation`Private`SetEQNDetail::Evarrhs: There are undefined terms in the RHS 'kapa euclid[i, k] MDD[-k, -j] uU[j]'!
+SetEQN::ETerm: The term 'kapa' of the right-hand side 'kapa euclid[i, k] MDD[-k, -j] uU[j]' is not defined!

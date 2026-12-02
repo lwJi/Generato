@@ -1063,18 +1063,18 @@ AppendTo[$AllTests,
       NonCParts[progTestV1 + Nothing, BoundValues[]],
       NonCParts[2 Splice[{}] progTestV1, BoundValues[]],
       NonCParts[progTestV1 + progTestTypo, BoundValues[]],
-      Quiet[IsDefined[Nothing], IsDefined::ETerm],
-      Quiet[IsDefined[progTestS[] + Nothing], IsDefined::ETerm],
-      IsDefined[progTestS[] + 1]
+      UndefinedParts[Nothing],
+      UndefinedParts[progTestS[] + Nothing],
+      UndefinedParts[progTestS[] + 1]
     },
     {
       {HoldForm[Nothing]},
       {HoldForm[Nothing]},
       {HoldForm[Splice[{}]]},
       {progTestTypo},
-      False,
-      False,
-      True
+      {HoldForm[Nothing]},
+      {HoldForm[Nothing]},
+      {}
     },
     TestID -> "NonCParts-APartAListDoesNotKeepIsReturnedHeld"
   ]
