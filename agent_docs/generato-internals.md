@@ -32,7 +32,8 @@ flowchart TB
   program -- "EquationSetQ, SuffixName, NonCParts, ComputeRHSValue" --> equation
   program -- "ResolveBackend, AcceptedModes, Render, FormatterProblem" --> backend
   program -- "Emit" --> emit
-  emit -- "GetQuietMode, GetPrintDate, GetHeaderGuard" --> context
+  emit -- "Stop" --> failure
+  emit -- "GetQuietMode" --> context
   backend -- "Stop" --> failure
   backend -- "GetQuietMode" --> context
   equation -- "Stop" --> failure
@@ -110,7 +111,7 @@ New code goes in the file that owns what it works on. Under a file are the state
 - `Backend.wl`: what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.
   - keeps `$Backends`, written by `DefineBackend` and read by `RegisteredTable` and `ResolveBackend`
   - keeps `$ReadingBackendFile`, written by `RegisteredTable` and read by `DefineBackend`
-- `Emit.wl`: the one write: a file is its header, the lines `Emit` is given and its footer. The second line of the header is how `Driver.wl` knows a generated file.
+- `Emit.wl`: the one write: the text of a file is whole (`FileText`: its header, the lines `Emit` is given and its footer, from the configuration `Emit` is handed) before the file is opened, and a file that cannot be opened stops the run. The second line of the header is how `Driver.wl` knows a generated file.
 - `Program.wl`: the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).
   - builds the bound node, a node as the check read it: `ParseNode` writes `"Kind"`, `"Mode"`, `"Subject"`, `"Suffix"` and `"Rules"`; `BindNode` writes `"Position"` and `"Subjects"`
   - builds the statement, what a formatter is handed: `LoadStatement` writes `"Kind"`, `"Mode"`, `"Variable"`, `"Component"`, `"Base"` and `"Config"`; `StoreStatement` writes `"Kind"`, `"Mode"`, `"Variable"`, `"Component"`, `"Base"`, `"RHS"` and `"Config"`
@@ -126,9 +127,9 @@ New code goes in the file that owns what it works on. Under a file are the state
 |---|---|---|
 | `"DeclareOnly"` | `False` | `BindVarlist` in `Component.wl` |
 | `"Verbose"` | `False` | `PrintVerbose` in `Context.wl` |
-| `"QuietMode"` | `Environment["QUIET"] === "1"` | `Emit` in `Emit.wl`; as they load: `Backend.wl`, `Component.wl`, `Emit.wl`, `Equation.wl`, `Generato.wl`, `Program.wl`, `Stencil.wl`, `Variable.wl` |
-| `"PrintDate"` | `True` | `Emit` in `Emit.wl` |
-| `"HeaderGuard"` | `True` | `Emit` in `Emit.wl` |
+| `"QuietMode"` | `Environment["QUIET"] === "1"` | as they load: `Backend.wl`, `Component.wl`, `Emit.wl`, `Equation.wl`, `Generato.wl`, `Program.wl`, `Stencil.wl`, `Variable.wl`; from the configuration it is handed: `Emit` in `Emit.wl` |
+| `"PrintDate"` | `True` | from the configuration it is handed: `FileText` in `Emit.wl` |
+| `"HeaderGuard"` | `True` | from the configuration it is handed: `FileText` in `Emit.wl` |
 | `"GridPointIndex"` | `""` | `PointIndex` in `Component.wl` |
 | `"TilePointIndex"` | `""` | `PointIndex` in `Component.wl` |
 | `"UnprotectedSuffix"` | `"$Upt"` | `ParseVar` in `Variable.wl` |
@@ -140,7 +141,7 @@ New code goes in the file that owns what it works on. Under a file are the state
 
 - a key is one `defineConfig` call in `Context.wl`, and its setter is its one writer
 - a key is read where the table says, by its getter. One that is read while a variable is declared or bound is fixed in the record, so setting it afterwards changes nothing for that variable
-- `Generate` copies the whole configuration into each statement, once, after the check. A formatter reads a key from the statement and calls no getter, and what makes a statement reads a key from the copy it is handed
+- `Generate` copies the whole configuration into each statement, once, after the check, and hands the copy to `Emit`. A formatter reads a key from the statement and calls no getter, and what makes a statement or writes the file reads a key from the copy it is handed
 
 ## What each backend accepts
 

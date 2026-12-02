@@ -78,7 +78,7 @@ $Owns = {
   "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and the one thing asked here is a component of a bound variable (`FindComponent`).",
   "Equation" -> "the equations and their right-hand sides. The one store of the equations is here, with its one writer (`SetRules`, which `SetEQN` and `SetEQNDelayed` call) and what is asked of it: whether one is set (`EquationSetQ`), its symbol (`RHSOf`) and the right-hand side of one component (`ComputeRHSValue`). `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record and no key of the configuration: the chart, the suffix name, whether to simplify and the values are arguments.",
   "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
-  "Emit" -> "the one write: a file is its header, the lines `Emit` is given and its footer. The second line of the header is how `Driver.wl` knows a generated file.",
+  "Emit" -> "the one write: the text of a file is whole (`FileText`: its header, the lines `Emit` is given and its footer, from the configuration `Emit` is handed) before the file is opened, and a file that cannot be opened stops the run. The second line of the header is how `Driver.wl` knows a generated file.",
   "Program" -> "the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
   "Stencil" -> "finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points.",
   "Driver" -> "what the Generato wrapper runs, one kernel per script. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script and catches every ending, and the exit status is 1 at any ending but the end of the script. Nothing else in `src/` ends the kernel, and it loads no other file of `src/`: the script does.",
@@ -949,7 +949,7 @@ ConfigSection[facts_] :=
       "",
       "- a key is one `defineConfig` call in `Context.wl`, and its setter is its one writer",
       "- a key is read where the table says, by its getter. One that is read while a variable is declared or bound is fixed in the record, so setting it afterwards changes nothing for that variable",
-      "- `Generate` copies the whole configuration into each statement, once, after the check. A formatter reads a key from the statement and calls no getter, and what makes a statement reads a key from the copy it is handed",
+      "- `Generate` copies the whole configuration into each statement, once, after the check, and hands the copy to `Emit`. A formatter reads a key from the statement and calls no getter, and what makes a statement or writes the file reads a key from the copy it is handed",
       ""
     }
   ];

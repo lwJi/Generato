@@ -28,7 +28,7 @@ AppendTo[$AllTests,
     SetHeaderGuard[True];
     SetPrintDate[False];
     {
-      Emit[tempFile, {"// first", "", "// second"}] === tempFile,
+      Emit[tempFile, {"// first", "", "// second"}, GetConfiguration[]] === tempFile,
       result = ReadString[tempFile];
       DeleteFile[tempFile];
       result
@@ -61,7 +61,7 @@ AppendTo[$AllTests,
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_empty.c"}];
     SetHeaderGuard[False];
     SetPrintDate[False];
-    Emit[tempFile, {}];
+    Emit[tempFile, {}, GetConfiguration[]];
     result = ReadString[tempFile];
     DeleteFile[tempFile];
     result,
@@ -82,8 +82,8 @@ AppendTo[$AllTests,
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_strip.hxx"}];
     SetHeaderGuard[False];
     SetPrintDate[False];
-    Emit[tempFile, {"// earlier"}];
-    Emit[tempFile, {"const double ", "x \t", "=", "a +  \n  b", ";", "", "  indented"}];
+    Emit[tempFile, {"// earlier"}, GetConfiguration[]];
+    Emit[tempFile, {"const double ", "x \t", "=", "a +  \n  b", ";", "", "  indented"}, GetConfiguration[]];
     result = ReadString[tempFile];
     DeleteFile[tempFile];
     result,
@@ -110,7 +110,7 @@ AppendTo[$AllTests,
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_date.hxx"}];
     SetPrintDate[True];
-    Emit[tempFile, {}];
+    Emit[tempFile, {}, GetConfiguration[]];
     result = StringSplit[ReadString[tempFile], "\n"][[2]];
     DeleteFile[tempFile];
     SetPrintDate[False];
@@ -128,7 +128,7 @@ AppendTo[$AllTests,
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_wrapped.hxx"}];
     SetHeaderGuard[False];
     SetPrintDate[False];
-    Emit[tempFile, {CText[emitLongSum]}];
+    Emit[tempFile, {CText[emitLongSum]}, GetConfiguration[]];
     result = ReadString[tempFile];
     DeleteFile[tempFile];
     {
@@ -137,6 +137,82 @@ AppendTo[$AllTests,
     },
     {True, True},
     TestID -> "Emit-KeepsWrappedLines"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the configuration is the one Emit is handed: a key set after the copy was taken changes nothing *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_handed.hxx"}];
+    SetHeaderGuard[False];
+    SetPrintDate[False];
+    emitConfig = GetConfiguration[];
+    SetHeaderGuard[True];
+    Emit[tempFile, {}, emitConfig];
+    result = ReadString[tempFile];
+    DeleteFile[tempFile];
+    result,
+    "/* test_emit_handed.hxx */\n" <>
+    "/* Produced with Generato */\n" <>
+    "\n" <>
+    "\n" <>
+    "/* test_emit_handed.hxx */\n",
+    TestID -> "Emit-ReadsTheConfigurationItIsHanded"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a file that cannot be opened stops the run, and nothing is written *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "generato_no_such_directory", "test_emit.hxx"}];
+    {
+      Catch[Emit[tempFile, {"// x"}, GetConfiguration[]]; "NoThrow", GeneratoFailure],
+      FileExistsQ[tempFile]
+    },
+    {$Failed, False},
+    {Emit::EOpen},
+    TestID -> "Emit-StopsAtAFileItCannotOpen"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a call of another shape stops the run: without the configuration it would be inert, and write nothing *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_shape.hxx"}];
+    {
+      Catch[Emit[tempFile, {"// x"}]; "NoThrow", GeneratoFailure],
+      FileExistsQ[tempFile]
+    },
+    {$Failed, False},
+    {Emit::EArguments},
+    TestID -> "Emit-StopsAtACallOfAnotherShape"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the mark Driver.wl knows a generated file by is the start of the second line Emit writes, with the date and without it *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_mark.hxx"}];
+    emitMark =
+      First[
+        StringCases[
+          ReadString[FileNameJoin[{Environment["GENERATO"], "src", "Driver.wl"}]],
+          "$GeneratedMark = \"" ~~ mark : Shortest[__] ~~ "\";" :> mark
+        ]
+      ];
+    Function[date,
+      SetPrintDate[date];
+      Emit[tempFile, {}, GetConfiguration[]];
+      result = StringSplit[ReadString[tempFile], "\n"][[2]];
+      DeleteFile[tempFile];
+      StringStartsQ[result, emitMark]
+    ] /@ {False, True},
+    {True, True},
+    TestID -> "Emit-SecondLineStartsWithTheMarkOfTheDriver"
   ]
 ];
 
