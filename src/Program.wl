@@ -397,8 +397,8 @@ NodeStatements[config_Association, values_Association, node_Association] :=
   then lower, render and write. Nothing is computed before every node is
   bound, and nothing is written before the last line is rendered, so a run
   that stops anywhere leaves no file. The configuration is read once and
-  copied into each statement, and the values of the bound variables are
-  read once, for the guard on each right-hand side.
+  copied into each statement and handed to the write, and the values of the
+  bound variables are read once, for the guard on each right-hand side.
 *)
 Generate[backend_String, file_String, program_List] :=
   Module[{table = ResolveBackend[backend], bound, problems, config, values},
@@ -410,7 +410,7 @@ Generate[backend_String, file_String, program_List] :=
     ];
     config = GetConfiguration[];
     values = BoundValues[];
-    Emit[file, Render[table, Join @@ (NodeStatements[config, values, #]& /@ bound)]]
+    Emit[file, Render[table, Join @@ (NodeStatements[config, values, #]& /@ bound)], config]
   ];
 
 (* Left undefined, a call of another shape would be inert: the script would run to its end, write nothing and report success *)

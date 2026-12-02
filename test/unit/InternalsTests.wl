@@ -50,17 +50,17 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* Emit.wl names GetQuietMode: a BeginPackage without the context is the name that became a private symbol with no message *)
-    GeneratoInternals`InternalsProblems[GeneratoInternals`InternalsReads[], <|"Emit" -> {}|>],
-    {"src/Emit.wl names GetQuietMode, GetPrintDate and GetHeaderGuard, which Context.wl exports, and the BeginPackage of src/Emit.wl does not read Context. Do without it, or add the arrow there."},
+    GeneratoInternals`InternalsProblems[GeneratoInternals`InternalsReads[], <|"Emit" -> {"Generato`Failure`"}|>],
+    {"src/Emit.wl names GetQuietMode, which Context.wl exports, and the BeginPackage of src/Emit.wl does not read Context. Do without it, or add the arrow there."},
     TestID -> "Internals-RefusesANameWithoutAnArrow"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* Emit.wl names nothing of Failure.wl: an arrow nothing is named along is refused *)
-    GeneratoInternals`InternalsProblems[GeneratoInternals`InternalsReads[], <|"Emit" -> {"Generato`Context`", "Generato`Failure`"}|>],
-    {"Emit.wl names nothing Failure.wl exports, and the BeginPackage of src/Emit.wl reads Failure. Take the arrow out."},
+    (* Emit.wl names nothing of Variable.wl: an arrow nothing is named along is refused *)
+    GeneratoInternals`InternalsProblems[GeneratoInternals`InternalsReads[], <|"Emit" -> {"Generato`Failure`", "Generato`Context`", "Generato`Variable`"}|>],
+    {"Emit.wl names nothing Variable.wl exports, and the BeginPackage of src/Emit.wl reads Variable. Take the arrow out."},
     TestID -> "Internals-RefusesAnArrowNothingIsNamedAlong"
   ]
 ];
@@ -121,7 +121,8 @@ AppendTo[$AllTests,
     (* an Emit.wl with no BeginPackage loads nothing, so GetQuietMode with no context is a new symbol and no message: the name Driver.wl gives by its context. The loader is then one package short *)
     GeneratoInternals`InternalsProblems[GeneratoInternals`InternalsReads[], <|"Emit" -> None|>],
     {
-      "src/Emit.wl names GetQuietMode, GetPrintDate and GetHeaderGuard with no context, which Context.wl exports, and has not loaded Context.wl. Give the context, Generato`Context`, or load the file first.",
+      "src/Emit.wl names GetQuietMode with no context, which Context.wl exports, and has not loaded Context.wl. Give the context, Generato`Context`, or load the file first.",
+      "src/Emit.wl names Stop with no context, which Failure.wl exports, and has not loaded Failure.wl. Give the context, Generato`Failure`, or load the file first.",
       "src/Generato.wl reads Failure, Context, Variable, Component, Equation, Backend, Emit, Program and Stencil, and the packages of src/ are Backend, Component, Context, Equation, Failure, Program, Stencil and Variable. The loader reads each once."
     },
     TestID -> "Internals-RefusesANameWithNoContextBeforeItsFileIsLoaded"
