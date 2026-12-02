@@ -44,6 +44,10 @@ DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without bindin
 
 DeclaredVariable::usage = "DeclaredVariable[head] returns the record of a declared variable, with \"Storage\", \"Chart\" and \"Components\" once it is bound, or Missing[\"NotDeclared\", head].";
 
+BoundQ::usage = "BoundQ[variable] returns True if variable is the record of a bound variable: what DeclaredVariable returns for a head once a binding has given it \"Storage\". It is False for the record of a variable that is declared and not bound, and for what DeclaredVariable returns for a head that is not declared.";
+
+BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none or the variable it names is not bound.";
+
 Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
 
 BoundValues::usage = "BoundValues[] returns the C expressions binding gave the components of every bound variable, the \"Expr\" of each of their component records, as the keys of an association.";
@@ -142,6 +146,16 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   So a variable that is declared and not bound has a record without
   "Storage". DeclaredVariable reads one record by its head.
 
+  BoundQ is the one statement of what a bound variable is: its record has
+  "Storage". It is asked of what DeclaredVariable returns, and stops
+  nothing, so it tells a bound variable from one that is declared and from
+  a head that is not. RecordBinding and BoundValues ask it too.
+  BaseRecord follows a declared relation to the record of the variable it
+  names. It does not stop at one that is not bound: only a formatter marked
+  with Requires is handed the record, and Render stops there (Backend.wl),
+  so a variable is printed without the one its relation names wherever that
+  one is not read.
+
   BoundValues reads across the records: the "Expr" of every component of
   every bound variable. These are the values an evaluated right-hand side
   may hold, each put there by ToValues in the place of a component, so the
@@ -157,17 +171,33 @@ DeclaredVariable[head_Symbol] :=
 
 Protect[DeclaredVariable];
 
+BoundQ[variable_] :=
+  AssociationQ[variable] && KeyExistsQ[variable, "Storage"];
+
+Protect[BoundQ];
+
+BaseRecord[variable_Association] :=
+  With[{base = If[variable["Base"] === None, None, DeclaredVariable[variable["Base"]]]},
+    If[BoundQ[base],
+      base
+      ,
+      None
+    ]
+  ];
+
+Protect[BaseRecord];
+
 BoundValues[] :=
-  AssociationMap[True&, Catenate[Lookup[#["Components"], "Expr"]& /@ Select[Values[$Variables], KeyExistsQ[#, "Components"]&]]];
+  AssociationMap[True&, Catenate[Lookup[#["Components"], "Expr"]& /@ Select[Values[$Variables], BoundQ]]];
 
 Protect[BoundValues];
 
 RecordBinding[head_Symbol, storage_String, chart_, components_List] :=
-  Module[{},
-    If[!KeyExistsQ[$Variables, head] || KeyExistsQ[$Variables[head], "Storage"],
+  With[{variable = DeclaredVariable[head]},
+    If[MissingQ[variable] || BoundQ[variable],
       Stop[RecordBinding::EState, head]
     ];
-    $Variables[head] = Join[$Variables[head], <|"Storage" -> storage, "Chart" -> chart, "Components" -> components|>]
+    $Variables[head] = Join[variable, <|"Storage" -> storage, "Chart" -> chart, "Components" -> components|>]
   ];
 
 RecordBinding::EState = "Variable `1` cannot be given storage: it is not declared, or it is bound already.";

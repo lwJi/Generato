@@ -736,13 +736,8 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a declared variable is not bound: a node of a program has nothing to write *)
-    Catch[
-      VariableRecord[varDefsTest1];
-      "NoThrow",
-      GeneratoFailure
-    ],
-    $Failed,
-    {VariableRecord::EUnbound},
+    BoundQ[DeclaredVariable[varDefsTest1]],
+    False,
     TestID -> "DefTensors-DeclaredIsNotBound"
   ]
 ];

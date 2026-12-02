@@ -12,25 +12,13 @@ If[!GetQuietMode[],
   System`Print["------------------------------------------------------------"];
 ];
 
-IndependentIndices::usage = "IndependentIndices[rank, pairs, {iMin, iMax}] returns the index tuples of the independent components of a tensor, first slot slowest. A pair is {first slot, second slot, 1 symmetric | -1 antisymmetric}.";
-
 GridTensors::usage = "GridTensors[var1, var2, ...] declares tensors, binds them to grid storage (C names carry the grid point index), and returns the varlist.\nGridTensors[varlist] takes the var specs as one list, say the one DefTensors returned in a module. A variable that is declared already is bound without being declared again.";
 
 TileTensors::usage = "TileTensors[var1, var2, ...] declares tensors, binds them to tile storage (C names carry the tile point index), and returns the varlist.\nTileTensors[varlist] takes the var specs as one list, say the one DefTensors returned in a module. A variable that is declared already is bound without being declared again.";
 
 TempTensors::usage = "TempTensors[var1, var2, ...] declares tensors, binds them as temporaries (C names carry no point index), and returns the varlist.\nTempTensors[varlist] takes the var specs as one list, say the one DefTensors returned in a module. A variable that is declared already is bound without being declared again.";
 
-BoundQ::usage = "BoundQ[variable] returns True if variable is the record of a bound variable: what DeclaredVariable returns for a head once a binding has given it \"Storage\". It is False for the record of a variable that is declared and not bound, and for what DeclaredVariable returns for a head that is not declared.";
-
-VariableRecord::usage = "VariableRecord[head] returns the record of a bound variable.\nVariableRecord[var] returns the record of the bound variable a var spec names. It stops the run if the variable is not bound.";
-
 FindComponent::usage = "FindComponent[variable, comp] returns the component record the record of a bound variable has for a component written in xAct's notation, say gam[{1, -cart}, {2, -cart}], or Missing[\"NotIndependent\", comp] if comp is not one of its independent components.";
-
-ComponentRecord::usage = "ComponentRecord[comp] returns the record of a component written in xAct's notation, say gam[{1, -cart}, {2, -cart}]. It stops the run if comp is not an independent component of a bound variable.";
-
-BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none or the variable it names is not bound.";
-
-RequireChart::usage = "RequireChart[variable, component, coordinate] stops the run if a component record of the variable is not a component in the chart coordinate. The records of a variable are its components in the chart it was bound in; the component of a scalar carries no chart.";
 
 Begin["`Private`"];
 
@@ -51,13 +39,11 @@ OrderedPairQ[indices_List, {first_Integer, second_Integer, 1}] :=
 OrderedPairQ[indices_List, {first_Integer, second_Integer, -1}] :=
   indices[[first]] < indices[[second]];
 
-Protect[IndependentIndices];
-
 (*
   The record of a bound variable. The store of the records is in
   Variable.wl: a declaration writes the record there, and BindVariable adds
-  "Storage", "Chart" and "Components" to it through RecordBinding. No second store is
-  kept here.
+  "Storage", "Chart" and "Components" to it through RecordBinding. No second
+  store is kept here.
 
     <|"Head" -> gam, "Name" -> "gam", "Slots" -> {-i, -j},                    declared
       "Spatial" -> {True, True},
@@ -82,68 +68,18 @@ Protect[IndependentIndices];
   index layout and a stencil call read the three, and no stage splits
   "Indices" or "Slot" again. A time derivative has the one direction {}.
 
-  VariableRecord is what the lowering of a program reads. A variable that is
-  declared and not bound has a record without "Storage", and nothing to
-  write; BoundQ tells the two apart without stopping.
   FindComponent is the one statement of how a component in xAct's notation
   is found among the records of a variable: it is the "Comp" of one of them.
-  The mirror of a symmetric pair is the "Comp" of none. ComponentRecord
-  finds the record through the head of the component, and stops where
-  FindComponent finds none; whoever checks a program before anything is
-  computed asks FindComponent. BaseRecord follows a declared relation to the
-  record of the variable it names. It does not stop at one that is not
-  bound: only a formatter marked with Requires is handed the record, and
-  Render stops there (Backend.wl), so a variable is printed without the one
-  its relation names wherever that one is not read.
+  The mirror of a symmetric pair is the "Comp" of none, and looking for it
+  stops nothing: whoever checks a program before anything is computed asks
+  here. Whether a variable is bound, and the record of the variable its
+  relation names, are asked of the store (BoundQ and BaseRecord in
+  Variable.wl).
 *)
-BoundQ[variable_] :=
-  AssociationQ[variable] && KeyExistsQ[variable, "Storage"];
-
-Protect[BoundQ];
-
-VariableRecord[head_Symbol] :=
-  With[{variable = DeclaredVariable[head]},
-    If[!BoundQ[variable],
-      Stop[VariableRecord::EUnbound, head]
-    ];
-    variable
-  ];
-
-VariableRecord[var_] :=
-  VariableRecord[VarHead[var]];
-
-VariableRecord::EUnbound = "Variable `1` is not bound. Bind it with GridTensors, TileTensors or TempTensors before it is used.";
-
-Protect[VariableRecord];
-
 FindComponent[variable_Association, comp_] :=
   SelectFirst[variable["Components"], #["Comp"] === comp&, Missing["NotIndependent", comp]];
 
 Protect[FindComponent];
-
-ComponentRecord[comp_] :=
-  Module[{variable = VariableRecord[Head[comp]], component},
-    component = FindComponent[variable, comp];
-    If[MissingQ[component],
-      Stop[ComponentRecord::EComponent, comp, variable["Head"]]
-    ];
-    component
-  ];
-
-ComponentRecord::EComponent = "`1` is not an independent component of the bound variable `2`.";
-
-Protect[ComponentRecord];
-
-BaseRecord[variable_Association] :=
-  With[{base = If[variable["Base"] === None, None, DeclaredVariable[variable["Base"]]]},
-    If[BoundQ[base],
-      base
-      ,
-      None
-    ]
-  ];
-
-Protect[BaseRecord];
 
 (* The range a component index runs over: 1 to 3 in three dimensions, 0 to dim - 1 otherwise *)
 ComponentIndexRange[] :=
@@ -171,10 +107,13 @@ PointIndex[storage_String] :=
   ];
 
 (*
+  NewComponentRecord - the one function that builds a component record.
     name: the C identifier, say Pi12, ignoring the information about covariant/contravariant
     expr: what is printed to C code, or lhs, say Pi12[[ijk]]
+  split is what the relation of the variable gives the component
+  (ComponentSplits below), and is empty where it declares none.
 *)
-NewComponentRecord[variable_Association, storage_String, coordinate_, indices_List, slot_Integer] :=
+NewComponentRecord[variable_Association, storage_String, coordinate_, indices_List, slot_Integer, split_Association] :=
   Module[{name, colist = {"t", "x", "y", "z"}},
     name =
       variable["Name"] <>
@@ -185,13 +124,16 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
             ToString[#]
           ]& /@ indices
         ];
-    <|
-      "Comp" -> ComponentName[variable, indices, coordinate],
-      "Indices" -> indices,
-      "Slot" -> slot,
-      "Name" -> name,
-      "Expr" -> ToExpression[name <> PointIndex[storage]]
-    |>
+    Join[
+      <|
+        "Comp" -> ComponentName[variable, indices, coordinate],
+        "Indices" -> indices,
+        "Slot" -> slot,
+        "Name" -> name,
+        "Expr" -> ToExpression[name <> PointIndex[storage]]
+      |>,
+      split
+    ]
   ];
 
 (*
@@ -203,10 +145,24 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
 ZeroSpatialSlots[variable_Association, indices_List] :=
   Pick[variable["Slots"], MapThread[#1 && #2 == 0&, {variable["Spatial"], indices}]];
 
-(* A component that is dropped is the number 0 when its 0 is on an up slot and on no down slot *)
-ZeroValuedQ[variable_Association, indices_List] :=
+(*
+  TupleKind - what an index tuple of a variable is, said once:
+    "Component"  it holds no 0 on a spatial slot, and gets a record
+    "Zero"       it is dropped, and is the number 0: its 0 is on up slots only
+    "Dropped"    it is dropped and has no value: a 0 is on a down slot
+*)
+TupleKind[variable_Association, indices_List] :=
   With[{zeroslots = ZeroSpatialSlots[variable, indices]},
-    AnyTrue[zeroslots, UpIndexQ] && NoneTrue[zeroslots, DownIndexQ]
+    Which[
+      zeroslots === {},
+        "Component"
+      ,
+      AllTrue[zeroslots, UpIndexQ],
+        "Zero"
+      ,
+      True,
+        "Dropped"
+    ]
   ];
 
 (*
@@ -244,10 +200,11 @@ DeclaredForBinding[binding_Symbol, var_] :=
   ];
 
 (*
-  ComponentSplits - the components of a declared variable, in slot order,
-  each as its index tuple and how it splits. indices are the index tuples of
-  its components, as the one enumeration gives them.
-  A variable that declares no relation has its index tuples and no split.
+  ComponentSplits - how each component of a declared variable splits, one
+  association per index tuple and in their order. indices are the index
+  tuples of its components, as the one enumeration gives them.
+  A variable that declares no relation has no split: the association is
+  empty.
   One that declares a relation has the shape of a product (ParseVar in
   Variable.wl): its "Order" leading slots are the direction, and the slots
   after them are those of the variable it names, with its symmetry. The
@@ -258,19 +215,18 @@ DeclaredForBinding[binding_Symbol, var_] :=
   apart.
   It reads the record of the variable alone, so the variable a relation
   names need not be bound.
-    gamt                       ->  {<|"Indices" -> {1, 1}|>, ...}
-    dgamt, order 1 of gamt     ->  {<|"Indices" -> {1, 1, 1}, "Directions" -> {1}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
-    dtgamt, order 0 of gamt    ->  {<|"Indices" -> {1, 1}, "Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
+    gamt                       ->  {<||>, ...}
+    dgamt, order 1 of gamt     ->  {<|"Directions" -> {1}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
+    dtgamt, order 0 of gamt    ->  {<|"Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 0|>, ...}
 *)
 ComponentSplits[variable_Association, indices_List] :=
   If[!KeyExistsQ[variable, "Order"],
-    <|"Indices" -> #|>& /@ indices
+    ConstantArray[<||>, Length[indices]]
     ,
     With[{order = variable["Order"]},
       Catenate[
         MapIndexed[
           <|
-            "Indices" -> #1,
             "Directions" -> Take[#1, order],
             "DirectionSlot" -> #2[[1]] - 1,
             "BaseSlot" -> #2[[2]] - 1
@@ -289,31 +245,31 @@ ComponentSplits[variable_Association, indices_List] :=
   records, declaring it first if it is not declared.
   The record that is bound is the declared one, as DefineTensor stored it,
   which has the symmetry a declared relation gives it.
-  The independent index tuples are enumerated once. The components are the
-  tuples that hold no 0 on a spatial slot, as ComponentSplits gives them,
-  numbered in that order, and a component record keeps the split of its
-  variable's relation.
-  xAct keeps one copy of what the records say: ToValues needs the rule from
-  a component to its C expression when a right-hand side is evaluated. The
-  rules are written here, from the records, and nothing reads a fact back
-  out of them. A tuple that is dropped for a 0 on a spatial slot has no
-  record, so the ones among them that are the number 0 are found in the
-  same enumeration.
+  The independent index tuples are enumerated once and each is told apart
+  once (TupleKind). The components are the tuples of the kind "Component",
+  numbered in that order, each with the split of its variable's relation.
+  The records are whole before anything is written. Then xAct is given its
+  copy of what they say: ToValues needs the rule from a component to its C
+  expression when a right-hand side is evaluated. The rules are written
+  here, from the records, and nothing reads a fact back out of them. A
+  tuple of the kind "Zero" has no record and is given the number 0. The
+  store is written last.
 *)
 BindVariable[binding_Symbol, storage_String, var_] :=
-  Module[{variable = DeclaredForBinding[binding, var], head, slots, coordinate, indices, components},
+  Module[{variable = DeclaredForBinding[binding, var], head, slots, coordinate, tuples, indices, components},
     head = variable["Head"];
     slots = variable["Slots"];
     coordinate = GetDefaultChart[];
-    indices = IndependentIndices[Length[slots], variable["Pairs"], ComponentIndexRange[]];
+    tuples = GroupBy[IndependentIndices[Length[slots], variable["Pairs"], ComponentIndexRange[]], TupleKind[variable, #]&];
+    indices = Lookup[tuples, "Component", {}];
     components =
-      MapIndexed[
-        Join[NewComponentRecord[variable, storage, coordinate, #1["Indices"], First[#2] - 1], KeyDrop[#1, "Indices"]]&
+      MapThread[
+        NewComponentRecord[variable, storage, coordinate, #1, #2, #3]&
         ,
-        ComponentSplits[variable, Select[indices, ZeroSpatialSlots[variable, #] === {}&]]
+        {indices, Range[0, Length[indices] - 1], ComponentSplits[variable, indices]}
       ];
     PrintVerbose["  Bind ", head, " as ", storage, " in ", coordinate, ": ", Length[components], " components"];
-    Scan[ComponentValue[ComponentName[variable, #, coordinate], 0]&, Select[indices, ZeroValuedQ[variable, #]&]];
+    Scan[ComponentValue[ComponentName[variable, #, coordinate], 0]&, Lookup[tuples, "Zero", {}]];
     Scan[ComponentValue[#["Comp"], #["Expr"]]&, components];
     If[variable["Pairs"] =!= {},
       head @@ slots //
@@ -372,21 +328,6 @@ Scan[
 ];
 
 Protect[GridTensors, TileTensors, TempTensors];
-
-(*
-  RequireChart - a node of a program is about the records of a variable in
-  one chart. The records are the components in the chart the variable was
-  bound in. A node that names another chart has no record to write, except
-  for a scalar, whose component carries no chart.
-*)
-RequireChart[variable_Association, component_Association, coordinate_] :=
-  If[ComponentName[variable, component["Indices"], coordinate] =!= component["Comp"],
-    Stop[RequireChart::EChart, variable["Head"], coordinate]
-  ];
-
-RequireChart::EChart = "Variable `1` has no components in chart `2`: it is bound in the default chart.";
-
-Protect[RequireChart];
 
 End[];
 

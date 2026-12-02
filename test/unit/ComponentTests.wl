@@ -78,14 +78,17 @@ AppendTo[$AllTests,
 (*
   Each case is checked against the loop nest it replaces: slots iterate in
   order, first slot outermost, and the second slot of a pair starts at its
-  partner's value, or one above it.
+  partner's value, or one above it. The enumeration is private to
+  Component.wl: binding is its one caller.
 *)
+compTestIndependentIndices = Generato`Component`Private`IndependentIndices;
+
 Scan[
   Function[case,
     With[{id = "IndependentIndices-" <> case[[1]], rank = case[[2]], pairs = case[[3]], count = case[[4]], expected = case[[5]]},
       AppendTo[$AllTests,
         VerificationTest[
-          With[{indices = IndependentIndices[rank, pairs, {1, 3}]},
+          With[{indices = compTestIndependentIndices[rank, pairs, {1, 3}]},
             {Length[indices], indices === expected}
           ],
           {count, True},
@@ -120,7 +123,7 @@ Scan[
 AppendTo[$AllTests,
   VerificationTest[
     (* in four dimensions the range starts at 0 *)
-    IndependentIndices[2, {{1, 2, 1}}, {0, 3}],
+    compTestIndependentIndices[2, {{1, 2, 1}}, {0, 3}],
     {{0, 0}, {0, 1}, {0, 2}, {0, 3}, {1, 1}, {1, 2}, {1, 3}, {2, 2}, {2, 3}, {3, 3}},
     TestID -> "IndependentIndices-Rank2-Symmetric-4D"
   ]
@@ -129,7 +132,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a pair need not be of neighbouring slots *)
-    IndependentIndices[3, {{1, 3, 1}}, {1, 2}],
+    compTestIndependentIndices[3, {{1, 3, 1}}, {1, 2}],
     {{1, 1, 1}, {1, 1, 2}, {1, 2, 1}, {1, 2, 2}, {2, 1, 2}, {2, 2, 2}},
     TestID -> "IndependentIndices-Rank3-SeparatedPair"
   ]
@@ -164,9 +167,12 @@ compTestTileVarlist = TileTensors[{compTestT[i], PrintAs -> "t"}];
 compTestTempVarlist = TempTensors[{compTestV[i], PrintAs -> "v"}];
 
 (* The fields of the component records of a bound variable, with "Expr" as text *)
-compTestFields[head_, field_] := #[field]& /@ VariableRecord[head]["Components"];
+compTestFields[head_, field_] := #[field]& /@ DeclaredVariable[head]["Components"];
 
 compTestExprs[head_] := ToString /@ compTestFields[head, "Expr"];
+
+(* The record of a component in xAct's notation, found through its head *)
+compTestComponent[comp_] := FindComponent[DeclaredVariable[Head[comp]], comp];
 
 (* ========================================= *)
 (* Test: binding - the record of a bound variable *)
@@ -184,7 +190,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* the record holds what the declaration states, and the storage and the chart of the binding *)
-    KeyDrop[VariableRecord[compTestM], "Components"],
+    KeyDrop[DeclaredVariable[compTestM], "Components"],
     <|"Head" -> compTestM, "Name" -> "compTestM", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "m", "Relation" -> None, "Base" -> None, "Storage" -> "Grid", "Chart" -> testCart|>,
     TestID -> "Bind-Record-DeclaredFactsAndStorage"
   ]
@@ -194,34 +200,19 @@ AppendTo[$AllTests,
   VerificationTest[
     (* binding extends the record of the declaration: there is one record, and one store *)
     {
-      DeclaredVariable[compTestM] === VariableRecord[compTestM],
       KeyDrop[DeclaredVariable[compTestM], {"Storage", "Chart", "Components"}] === ParseVar[compTestGridVarlist[[2]]],
       Keys[DeclaredVariable[compTestM]]
     },
-    {True, True, {"Head", "Name", "Slots", "Spatial", "Pairs", "PrintAs", "Relation", "Base", "Storage", "Chart", "Components"}},
+    {True, {"Head", "Name", "Slots", "Spatial", "Pairs", "PrintAs", "Relation", "Base", "Storage", "Chart", "Components"}},
     TestID -> "Bind-ExtendsTheDeclaredRecord"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    {VariableRecord[compTestS]["Storage"], VariableRecord[compTestT]["Storage"], VariableRecord[compTestV]["Storage"]},
+    {DeclaredVariable[compTestS]["Storage"], DeclaredVariable[compTestT]["Storage"], DeclaredVariable[compTestV]["Storage"]},
     {"Grid", "Tile", "Temp"},
     TestID -> "Bind-Record-StoragePerBinding"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* a var spec resolves through its head, whatever else it states: the record is the declared one, *)
-    (* and a relation the var states is not read against the declarations *)
-    {
-      VariableRecord[compTestGridVarlist[[2]]] === VariableRecord[compTestM],
-      VariableRecord[{compTestM[-i, -j]}] === VariableRecord[compTestM],
-      VariableRecord[{compTestM[-i, -j], DerivativeOf -> compTestNoSuchBase}] === VariableRecord[compTestM]
-    },
-    {True, True, True},
-    TestID -> "VariableRecord-VarSpecResolvesThroughHead"
   ]
 ];
 
@@ -316,8 +307,8 @@ AppendTo[$AllTests,
     compTestDeclaredRecord = DeclaredVariable[compTestD];
     {
       GridTensors[{compTestD[i], PrintAs -> "d"}],
-      KeyDrop[VariableRecord[compTestD], {"Storage", "Chart", "Components"}] === compTestDeclaredRecord,
-      VariableRecord[compTestD]["Storage"],
+      KeyDrop[DeclaredVariable[compTestD], {"Storage", "Chart", "Components"}] === compTestDeclaredRecord,
+      DeclaredVariable[compTestD]["Storage"],
       compTestFields[compTestD, "Name"],
       ToString[compTestD[{2, testCart}] // ToValues]
     },
@@ -334,8 +325,8 @@ AppendTo[$AllTests,
     {
       TileTensors[Take[compTestModuleVars, 2]] === Take[compTestModuleVars, 2],
       TempTensors[Drop[compTestModuleVars, 2]] === Drop[compTestModuleVars, 2],
-      VariableRecord[#]["Storage"]& /@ {compTestMA, compTestMB, compTestMC},
-      Length[VariableRecord[#]["Components"]]& /@ {compTestMA, compTestMB, compTestMC}
+      DeclaredVariable[#]["Storage"]& /@ {compTestMA, compTestMB, compTestMC},
+      Length[DeclaredVariable[#]["Components"]]& /@ {compTestMA, compTestMB, compTestMC}
     },
     {True, True, {"Tile", "Tile", "Temp"}, {1, 3, 6}},
     TestID -> "Bind-ListOfVarSpecs-BindsADeclaration"
@@ -352,8 +343,8 @@ AppendTo[$AllTests,
     {
       TempTensors[Take[compTestRelationVars, 1]] === Take[compTestRelationVars, 1],
       TempTensors[{compTestRDB[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> compTestRG}],
-      Lookup[VariableRecord[#], {"Pairs", "Order", "Storage"}]& /@ {compTestRDA, compTestRDB},
-      Length[VariableRecord[#]["Components"]]& /@ {compTestRDA, compTestRDB},
+      Lookup[DeclaredVariable[#], {"Pairs", "Order", "Storage"}]& /@ {compTestRDA, compTestRDB},
+      Length[DeclaredVariable[#]["Components"]]& /@ {compTestRDA, compTestRDB},
       DefTensors[{compTestRDC[-k, -i, -j], DerivativeOf -> compTestRG}];
       Catch[
         TempTensors[{compTestRDC[-k, -i, -j], DerivativeOf -> compTestRH}];
@@ -380,7 +371,7 @@ AppendTo[$AllTests,
     (* one list of var specs that are not declared yet is declared and bound, like the var specs one by one *)
     {
       GridTensors[{{compTestLA[]}, {compTestLB[i]}}],
-      VariableRecord[#]["Storage"]& /@ {compTestLA, compTestLB}
+      DeclaredVariable[#]["Storage"]& /@ {compTestLA, compTestLB}
     },
     {{{compTestLA[]}, {compTestLB[i]}}, {"Grid", "Grid"}},
     TestID -> "Bind-ListOfVarSpecs-DeclaresAndBinds"
@@ -396,7 +387,7 @@ AppendTo[$AllTests,
         "NoThrow",
         GeneratoFailure
       ],
-      VariableRecord[compTestD]["Storage"]
+      DeclaredVariable[compTestD]["Storage"]
     },
     {$Failed, "Grid"},
     {TempTensors::EBound},
@@ -417,8 +408,8 @@ AppendTo[$AllTests,
         "NoThrow",
         GeneratoFailure
       ],
-      VariableRecord[compTestM]["Storage"],
-      Length[VariableRecord[compTestM]["Components"]]
+      DeclaredVariable[compTestM]["Storage"],
+      Length[DeclaredVariable[compTestM]["Components"]]
     },
     {$Failed, "Grid", 6},
     {TempTensors::EBound},
@@ -441,7 +432,7 @@ AppendTo[$AllTests,
         "NoThrow",
         GeneratoFailure
       ],
-      VariableRecord[compTestM]["Storage"]
+      DeclaredVariable[compTestM]["Storage"]
     },
     {$Failed, $Failed, "Grid"},
     {TempTensors::EBound, TempTensors::EBound},
@@ -496,20 +487,6 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a var spec whose head is not bound has no record *)
-    Catch[
-      VariableRecord[{compTestUnbound[i], PrintAs -> "u"}];
-      "NoThrow",
-      GeneratoFailure
-    ],
-    $Failed,
-    {VariableRecord::EUnbound},
-    TestID -> "VariableRecord-UnboundVarSpec-Stops"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
     (* when input equations are only checked, a binding declares and binds nothing *)
     ResetContext[];
     SetDeclareOnly[True];
@@ -518,11 +495,9 @@ AppendTo[$AllTests,
     {
       compTestCheckVarlist,
       xTensorQ[compTestC],
-      KeyExistsQ[DeclaredVariable[compTestC], "Storage"],
-      Catch[VariableRecord[compTestC]; "NoThrow", GeneratoFailure]
+      BoundQ[DeclaredVariable[compTestC]]
     },
-    {{{compTestC[i]}}, True, False, $Failed},
-    {VariableRecord::EUnbound},
+    {{{compTestC[i]}}, True, False},
     TestID -> "Bind-DeclareOnly-BindsNothing"
   ]
 ];
@@ -667,10 +642,10 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a component in xAct's notation resolves through its head to its record *)
-    MapAt[ToString, ComponentRecord[compTestM[{2, -testCart}, {3, -testCart}]], "Expr"],
+    (* a component in xAct's notation is found among the records of its variable *)
+    MapAt[ToString, FindComponent[DeclaredVariable[compTestM], compTestM[{2, -testCart}, {3, -testCart}]], "Expr"],
     <|"Comp" -> compTestM[{2, -testCart}, {3, -testCart}], "Indices" -> {2, 3}, "Slot" -> 4, "Name" -> "compTestM23", "Expr" -> "compTestM23[[ijk]]"|>,
-    TestID -> "ComponentRecord-ReadsTheRecord"
+    TestID -> "FindComponent-ReadsTheRecord"
   ]
 ];
 
@@ -693,45 +668,12 @@ AppendTo[$AllTests,
     (* a component is found among the records of its variable by its "Comp". The mirror of a symmetric pair *)
     (* and the tensor with its abstract indices are the "Comp" of no record, and looking for them stops nothing *)
     {
-      FindComponent[VariableRecord[compTestM], compTestM[{2, -testCart}, {3, -testCart}]] === ComponentRecord[compTestM[{2, -testCart}, {3, -testCart}]],
-      FindComponent[VariableRecord[compTestM], compTestM[{3, -testCart}, {2, -testCart}]],
-      FindComponent[VariableRecord[compTestM], compTestM[-i, -j]]
+      FindComponent[DeclaredVariable[compTestM], compTestM[{2, -testCart}, {3, -testCart}]]["Name"],
+      FindComponent[DeclaredVariable[compTestM], compTestM[{3, -testCart}, {2, -testCart}]],
+      FindComponent[DeclaredVariable[compTestM], compTestM[-i, -j]]
     },
-    {True, Missing["NotIndependent", compTestM[{3, -testCart}, {2, -testCart}]], Missing["NotIndependent", compTestM[-i, -j]]},
+    {"compTestM23", Missing["NotIndependent", compTestM[{3, -testCart}, {2, -testCart}]], Missing["NotIndependent", compTestM[-i, -j]]},
     TestID -> "FindComponent-RecordOrMissing"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* the mirror of a symmetric pair has no record *)
-    Catch[
-      ComponentRecord[compTestM[{3, -testCart}, {2, -testCart}]];
-      "NoThrow",
-      GeneratoFailure
-    ],
-    $Failed,
-    {ComponentRecord::EComponent},
-    TestID -> "ComponentRecord-DependentComponent-Stops"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* a variable has records in the chart it was bound in and in no other; *)
-    (* the component of a scalar carries no chart, so any chart has it *)
-    {
-      RequireChart[VariableRecord[compTestM], First[VariableRecord[compTestM]["Components"]], testCart],
-      Catch[
-        RequireChart[VariableRecord[compTestM], First[VariableRecord[compTestM]["Components"]], compTestOtherChart];
-        "NoThrow",
-        GeneratoFailure
-      ],
-      RequireChart[VariableRecord[compTestS], First[VariableRecord[compTestS]["Components"]], compTestOtherChart]
-    },
-    {Null, $Failed, Null},
-    {RequireChart::EChart},
-    TestID -> "RequireChart-OtherChart-Stops"
   ]
 ];
 
@@ -780,7 +722,7 @@ ResetContext[];
 
 (* The index of each component of a bound variable, as a formatter is handed what it reads *)
 compTestSuffixes[head_] :=
-  With[{variable = VariableRecord[head]},
+  With[{variable = DeclaredVariable[head]},
     IndexSuffix[variable, #]& /@ variable["Components"]
   ];
 
@@ -821,8 +763,8 @@ AppendTo[$AllTests,
     (* the index is [component of the differentiated variable][derivative]: *)
     (* d_2 G_13 is component 2 of G in direction 1, and d_2 d_3 B^1 is component 0 of B in the pair 4 *)
     {
-      IndexSuffix[VariableRecord[compTestDG], ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]]],
-      IndexSuffix[VariableRecord[compTestDDB], ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]]]
+      IndexSuffix[DeclaredVariable[compTestDG], compTestComponent[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]]],
+      IndexSuffix[DeclaredVariable[compTestDDB], compTestComponent[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]]]
     },
     {"[2][1]", "[0][4]"},
     TestID -> "IndexSuffix-ComponentThenDerivative"
@@ -851,10 +793,10 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a relation is followed to the record of the bound variable it names *)
     {
-      BaseRecord[VariableRecord[compTestG]],
-      BaseRecord[VariableRecord[compTestDG]] === VariableRecord[compTestG],
-      BaseRecord[VariableRecord[compTestDDW]] === VariableRecord[compTestW],
-      BaseRecord[VariableRecord[compTestDtB]] === VariableRecord[compTestB]
+      BaseRecord[DeclaredVariable[compTestG]],
+      BaseRecord[DeclaredVariable[compTestDG]] === DeclaredVariable[compTestG],
+      BaseRecord[DeclaredVariable[compTestDDW]] === DeclaredVariable[compTestW],
+      BaseRecord[DeclaredVariable[compTestDtB]] === DeclaredVariable[compTestB]
     },
     {None, True, True, True},
     TestID -> "BaseRecord-FollowsTheRelation"
@@ -864,7 +806,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a relation to a variable that is not bound leads to no record, and following it does not stop the run *)
-    {VariableRecord[compTestDUB]["Base"], BaseRecord[VariableRecord[compTestDUB]]},
+    {DeclaredVariable[compTestDUB]["Base"], BaseRecord[DeclaredVariable[compTestDUB]]},
     {compTestUB, None},
     TestID -> "BaseRecord-UnboundBase-None"
   ]
@@ -903,7 +845,7 @@ AppendTo[$AllTests,
       compTestFields[compTestDtB, "Directions"],
       compTestFields[compTestDtB, "DirectionSlot"],
       compTestFields[compTestDtB, "BaseSlot"],
-      Keys[First[VariableRecord[compTestG]["Components"]]]
+      Keys[First[DeclaredVariable[compTestG]["Components"]]]
     },
     {{{}, {}, {}}, {0, 0, 0}, {0, 1, 2}, {"Comp", "Indices", "Slot", "Name", "Expr"}},
     TestID -> "Bind-TimeDerivativeAndNoRelationSplits"
@@ -923,9 +865,9 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a derivative component differentiates the component at its "BaseSlot", the one at its trailing indices *)
     {
-      BaseComponent[ComponentRecord[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]], VariableRecord[compTestG]]["Name"],
-      BaseComponent[ComponentRecord[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]], VariableRecord[compTestB]]["Name"],
-      BaseComponent[ComponentRecord[compTestDDW[{1, -testCart}, {2, -testCart}]], VariableRecord[compTestW]]["Name"]
+      BaseComponent[compTestComponent[compTestDG[{2, -testCart}, {1, -testCart}, {3, -testCart}]], DeclaredVariable[compTestG]]["Name"],
+      BaseComponent[compTestComponent[compTestDDB[{2, -testCart}, {3, -testCart}, {1, testCart}]], DeclaredVariable[compTestB]]["Name"],
+      BaseComponent[compTestComponent[compTestDDW[{1, -testCart}, {2, -testCart}]], DeclaredVariable[compTestW]]["Name"]
     },
     {"compTestG13", "compTestB1", "compTestW"},
     TestID -> "BaseComponent-TrailingIndices"
@@ -938,10 +880,10 @@ AppendTo[$AllTests,
     (* the components, the index layout and the differentiated components of the spec that states it, *)
     (* and xAct has the symmetry, so a dependent component gives the independent one (the tile point index is empty here) *)
     {
-      VariableRecord[compTestDGn]["Pairs"],
+      DeclaredVariable[compTestDGn]["Pairs"],
       compTestFields[compTestDGn, "Indices"] === compTestFields[compTestDG, "Indices"],
       compTestSuffixes[compTestDGn] === compTestSuffixes[compTestDG],
-      BaseComponent[#, VariableRecord[compTestG]]["Name"]& /@ VariableRecord[compTestDGn]["Components"] ===
+      BaseComponent[#, DeclaredVariable[compTestG]]["Name"]& /@ DeclaredVariable[compTestDGn]["Components"] ===
         Flatten[Table[compTestFields[compTestG, "Name"], {3}]],
       compTestDGn[{1, -testCart}, {3, -testCart}, {2, -testCart}] // ToValues // ToString
     },
@@ -956,9 +898,9 @@ AppendTo[$AllTests,
     (* and one that declares it and has the record of the variable it names is none *)
     With[{table = <|"Name" -> "compTestMarked", "Load" -> <|"Derivs" -> <|All -> Requires["DerivativeOf", {}&]|>, "Out" -> <|All -> Requires["TimeDerivativeOf", {}&]|>|>|>},
       {
-        FormatterProblem[table, "Load", "Derivs", VariableRecord[compTestDG], VariableRecord[compTestG]],
-        FormatterProblem[table, "Load", "Derivs", VariableRecord[compTestG], None],
-        FormatterProblem[table, "Load", "Out", VariableRecord[compTestDG], VariableRecord[compTestG]]
+        FormatterProblem[table, "Load", "Derivs", DeclaredVariable[compTestDG], DeclaredVariable[compTestG]],
+        FormatterProblem[table, "Load", "Derivs", DeclaredVariable[compTestG], None],
+        FormatterProblem[table, "Load", "Out", DeclaredVariable[compTestDG], DeclaredVariable[compTestG]]
       }
     ],
     {
