@@ -528,6 +528,26 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* the C name of a component is read as its own symbol, or the binding stops: a name Wolfram gives a value, I, *)
+    (* and one the script assigned. The message is on the binding called, and the variable stays declared and not *)
+    (* bound, so it is bound once its name has no value *)
+    compTestNamed2 = 5;
+    {
+      Catch[GridValues[{I$Upt[]}]; "NoThrow", GeneratoFailure],
+      Catch[TempTensors[{compTestNamed[i]}]; "NoThrow", GeneratoFailure],
+      BoundQ[DeclaredVariable[I$Upt]],
+      BoundQ[DeclaredVariable[compTestNamed]],
+      (Clear[compTestNamed2]; Catch[GridTensors[{compTestNamed[i]}]; "NoThrow", GeneratoFailure]),
+      compTestFields[compTestNamed, "Name"]
+    },
+    {$Failed, $Failed, False, False, "NoThrow", {"compTestNamed1", "compTestNamed2", "compTestNamed3"}},
+    {GridValues::EName, TempTensors::EName},
+    TestID -> "Bind-NameWithAValue-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* a variable is bound once, and the first binding stays *)
     {
       Catch[

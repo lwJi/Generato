@@ -133,9 +133,16 @@ PointIndex[storage_String] :=
            of a value storage
   split is what the relation of the variable gives the component
   (ComponentSplits below), and is empty where it declares none.
+
+  The name becomes an expression here, and an equation is written with what
+  it becomes. So the name has to be read as its own symbol: one that has a
+  value in Wolfram, as I has, or as a symbol the script assigned has, would
+  be written as the value, Complex(0,1)[ijk] for I[ijk]. The run stops at
+  such a name, with the message on the binding the script called, before a
+  record of the variable is made.
 *)
-NewComponentRecord[variable_Association, storage_String, coordinate_, indices_List, slot_Integer, split_Association] :=
-  Module[{name, expr, colist = {"t", "x", "y", "z"}},
+NewComponentRecord[binding_Symbol, variable_Association, storage_String, coordinate_, indices_List, slot_Integer, split_Association] :=
+  Module[{name, local, colist = {"t", "x", "y", "z"}},
     name =
       variable["Name"] <>
         StringJoin[
@@ -145,16 +152,19 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
             ToString[#]
           ]& /@ indices
         ];
-    expr = ToExpression[name <> PointIndex[storage]];
+    local = ToExpression[name];
+    If[!(Head[local] === Symbol && SymbolName[local] === name),
+      Stop[MessageName[binding, "EName"], variable["Head"], name, ToString[FullForm[local]]]
+    ];
     Join[
       <|
         "Comp" -> ComponentName[variable, indices, coordinate],
         "Indices" -> indices,
         "Slot" -> slot,
         "Name" -> name,
-        "Expr" -> expr
+        "Expr" -> ToExpression[name <> PointIndex[storage]]
       |>,
-      If[ValueStorageQ[storage], <|"Local" -> ToExpression[name]|>, <||>],
+      If[ValueStorageQ[storage], <|"Local" -> local|>, <||>],
       split
     ]
   ];
@@ -287,7 +297,7 @@ BindVariable[binding_Symbol, storage_String, var_] :=
     indices = Lookup[tuples, "Component", {}];
     components =
       MapThread[
-        NewComponentRecord[variable, storage, coordinate, #1, #2, #3]&
+        NewComponentRecord[binding, variable, storage, coordinate, #1, #2, #3]&
         ,
         {indices, Range[0, Length[indices] - 1], ComponentSplits[variable, indices]}
       ];
@@ -351,7 +361,8 @@ TileValues[vars__] :=
 Scan[
   Function[binding,
     MessageName[binding, "EBound"] = "Variable `1` is bound already, as `2` storage. A variable is bound once.";
-    MessageName[binding, "EDeclared"] = "Variable `1` is declared already, and the var `2` states it differently. A variable is declared once: bind it with the var it was declared with, as DefTensors returned it."
+    MessageName[binding, "EDeclared"] = "Variable `1` is declared already, and the var `2` states it differently. A variable is declared once: bind it with the var it was declared with, as DefTensors returned it.";
+    MessageName[binding, "EName"] = "Variable `1` has a component of the C name `2`, which Wolfram reads as `3`. An equation refers to a component by the symbol of its name, so it would be written with that value and not with the name: declare the variable under a name whose components have no value."
   ]
   ,
   {GridTensors, TileTensors, TempTensors, GridValues, TileValues}

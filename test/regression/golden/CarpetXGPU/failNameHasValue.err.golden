@@ -1,0 +1,1 @@
+GridTensors::EName: Variable I$Upt has a component of the C name I, which Wolfram reads as Complex[0, 1]. An equation refers to a component by the symbol of its name, so it would be written with that value and not with the name: declare the variable under a name whose components have no value.
