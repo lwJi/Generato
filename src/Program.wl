@@ -24,7 +24,7 @@ LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns
 
 PlaceValueLoads::usage = "PlaceValueLoads[config, values, statements] returns the statements with the loads of the value components put in: before each Store statement, a Load statement with the mode \"In\" for every value component its right-hand side reads that no Load statement with that mode has brought into scope yet. A Store statement that reads value components gets \"Reads\", their records. values are the components of the value storages, as {variable record, component record} pairs: the loads before one statement are in their order.";
 
-StoreStatement::usage = "StoreStatement[config, node, variable, component] returns the Store statement of one component. node is a bound Store node, read for its \"Mode\", \"Suffix\" and \"Rules\": the right-hand side is that of the equation set under the suffix name, evaluated in the \"Chart\" of the variable record, and the rules are applied to it and to what the equation assigns to.";
+StoreStatement::usage = "StoreStatement[config, node, variable, component] returns the Store statement of one component. node is a bound Store node, read for its \"Mode\", \"Suffix\" and \"Rules\": the right-hand side is that of the equation set under the suffix name, evaluated in the \"Chart\" of the variable record, and the rules are applied to it and to what the equation assigns to. Where config has \"RealCoefficients\" set, every rational coefficient of the right-hand side is its machine real after that.";
 
 SetMainPrint::usage = "SetMainPrint was removed, and a call of it stops the run. Pass the program as a list to Generate.";
 
@@ -130,7 +130,8 @@ SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
   A statement is self-contained: it carries the records and a copy of the
   user configuration, and a Store its evaluated right-hand side, so the
   formatter that gets it reads nothing else. Whether a right-hand side is
-  simplified is a key of that configuration, read here and handed on.
+  simplified is a key of that configuration, read here and handed on, and
+  so is whether its rational coefficients are machine reals.
 
   A Store statement is made of the bound node and one component of one of
   its variables. The node says which equation, by its suffix name, and the
@@ -140,7 +141,35 @@ SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
   the statement's copy of the component record. The "Name" a declaration
   prints is not rewritten, and neither is an answer that is no right-hand
   side, a Missing (ComputeRHSValue in Equation.wl).
+
+  RealCoefficients is the last step that makes a right-hand side: with the
+  key "RealCoefficients" set, a rational that is a factor of a product
+  becomes its machine real, in every product of the right-hand side, also
+  one inside a sum that is itself a factor. CForm writes a rational
+  coefficient as a division by a real, and as a real factor only where it
+  is negative and stands first, and a C compiler keeps a division by 3: the
+  quotient is not the product with a third to the last digit. The machine
+  real is a factor wherever it stands, so the text has one form and no
+  division:
+      x/3                  x/3.                   0.3333333333333333*x
+      k - (g t)/3          k - (g*t)/3.           k - 0.3333333333333333*g*t
+      (a (b/3 + c))/2      (a*(b/3. + c))/2.      0.5*a*(0.3333333333333333*b + c)
+  Nothing else is read: an integer, a negative power (a/w is a/w), and a
+  rational that is no factor of a product, which CForm writes as a real
+  already: Power(x,0.3333333333333333) for x^(1/3), and 0.5 + x for
+  1/2 + x. A product in an exponent is a product like any other: x^(n/2)
+  is Power(x,0.5*n) where it was Power(x,n/2.), a real exponent in both.
+  It comes after the rules of the node, so a rule written against a
+  rational still finds it, and no formatter knows the key: each writes the
+  right-hand side it is handed. What is not one expression is passed on as
+  it is, for the guard of lowering to stop at.
 *)
+RealCoefficients[True, expr_] :=
+  Replace[expr, Times[coefficient_Rational, rest__] :> Times[N[coefficient], rest], {0, Infinity}];
+
+RealCoefficients[_, expr___] :=
+  expr;
+
 LoadStatement[config_Association, mode_String, variable_Association, component_Association] :=
   <|
     "Kind" -> "Load",
@@ -162,7 +191,7 @@ StoreStatement[config_Association, node_Association, variable_Association, compo
       "RHS" ->
         Replace[
           ComputeRHSValue[variable["Chart"], component["Comp"], node["Suffix"], config["SimplifyEquation"]],
-          value : Except[_Missing] :> rewrite[value]
+          value : Except[_Missing] :> RealCoefficients[config["RealCoefficients"], rewrite[value]]
         ],
       "Config" -> config
     |>

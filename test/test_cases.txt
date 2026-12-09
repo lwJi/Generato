@@ -12,6 +12,8 @@ CarpetXGPU:testDerivs2nd:.hxx
 CarpetXGPU:testTileDerivs:.hxx
 # Value storages: the "Pointer" load, the "In" load placed before the first statement that reads a component, and right-hand sides of bare names
 CarpetXGPU:testValues:.hxx
+# RealCoefficients: a rational coefficient of a right-hand side as its machine real, a factor in place of a division by a real
+CarpetXGPU:testRealCoefficients:.hxx
 # The "Temp" load and the "AddTo" store
 CarpetXGPU:testModes:.hxx
 # Probe 1: the script registers a backend that extends CarpetXGPU in one key

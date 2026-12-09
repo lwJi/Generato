@@ -135,6 +135,7 @@ New code goes in the file that owns what it works on. Under a file are the state
 | `"UnprotectedSuffix"` | `"$Upt"` | `ParseVar` in `Variable.wl` |
 | `"Project"` | `"TEST"` | from a statement: `codes/Nmesh.wl` |
 | `"SimplifyEquation"` | `True` | from the configuration it is handed: `StoreStatement` in `Program.wl` |
+| `"RealCoefficients"` | `False` | from the configuration it is handed: `StoreStatement` in `Program.wl` |
 | `"LetterIndices"` | `False` | `NewComponentRecord` in `Component.wl` |
 | `"TempVariableType"` | `"double"` | from a statement: `DeclareAssignPlain` and `DeclareAssign` in `Backend.wl` |
 | `"NoPointIndex"` | `False` | `PointIndex` in `Component.wl` |

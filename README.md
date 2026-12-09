@@ -178,6 +178,7 @@ Settings are setters at the top of the script. Those that shape a C name, `SetGr
 | `SetPrintDate[bool]` | `True` | Whether the date is printed in the header of the output file |
 | `SetHeaderGuard[bool]` | `True` | Whether the output file is wrapped in a header guard |
 | `SetSimplifyEquation[bool]` | `True` | Whether a right-hand side is simplified before it is written |
+| `SetRealCoefficients[bool]` | `False` | Whether a rational coefficient of a right-hand side is written as its machine real: `0.3333333333333333*x` in place of `x/3.` |
 | `SetLetterIndices[bool]` | `False` | Whether a component is named by letters (`t`, `x`, `y`, `z`) in place of numbers |
 | `SetVerbose[bool]` | `False` | Whether progress messages are printed |
 
