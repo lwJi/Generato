@@ -18,9 +18,11 @@ Store::usage = "Store[varlist, mode] is a node of a program: it writes the equat
 
 ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to. What a rule writes into a right-hand side is C code like the rest of it: a number, a declared constant or the C expression of a component.";
 
-Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
+Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load and Store nodes, and lists of these, nested to any depth; it is flattened and read top to bottom. A component of a value storage, bound with GridValues or TileValues, is loaded with the mode \"In\" before the first Store that reads it, unless a Load with that mode stands before. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, and that a Store has an equation. Every problem is reported with the position of its node in the flattened program, and then the run stops and nothing is written.";
 
 LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
+
+PlaceValueLoads::usage = "PlaceValueLoads[config, values, statements] returns the statements with the loads of the value components put in: before each Store statement, a Load statement with the mode \"In\" for every value component its right-hand side reads that no Load statement with that mode has brought into scope yet. A Store statement that reads value components gets \"Reads\", their records. values are the components of the value storages, as {variable record, component record} pairs: the loads before one statement are in their order.";
 
 StoreStatement::usage = "StoreStatement[config, node, variable, component] returns the Store statement of one component. node is a bound Store node, read for its \"Mode\", \"Suffix\" and \"Rules\": the right-hand side is that of the equation set under the suffix name, evaluated in the \"Chart\" of the variable record, and the rules are applied to it and to what the equation assigns to.";
 
@@ -121,7 +123,9 @@ SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
 (*
   A statement is what crosses to a backend, one per component: Backend.wl
   says what its fields are. These two functions are its one writer, and
-  lowering a node is what calls them.
+  lowering a node is what calls them. One field is added after: "Reads",
+  which a Store gets where the value loads are placed (PlaceValueLoads
+  below).
 
   A statement is self-contained: it carries the records and a copy of the
   user configuration, and a Store its evaluated right-hand side, so the
@@ -393,12 +397,85 @@ NodeStatements[config_Association, values_Association, node_Association] :=
     ] @@@ node["Subjects"];
 
 (*
+  Placing the value loads: the last step of lowering. A component of a
+  value storage is a local of its bare name, which a Load statement
+  declares, and no node of the program has to say where: the load is put
+  before the first Store statement whose right-hand side reads the
+  component. Where a load stands decides how long the value is held, and
+  the C compiler cannot move a load across a store it cannot prove
+  independent, so a value is loaded where it is first read and not before.
+
+  The statements are walked in order, with the value components in scope:
+  - a Load statement of a value component with the mode of the value load
+    brings it into scope where it stands. That is how a script loads a
+    component itself, say before a branch of the C code that would close
+    over the load;
+  - a Store statement gets, before it, a Load statement for each value
+    component its right-hand side reads that is not in scope, in the order
+    of values: the order the variables were bound in, and within a variable
+    the order of its components. The statement keeps the records of the
+    value components it reads as "Reads", which is what the formatter of
+    its right-hand side writes bare (RHSText in Backend.wl).
+  A value component is one whose record keeps its point index, "Point"
+  (NewComponentRecord in Component.wl), and what a right-hand side reads is
+  asked of the right-hand side as it was evaluated: it holds the "Expr" of
+  the component.
+
+  The statement that is put is the one a node would have made, so its
+  formatter is the one the table has for a Load, this mode and the storage
+  of the variable, and Render stops at a backend that has none. The mode is
+  named here, once: it is the one mode core names.
+*)
+$ValueLoadMode = "In";
+
+ValueComponents[] :=
+  Catenate[Function[variable, {variable, #}& /@ Select[variable["Components"], KeyExistsQ[#, "Point"]&]] /@ BoundVariables[]];
+
+PlaceValueLoads[config_Association, {}, statements_List] :=
+  statements;
+
+PlaceValueLoads[config_Association, values : {{_Association, _Association}..}, statements_List] :=
+  Module[{inscope = <||>},
+    Join @@
+      Function[statement,
+        Which[
+          StringQ[statement],
+            {statement}
+          ,
+          statement["Kind"] === "Load",
+            If[statement["Mode"] === $ValueLoadMode && KeyExistsQ[statement["Component"], "Point"],
+              inscope[statement["Component", "Comp"]] = True
+            ];
+            {statement}
+          ,
+          True,
+            With[{reads = Select[values, !FreeQ[statement["RHS"], Verbatim[#[[2]]["Expr"]]]&]},
+              If[reads === {},
+                {statement}
+                ,
+                With[{new = Select[reads, !KeyExistsQ[inscope, #[[2]]["Comp"]]&]},
+                  Scan[(inscope[#[[2]]["Comp"]] = True)&, new];
+                  Append[
+                    LoadStatement[config, $ValueLoadMode, #1, #2]& @@@ new,
+                    Join[statement, <|"Reads" -> reads[[All, 2]]|>]
+                  ]
+                ]
+              ]
+            ]
+        ]
+      ] /@ statements
+  ];
+
+Protect[PlaceValueLoads];
+
+(*
   Generate - the one entry point: resolve the backend, bind every node,
   then lower, render and write. Nothing is computed before every node is
   bound, and nothing is written before the last line is rendered, so a run
   that stops anywhere leaves no file. The configuration is read once and
   copied into each statement and handed to the write, and the values of the
   bound variables are read once, for the guard on each right-hand side.
+  The components of the value storages are read once too, for their loads.
 *)
 Generate[backend_String, file_String, program_List] :=
   Module[{table = ResolveBackend[backend], bound, problems, config, values},
@@ -410,7 +487,7 @@ Generate[backend_String, file_String, program_List] :=
     ];
     config = GetConfiguration[];
     values = BoundValues[];
-    Emit[file, Render[table, Join @@ (NodeStatements[config, values, #]& /@ bound)], config]
+    Emit[file, Render[table, PlaceValueLoads[config, ValueComponents[], Join @@ (NodeStatements[config, values, #]& /@ bound)]], config]
   ];
 
 (* Left undefined, a call of another shape would be inert: the script would run to its end, write nothing and report success *)

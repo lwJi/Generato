@@ -74,12 +74,12 @@ $Directories = <|"codes/" -> 1, "module/" -> Infinity|>;
 $Owns = {
   "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`, which `Driver.wl` catches.",
   "Context" -> "the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.",
-  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record, and whether a var is a var spec is an answer (`VarProblem`) that `VarHead` and `ParseVar` stop at; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
-  "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. It keeps no store: a binding is written through `RecordBinding`, and the one thing asked here is a component of a bound variable (`FindComponent`).",
+  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record, and whether a var is a var spec is an answer (`VarProblem`) that `VarHead` and `ParseVar` stop at; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundVariables`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
+  "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. A value storage (`GridValues`, `TileValues`) is a grid or a tile whose value at the point is a local: its components keep their point index. It keeps no store: a binding is written through `RecordBinding`, and the one thing asked here is a component of a bound variable (`FindComponent`).",
   "Equation" -> "the equations and their right-hand sides. The one store of the equations is here, with its one writer (`SetRules`, which `SetEQN` and `SetEQNDelayed` call) and what is asked of it: whether one is set (`EquationSetQ`), its symbol (`RHSOf`) and the right-hand side of one component (`ComputeRHSValue`). `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record and no key of the configuration: the chart, the suffix name, whether to simplify and the values are arguments.",
-  "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
+  "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters, the text of a right-hand side (`RHSText`) and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
   "Emit" -> "the one write: the text of a file is whole (`FileText`: its header, the lines `Emit` is given and its footer, from the configuration `Emit` is handed) before the file is opened, and a file that cannot be opened stops the run. The second line of the header is how `Driver.wl` knows a generated file.",
-  "Program" -> "the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
+  "Program" -> "the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. Lowering ends with the loads of the value storages, each put before the first statement that reads its component (`PlaceValueLoads`). It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
   "Stencil" -> "finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points.",
   "Driver" -> "what the Generato wrapper runs, one kernel per script. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script and catches every ending, and the exit status is 1 at any ending but the end of the script. Nothing else in `src/` ends the kernel, and it loads no other file of `src/`: the script does.",
   "Generato" -> "the loader: it reads the files of `src/` in the order given under the stack, and sets the options of xAct.",
@@ -96,7 +96,7 @@ $Records = {
   {"Variable", "the variable record, one per declared variable", {"ParseVar", "RecordBinding"}},
   {"Component", "the component record, one per independent component of a bound variable", {"NewComponentRecord", "ComponentSplits"}},
   {"Program", "the bound node, a node as the check read it", {"ParseNode", "BindNode"}},
-  {"Program", "the statement, what a formatter is handed", {"LoadStatement", "StoreStatement"}}
+  {"Program", "the statement, what a formatter is handed", {"LoadStatement", "StoreStatement", "PlaceValueLoads"}}
 };
 
 (* What xAct is given to hold, by the function of xAct that writes it *)
@@ -127,7 +127,7 @@ $Flows = {
       {3, "Program", "Component", {"FindComponent"}},
       {3, "Program", "Equation", {"EquationSetQ"}},
       {4, "Program", "Context", {"GetConfiguration"}},
-      {4, "Program", "Variable", {"BoundValues"}},
+      {4, "Program", "Variable", {"BoundValues", "BoundVariables"}},
       {5, "Program", "Equation", {"ComputeRHSValue", "NonCParts"}},
       {6, "Program", "Backend", {"Render"}},
       {6, "Backend", "codes/", "a formatter, on one statement"},
@@ -137,8 +137,8 @@ $Flows = {
     "Notes" -> {
       "1 and 2: a backend is selected by its name, and its file is read the first time the name is resolved",
       "3 is the check: every node is bound against the backend and the records, each problem is reported with the position of its node, and nothing is computed before the last node is bound",
-      "4: the configuration and the values of the bound variables are read once",
-      "5 is lowering: one statement per component, the same for every backend. A right-hand side is evaluated here, and the run stops at one that holds what is no C code",
+      "4: the configuration, the values of the bound variables and the components of the value storages are read once",
+      "5 is lowering: one statement per component, the same for every backend. A right-hand side is evaluated here, and the run stops at one that holds what is no C code. A component of a value storage then gets its load, before the first statement that reads it",
       "6: `Render` hands a statement to the formatter at its kind, its mode and the storage of its variable, and a formatter reads nothing else",
       "7 is the only write, so a run that stops anywhere leaves no file"
     }

@@ -18,6 +18,10 @@ TileTensors::usage = "TileTensors[var1, var2, ...] declares tensors, binds them 
 
 TempTensors::usage = "TempTensors[var1, var2, ...] declares tensors, binds them as temporaries (C names carry no point index), and returns the varlist.\nTempTensors[varlist] takes the var specs as one list, say the one DefTensors returned in a module. A variable that is declared already is bound without being declared again.";
 
+GridValues::usage = "GridValues[var1, var2, ...] declares tensors, binds them to grid storage whose value at the point is a local, and returns the varlist. An equation refers to a component as it does to one of GridTensors, by its C name with the grid point index, and a right-hand side is written with the bare name: the local a load of the component declares. The backend says what the loads are; Generate puts the load of a component before the first statement that reads it, where the script has not loaded it.\nGridValues[varlist] takes the var specs as one list, say the one DefTensors returned in a module. A variable that is declared already is bound without being declared again.";
+
+TileValues::usage = "TileValues[var1, var2, ...] declares tensors, binds them to tile storage whose value at the point is a local, and returns the varlist. An equation refers to a component as it does to one of TileTensors, by its C name with the tile point index, and a right-hand side is written with the bare name: the local a load of the component declares. The backend says what the loads are; Generate puts the load of a component before the first statement that reads it, where the script has not loaded it.\nTileValues[varlist] takes the var specs as one list, say the one DefTensors returned in a module. A variable that is declared already is bound without being declared again.";
+
 FindComponent::usage = "FindComponent[variable, comp] returns the component record the record of a bound variable has for a component written in xAct's notation, say gam[{1, -cart}, {2, -cart}], or Missing[\"NotIndependent\", comp] if comp is not one of its independent components.";
 
 Begin["`Private`"];
@@ -59,6 +63,17 @@ OrderedPairQ[indices_List, {first_Integer, second_Integer, -1}] :=
   list, counted from 0 as C does. "Name" is the bare C identifier and "Expr"
   is what an equation refers to, which carries the point index of the storage.
 
+  A component of a value storage, "GridValue" or "TileValue", also keeps
+  "Point", the C text of its point index:
+      "Name" -> "gam11", "Expr" -> gam11[[ijk]], "Point" -> "[ijk]"
+  Its value at the point is a local of the bare name, which a load declares.
+  "Expr" is that of the storage without the local, "Grid" or "Tile", so a
+  right-hand side is evaluated, simplified and laid out as one that reads
+  the grid function is: only the text differs, where "Name" stands for
+  "Name" and "Point" (RHSText in Backend.wl). A record has "Point" if and
+  only if its storage is a value storage, and that is how a later stage
+  knows a component whose value is loaded.
+
   A component of a variable that declares a relation also keeps how it
   splits, into a direction and a component of the variable the relation
   names (ComponentSplits). dgamt123, the derivative 1 of gamt23:
@@ -93,28 +108,43 @@ ComponentIndexRange[] :=
 ComponentName[variable_Association, indices_List, coordinate_] :=
   variable["Head"] @@ MapThread[{#2, If[DownIndexQ[#1], -coordinate, coordinate]}&, {variable["Slots"], indices}];
 
+(* A value storage: the value of a component at the point is a local, and its record keeps the point index *)
+ValueStorageQ[storage_String] :=
+  storage === "GridValue" || storage === "TileValue";
+
 (* The point index an equation writes after the C name, which is what storage decides *)
 PointIndex[storage_String] :=
   Which[
     storage === "Temp" || GetNoPointIndex[],
       ""
     ,
-    storage === "Tile",
+    storage === "Tile" || storage === "TileValue",
       GetTilePointIndex[]
     ,
-    storage === "Grid",
+    storage === "Grid" || storage === "GridValue",
       GetGridPointIndex[]
   ];
+
+(*
+  The point index as C text: what CForm writes for expr after the name.
+  The configuration states the index as Wolfram reads it, "[[ijk]]", and
+  the C text of it is read off the expression the name and the index make,
+  so it is the text a right-hand side has after the name.
+*)
+PointText[name_String, expr_] :=
+  StringDrop[ToString[CForm[expr], InputForm], UpTo[StringLength[name]]];
 
 (*
   NewComponentRecord - the one function that builds a component record.
     name: the C identifier, say Pi12, ignoring the information about covariant/contravariant
     expr: what is printed to C code, or lhs, say Pi12[[ijk]]
+    point: the point index as C text, say [ijk], kept only in the record
+           of a value storage
   split is what the relation of the variable gives the component
   (ComponentSplits below), and is empty where it declares none.
 *)
 NewComponentRecord[variable_Association, storage_String, coordinate_, indices_List, slot_Integer, split_Association] :=
-  Module[{name, colist = {"t", "x", "y", "z"}},
+  Module[{name, expr, colist = {"t", "x", "y", "z"}},
     name =
       variable["Name"] <>
         StringJoin[
@@ -124,14 +154,16 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
             ToString[#]
           ]& /@ indices
         ];
+    expr = ToExpression[name <> PointIndex[storage]];
     Join[
       <|
         "Comp" -> ComponentName[variable, indices, coordinate],
         "Indices" -> indices,
         "Slot" -> slot,
         "Name" -> name,
-        "Expr" -> ToExpression[name <> PointIndex[storage]]
+        "Expr" -> expr
       |>,
+      If[ValueStorageQ[storage], <|"Point" -> PointText[name, expr]|>, <||>],
       split
     ]
   ];
@@ -281,9 +313,9 @@ BindVariable[binding_Symbol, storage_String, var_] :=
   ];
 
 (*
-  The three bindings. Each returns its var specs, so a varlist stays a plain
-  list that a script may slice. When input equations are only being checked,
-  the tensors are declared and nothing is bound.
+  The bindings, one per storage. Each returns its var specs, so a varlist
+  stays a plain list that a script may slice. When input equations are only
+  being checked, the tensors are declared and nothing is bound.
 *)
 BindVarlist[binding_Symbol, storage_String, varlist_List] :=
   Module[{},
@@ -317,6 +349,13 @@ TileTensors[vars__] :=
 TempTensors[vars__] :=
   BindVarlist[TempTensors, "Temp", VarSpecs[vars]];
 
+(* The value storages: a grid function, or a tile, whose value at the point is a local *)
+GridValues[vars__] :=
+  BindVarlist[GridValues, "GridValue", VarSpecs[vars]];
+
+TileValues[vars__] :=
+  BindVarlist[TileValues, "TileValue", VarSpecs[vars]];
+
 (* The messages are on the binding the script called *)
 Scan[
   Function[binding,
@@ -324,10 +363,10 @@ Scan[
     MessageName[binding, "EDeclared"] = "Variable `1` is declared already, and the var `2` states it differently. A variable is declared once: bind it with the var it was declared with, as DefTensors returned it."
   ]
   ,
-  {GridTensors, TileTensors, TempTensors}
+  {GridTensors, TileTensors, TempTensors, GridValues, TileValues}
 ];
 
-Protect[GridTensors, TileTensors, TempTensors];
+Protect[GridTensors, TileTensors, TempTensors, GridValues, TileValues];
 
 End[];
 

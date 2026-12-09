@@ -52,6 +52,8 @@ BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variab
 
 Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
 
+BoundVariables::usage = "BoundVariables[] returns the records of the bound variables, in the order they were bound.";
+
 BoundValues::usage = "BoundValues[] returns the C expressions binding gave the components of every bound variable, the \"Expr\" of each of their component records, as the keys of an association.";
 
 RecordBinding::usage = "RecordBinding[head, storage, chart, components] adds \"Storage\", \"Chart\" and \"Components\" to the record of a declared variable: the storage it is kept in, the chart its components are in, and the component records. It stops the run if the head is not declared or is bound already.";
@@ -150,19 +152,24 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   states it: a later stage reads it and names no chart of its own.
   So a variable that is declared and not bound has a record without
   "Storage". DeclaredVariable reads one record by its head.
+  A binding puts the record at the end of the store, so the bound records
+  stand in the order their variables were bound, which need not be the
+  order they were declared in: a module declares, and the script binds the
+  lists it uses in an order of its own. BoundVariables reads them in that
+  order.
 
   BoundQ is the one statement of what a bound variable is: its record has
   "Storage". It is asked of what DeclaredVariable returns, and stops
   nothing, so it tells a bound variable from one that is declared and from
-  a head that is not. RecordBinding and BoundValues ask it too.
+  a head that is not. RecordBinding and BoundVariables ask it too.
   BaseRecord follows a declared relation to the record of the variable it
   names. It does not stop at one that is not bound: only a formatter marked
   with Requires is handed the record, and Render stops there (Backend.wl),
   so a variable is printed without the one its relation names wherever that
   one is not read.
 
-  BoundValues reads across the records: the "Expr" of every component of
-  every bound variable. These are the values an evaluated right-hand side
+  BoundValues reads across the bound records: the "Expr" of every component
+  of every bound variable. These are the values an evaluated right-hand side
   may hold, each put there by ToValues in the place of a component, so the
   guard on a right-hand side asks whether a part of it is one of them
   (NonCParts in Equation.wl). They are the keys of an association, so that the
@@ -192,8 +199,13 @@ BaseRecord[variable_Association] :=
 
 Protect[BaseRecord];
 
+BoundVariables[] :=
+  Select[Values[$Variables], BoundQ];
+
+Protect[BoundVariables];
+
 BoundValues[] :=
-  AssociationMap[True&, Catenate[Lookup[#["Components"], "Expr"]& /@ Select[Values[$Variables], BoundQ]]];
+  AssociationMap[True&, Catenate[Lookup[#["Components"], "Expr"]& /@ BoundVariables[]]];
 
 Protect[BoundValues];
 
@@ -202,6 +214,7 @@ RecordBinding[head_Symbol, storage_String, chart_, components_List] :=
     If[MissingQ[variable] || BoundQ[variable],
       Stop[RecordBinding::EState, head]
     ];
+    KeyDropFrom[$Variables, head];
     $Variables[head] = Join[variable, <|"Storage" -> storage, "Chart" -> chart, "Components" -> components|>]
   ];
 

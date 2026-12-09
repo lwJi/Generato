@@ -295,6 +295,130 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
+(* Test: binding - the value storages *)
+(* ========================================= *)
+
+ResetContext[];
+SetVerbose[False];
+SetPrintDate[False];
+SetGridPointIndex["[[ijk]]"];
+SetTilePointIndex["[[tI]]"];
+
+compTestGridValuelist = GridValues[{compTestGS[], PrintAs -> "s"}, {compTestGM[-i, -j], Symmetric[{-i, -j}]}];
+
+compTestTileValuelist = TileValues[{compTestTV[i]}];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a binding of a value storage returns its var specs, and the record has the storage of the binding *)
+    {
+      compTestGridValuelist,
+      compTestTileValuelist,
+      DeclaredVariable[compTestGS]["Storage"], DeclaredVariable[compTestGM]["Storage"], DeclaredVariable[compTestTV]["Storage"]
+    },
+    {
+      {{compTestGS[], PrintAs -> "s"}, {compTestGM[-i, -j], Symmetric[{-i, -j}]}},
+      {{compTestTV[i]}},
+      "GridValue", "GridValue", "TileValue"
+    },
+    TestID -> "Bind-ValueStorages-ReturnVarSpecsAndRecordTheStorage"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a component of a value storage has the "Name" and the "Expr" of the storage without the local, *)
+    (* and keeps the point index it was bound with as C text *)
+    {
+      compTestFields[compTestGS, "Name"], compTestExprs[compTestGS], compTestFields[compTestGS, "Point"],
+      compTestExprs[compTestGM][[{1, 6}]], Union[compTestFields[compTestGM, "Point"]],
+      compTestFields[compTestTV, "Name"], compTestExprs[compTestTV], compTestFields[compTestTV, "Point"]
+    },
+    {
+      {"compTestGS"}, {"compTestGS[[ijk]]"}, {"[ijk]"},
+      {"compTestGM11[[ijk]]", "compTestGM33[[ijk]]"}, {"[ijk]"},
+      {"compTestTV1", "compTestTV2", "compTestTV3"}, {"compTestTV1[[tI]]", "compTestTV2[[tI]]", "compTestTV3[[tI]]"}, {"[tI]", "[tI]", "[tI]"}
+    },
+    TestID -> "Bind-ValueStorages-ExprWithThePointIndexAndPoint"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* "Point" is the mark of a value storage: the record of a component of any other storage has none, *)
+    (* and that of a value storage has the fields of the others and this one *)
+    {
+      KeyExistsQ[First[DeclaredVariable[#]["Components"]], "Point"]& /@ {compTestS, compTestT, compTestV, compTestGS, compTestTV},
+      Keys[First[DeclaredVariable[compTestGM]["Components"]]]
+    },
+    {
+      {False, False, False, True, True},
+      {"Comp", "Indices", "Slot", "Name", "Expr", "Point"}
+    },
+    TestID -> "Bind-ValueStorages-OnlyTheirComponentsKeepPoint"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation refers to a component of a value storage by its "Expr": xAct holds it like that of a grid function *)
+    ToString /@ {
+      compTestGM[{1, -testCart}, {2, -testCart}] // ToValues,
+      compTestGM[{2, -testCart}, {1, -testCart}] // ToValues,
+      compTestTV[{3, testCart}] // ToValues
+    },
+    {"compTestGM12[[ijk]]", "compTestGM12[[ijk]]", "compTestTV3[[tI]]"},
+    TestID -> "Bind-ValueStorages-WriteXActComponentRules"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the point index is that of the configuration when the variable is bound, and a storage bound without one keeps "" *)
+    ResetContext[];
+    SetGridPointIndex["[[pI]]"];
+    GridValues[{compTestGP[]}];
+    SetNoPointIndex[True];
+    TileValues[{compTestGN[]}];
+    ResetContext[];
+    {
+      ToString[First[compTestFields[compTestGP, "Expr"]]], compTestFields[compTestGP, "Point"],
+      compTestFields[compTestGN, "Expr"], compTestFields[compTestGN, "Point"]
+    },
+    {"compTestGP[[pI]]", {"[pI]"}, {compTestGN}, {""}},
+    TestID -> "Bind-ValueStorages-PointIsThatOfTheConfiguration"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a variable is bound once, to a value storage as to any other, and the message is on the binding called *)
+    {
+      Catch[GridValues[{compTestGS[], PrintAs -> "s"}]; "NoThrow", GeneratoFailure],
+      Catch[TileValues[{compTestT[i], PrintAs -> "t"}]; "NoThrow", GeneratoFailure]
+    },
+    {$Failed, $Failed},
+    {GridValues::EBound, TileValues::EBound},
+    TestID -> "Bind-ValueStorages-BoundHead-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the bound variables are read in the order they were bound, which need not be the order they were declared in *)
+    DefTensors[{compTestOA[]}, {compTestOB[]}, {compTestOC[]}];
+    TempTensors[{compTestOC[]}];
+    GridValues[{compTestOA[]}];
+    {
+      Cases[#["Head"]& /@ BoundVariables[], compTestOA | compTestOB | compTestOC],
+      AllTrue[BoundVariables[], BoundQ]
+    },
+    {{compTestOC, compTestOA}, True},
+    TestID -> "BoundVariables-InTheOrderTheyWereBound"
+  ]
+];
+
+(* ========================================= *)
 (* Test: binding - a variable that is declared already *)
 (* ========================================= *)
 

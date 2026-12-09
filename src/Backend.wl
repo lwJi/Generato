@@ -14,7 +14,9 @@ If[!GetQuietMode[],
 
 CText::usage = "CText[expr] returns expr as C text, wrapped at 78 columns with no trailing newline.";
 
-DefineBackend::usage = "DefineBackend[name, table] registers a backend under name. table states what differs from what the backend builds on: the backend table[\"Extends\"] names, or $BackendDefaults. A formatter is at table[kind][mode][storage], where kind is \"Load\" or \"Store\" and storage is \"Grid\", \"Tile\", \"Temp\" or All for any; the keys of a table are what the backend accepts. Registering has no effect on output, and a name registered again replaces the earlier table. A file in the codes directory of Generato is one such call, read when the name is resolved: a script that reads the file itself, as the last line of a script once did, stops the run.";
+RHSText::usage = "RHSText[statement] returns the right-hand side of a Store statement as C text: CText of its \"RHS\", with each component of its \"Reads\" written by its bare name. \"Reads\" are the component records of the value storages the right-hand side reads, each a local of its \"Name\" where the statement stands; in the text CText returns it is its \"Name\" followed by its \"Point\". A statement without \"Reads\" gives CText of its \"RHS\". It stops the run if the text does not hold a component of \"Reads\" as often as the right-hand side does.";
+
+DefineBackend::usage = "DefineBackend[name, table] registers a backend under name. table states what differs from what the backend builds on: the backend table[\"Extends\"] names, or $BackendDefaults. A formatter is at table[kind][mode][storage], where kind is \"Load\" or \"Store\" and storage is \"Grid\", \"Tile\", \"Temp\", \"GridValue\", \"TileValue\" or All for any; the keys of a table are what the backend accepts. Registering has no effect on output, and a name registered again replaces the earlier table. A file in the codes directory of Generato is one such call, read when the name is resolved: a script that reads the file itself, as the last line of a script once did, stops the run.";
 
 ResolveBackend::usage = "ResolveBackend[name] returns the table of a backend, merged key by key, down to the storage, with the backend it extends or with $BackendDefaults. The table carries \"Name\" -> name. A name that is not registered is looked for in the codes directory of Generato: the file name.wl there is loaded, and it must register the name. It stops the run if the name is not registered and there is no such file.";
 
@@ -69,7 +71,9 @@ Protect[CText];
       "Config" -> <|"TempVariableType" -> "vreal", ...|>|>
 
   "Kind" is "Load", which brings a component into scope, or "Store", which
-  writes its equation; only a "Store" has "RHS". "Variable" and "Component"
+  writes its equation; only a "Store" has "RHS", and one whose right-hand
+  side reads components of a value storage has "Reads", their records
+  (PlaceValueLoads in Program.wl). "Variable" and "Component"
   are the records binding wrote, "Base" is the record of the variable a
   declared relation names, or None if the variable declares none or the one
   it names is not bound, and "Config" is the user configuration. Only a
@@ -83,18 +87,51 @@ Protect[CText];
   goldens: the left-hand side, the operator, the right-hand side, ";", and
   an empty line. A declaration prints the bare "Name"; an assignment prints
   "Expr", which carries the point index of the storage.
+
+  RHSText is the one statement of how a right-hand side becomes text, and
+  every formatter of a Store writes it. A component of a value storage is
+  in a right-hand side as its "Expr", gam11[[ijk]], which is what the
+  right-hand side is simplified and laid out with, and it is a local of its
+  "Name" where the statement stands. So the text is that of CText, with
+  "Name" where "Name" and "Point" stand: the factors stand in the order,
+  and the lines break at the places, of the right-hand side that reads the
+  grid function.
+      CText     gam11[ijk]*Power(W[ijk],2)
+      RHSText   gam11*Power(W,2)
+  The text holds a read once for each time the right-hand side holds its
+  "Expr", and the run stops where it does not: a line broken inside a read
+  would leave the index in the text.
 *)
+BareRead[rhs_][text_String, component_Association] :=
+  With[{read = WordBoundary ~~ component["Name"] <> component["Point"]},
+    If[component["Point"] === "",
+      text
+      ,
+      If[StringCount[text, read] =!= Count[rhs, Verbatim[component["Expr"]], {0, Infinity}],
+        Stop[RHSText::ERead, component["Name"], component["Name"] <> component["Point"], StringCount[text, read], Count[rhs, Verbatim[component["Expr"]], {0, Infinity}]]
+      ];
+      StringReplace[text, read -> component["Name"]]
+    ]
+  ];
+
+RHSText[statement_Association] :=
+  Fold[BareRead[statement["RHS"]], CText[statement["RHS"]], Lookup[statement, "Reads", {}]];
+
+RHSText::ERead = "The right-hand side reads `1` in `4` places, and its text holds `2` in `3`. The text of a right-hand side holds each component it reads as its name and its point index, once for each read.";
+
+Protect[RHSText];
+
 Assign[statement_Association] :=
-  {CText[statement["Component", "Expr"]], "=", CText[statement["RHS"]], ";", ""};
+  {CText[statement["Component", "Expr"]], "=", RHSText[statement], ";", ""};
 
 AddAssign[statement_Association] :=
-  {CText[statement["Component", "Expr"]], "+=", CText[statement["RHS"]], ";", ""};
+  {CText[statement["Component", "Expr"]], "+=", RHSText[statement], ";", ""};
 
 DeclareAssignPlain[statement_Association] :=
-  {statement["Config", "TempVariableType"], CText[statement["Component", "Expr"]], "=", CText[statement["RHS"]], ";", ""};
+  {statement["Config", "TempVariableType"], CText[statement["Component", "Expr"]], "=", RHSText[statement], ";", ""};
 
 DeclareAssign[statement_Association] :=
-  {"const " <> statement["Config", "TempVariableType"], statement["Component", "Name"], "=", CText[statement["RHS"]], ";", ""};
+  {"const " <> statement["Config", "TempVariableType"], statement["Component", "Name"], "=", RHSText[statement], ";", ""};
 
 Protect[Assign, AddAssign, DeclareAssignPlain, DeclareAssign];
 
@@ -288,7 +325,7 @@ Protect[AcceptedModes, FindFormatter];
     "Derivs" -> <|"Temp" -> Requires["DerivativeOf", derivLoad]|>
 
   The mark is the value at the key, so a table states which of its modes
-  need a relation and nothing in core names a mode. A statement whose
+  need a relation and core names no mode for it. A statement whose
   variable does not declare the relation never reaches the formatter:
   Render stops the run with the rule to add (FormatterProblem below). A
   relation is never read out of a name.

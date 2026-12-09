@@ -1,2 +1,2 @@
-Generate::EMode: Node 4: backend "CarpetXGPU" has no Load mode "MoreInOut". It accepts "In", "Out", "Derivs", "Temp".
+Generate::EMode: Node 4: backend "CarpetXGPU" has no Load mode "MoreInOut". It accepts "In", "Out", "Pointer", "Derivs", "Temp".
 Generate::EProblems: 1 problem in the program, nothing was generated.

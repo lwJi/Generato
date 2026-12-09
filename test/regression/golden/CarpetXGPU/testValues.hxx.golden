@@ -1,0 +1,112 @@
+/* testValues.hxx */
+/* Produced with Generato */
+
+#ifndef TESTVALUES_HXX
+#define TESTVALUES_HXX
+
+
+const auto dtW = gf_dtW;
+const auto dtbeta1 = gf_dtbeta[0];
+const auto dtbeta2 = gf_dtbeta[1];
+const auto dtbeta3 = gf_dtbeta[2];
+const auto p_W = gf_W;
+const auto p_gamt11 = gf_gamt[0];
+const auto p_gamt12 = gf_gamt[1];
+const auto p_gamt13 = gf_gamt[2];
+const auto p_gamt22 = gf_gamt[3];
+const auto p_gamt23 = gf_gamt[4];
+const auto p_gamt33 = gf_gamt[5];
+const auto p_beta1 = gf_beta[0];
+const auto p_beta2 = gf_beta[1];
+const auto p_beta3 = gf_beta[2];
+
+const auto p_dW1 = tl_dW[0].ptr;
+const auto p_dW2 = tl_dW[1].ptr;
+const auto p_dW3 = tl_dW[2].ptr;
+const auto p_dbeta11 = tl_dbeta[0][0].ptr;
+const auto p_dbeta12 = tl_dbeta[1][0].ptr;
+const auto p_dbeta13 = tl_dbeta[2][0].ptr;
+const auto p_dbeta21 = tl_dbeta[0][1].ptr;
+const auto p_dbeta22 = tl_dbeta[1][1].ptr;
+const auto p_dbeta23 = tl_dbeta[2][1].ptr;
+const auto p_dbeta31 = tl_dbeta[0][2].ptr;
+const auto p_dbeta32 = tl_dbeta[1][2].ptr;
+const auto p_dbeta33 = tl_dbeta[2][2].ptr;
+
+grid.loop_int_device<0, 0, 0>(
+  grid.nghostzones, [=] ARITH_DEVICE(const PointDesc &p) ARITH_INLINE {
+const int ijk = layout2.linear(p.i, p.j, p.k);
+const int ijk5 = layout5.linear(p.i, p.j, p.k);
+
+const auto W = p_W[ijk];
+
+const auto dW1 = p_dW1[ijk5];
+const auto
+dlnW1
+=
+dW1/W
+;
+
+const auto dW2 = p_dW2[ijk5];
+const auto
+dlnW2
+=
+dW2/W
+;
+
+const auto dW3 = p_dW3[ijk5];
+const auto
+dlnW3
+=
+dW3/W
+;
+
+const auto dbeta11 = p_dbeta11[ijk5];
+const auto dbeta22 = p_dbeta22[ijk5];
+const auto dbeta33 = p_dbeta33[ijk5];
+const auto
+divbeta
+=
+dbeta11 + dbeta22 + dbeta33
+;
+
+
+const auto beta1 = p_beta1[ijk];
+const auto beta2 = p_beta2[ijk];
+const auto beta3 = p_beta3[ijk];
+dtW[ijk]
+=
+((-divbeta + 3*dlnW1*beta1 + 3*dlnW2*beta2 + 3*dlnW3*beta3)*
+    W)/3.
+;
+
+const auto dbeta21 = p_dbeta21[ijk5];
+const auto dbeta31 = p_dbeta31[ijk5];
+dtbeta1[ijk]
+=
+beta1*dbeta11 + beta2*dbeta21 +
+  beta3*dbeta31
+;
+
+const auto dbeta12 = p_dbeta12[ijk5];
+const auto dbeta32 = p_dbeta32[ijk5];
+dtbeta2[ijk]
+=
+beta1*dbeta12 + beta2*dbeta22 +
+  beta3*dbeta32
+;
+
+const auto dbeta13 = p_dbeta13[ijk5];
+const auto dbeta23 = p_dbeta23[ijk5];
+dtbeta3[ijk]
+=
+beta1*dbeta13 + beta2*dbeta23 +
+  beta3*dbeta33
+;
+
+
+});
+
+#endif // #ifndef TESTVALUES_HXX
+
+/* testValues.hxx */
