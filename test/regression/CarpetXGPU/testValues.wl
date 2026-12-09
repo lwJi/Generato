@@ -71,11 +71,12 @@ SetEQN[dtbeta[i_], beta[k] dbeta[-k, i]];
     before dlnW1, beta1 before dtW, after the temporaries, and dbeta21 after
     dtW is stored. gamt is read by no statement and is not loaded.
 
-    A right-hand side is written with the bare names, in the order and with
-    the line breaks it has when it reads the grid functions: 3*dlnW1*beta1
-    is 3*dlnW1*beta1[ijk] without the index, where the two bare symbols
-    would be written 3*beta1*dlnW1, and the right-hand side of dtW is broken
-    before W, where its text with the indices is.
+    A right-hand side is written with the bare names, in the order it has
+    when it reads the grid functions: 3*dlnW1*beta1 is 3*dlnW1*beta1[ijk]
+    without the index, where the two bare symbols would be written
+    3*beta1*dlnW1. Its lines are those of the text it is written with: the
+    right-hand side of dtW is on one line, where its text with the indices
+    is broken before W.
 *)
 Generate["CarpetXGPU", "testValues.hxx", {
   "",

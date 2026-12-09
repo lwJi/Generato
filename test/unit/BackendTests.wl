@@ -174,7 +174,7 @@ AppendTo[$AllTests,
 
 (* The record of a component of a value storage, with the fields RHSText reads: backendTestW at [backendTestIjk] *)
 backendTestRead[name_String] :=
-  <|"Name" -> name, "Expr" -> Symbol[name][[backendTestIjk]], "Point" -> "[backendTestIjk]"|>;
+  <|"Name" -> name, "Expr" -> Symbol[name][[backendTestIjk]], "Local" -> Symbol[name]|>;
 
 (* A right-hand side that reads backendTestW and backendTestQ at the point, and backendTestDW, whose name ends in that of the first *)
 backendTestValueRHS = backendTestW[[backendTestIjk]]^2 backendTestA + backendTestDW[[backendTestIjk]] / backendTestW[[backendTestIjk]] - backendTestQ[[backendTestIjk]];
@@ -203,8 +203,8 @@ AppendTo[$AllTests,
     },
     {
       "-backendTestQ[backendTestIjk] + \n  backendTestDW[backendTestIjk]/backendTestW[backendTestIjk] + \n  backendTestA*Power(backendTestW[backendTestIjk],2)",
-      "-backendTestQ[backendTestIjk] + \n  backendTestDW[backendTestIjk]/backendTestW + \n  backendTestA*Power(backendTestW,2)",
-      "-backendTestQ + \n  backendTestDW/backendTestW + \n  backendTestA*Power(backendTestW,2)"
+      "-backendTestQ[backendTestIjk] + backendTestDW[backendTestIjk]/backendTestW + \n  backendTestA*Power(backendTestW,2)",
+      "-backendTestQ + backendTestDW/backendTestW + \n  backendTestA*Power(backendTestW,2)"
     },
     TestID -> "RHSText-WritesEachReadByItsBareName"
   ]
@@ -212,8 +212,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the right-hand side is laid out with the point index: the factors are in the order, and the lines are broken *)
-    (* where, CText has them, which is not how CText writes the same right-hand side of bare names *)
+    (* the right-hand side keeps the order it has with the point index: its text is that of CText less the indices, *)
+    (* token for token, which is not how CText writes the same right-hand side of bare names. Its lines are those of *)
+    (* the text it is written with, and none is longer than the page *)
     With[{rhs = Sum[k Symbol["backendTestC" <> ToString[k]][[backendTestIjk]]^2 backendTestZ, {k, 1, 40}]},
       With[
         {
@@ -221,8 +222,8 @@ AppendTo[$AllTests,
           bare = CText[rhs /. name_[[backendTestIjk]] :> name]
         },
         {
-          text === StringReplace[CText[rhs], "[backendTestIjk]" -> ""],
-          StringCount[text, "\n"] === StringCount[CText[rhs], "\n"],
+          StringDelete[text, Whitespace] === StringDelete[StringReplace[CText[rhs], "[backendTestIjk]" -> ""], Whitespace],
+          Max[StringLength /@ StringSplit[text, "\n"]] <= 77,
           StringContainsQ[text, "["],
           text === bare,
           StringDelete[text, Whitespace] === StringDelete[bare, Whitespace]
@@ -230,7 +231,7 @@ AppendTo[$AllTests,
       ]
     ],
     {True, True, False, False, False},
-    TestID -> "RHSText-KeepsTheOrderAndTheLinesOfTheIndexedText"
+    TestID -> "RHSText-KeepsTheOrderOfTheIndexedText"
   ]
 ];
 
@@ -248,7 +249,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a component that was bound without a point index is its bare name already *)
-    RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestW backendTestWide, "Reads" -> {<|"Name" -> "backendTestW", "Expr" -> backendTestW, "Point" -> ""|>}|>]],
+    RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestW backendTestWide, "Reads" -> {<|"Name" -> "backendTestW", "Expr" -> backendTestW, "Local" -> backendTestW|>}|>]],
     "backendTestW*backendTestWide",
     TestID -> "RHSText-NoPointIndex-IsCText"
   ]
@@ -256,16 +257,14 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the text holds a read once for each time the right-hand side holds it, or the run stops: a component the *)
-    (* right-hand side does not read, and one whose "Point" is not the text of its index *)
+    (* what is written bare is the "Expr" of a component of "Reads" and nothing else: a component the right-hand *)
+    (* side does not read, and one whose "Expr" is at another index, leave the text CText gives *)
     {
-      Catch[RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {backendTestRead["backendTestW"]}|>]]; "NoThrow", GeneratoFailure],
-      Catch[RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {Append[backendTestRead["backendTestW"], "Point" -> "[other]"]}|>]], GeneratoFailure],
-      Catch[RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {Append[backendTestRead["backendTestW"], "Expr" -> backendTestW[[otherIjk]]]}|>]], GeneratoFailure]
+      RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {backendTestRead["backendTestOther"]}|>]] === CText[backendTestValueRHS],
+      RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {Append[backendTestRead["backendTestW"], "Expr" -> backendTestW[[otherIjk]]]}|>]] === CText[backendTestValueRHS]
     },
-    {"NoThrow", $Failed, $Failed},
-    {RHSText::ERead, RHSText::ERead},
-    TestID -> "RHSText-TextWithoutARead-Stops"
+    {True, True},
+    TestID -> "RHSText-WritesOnlyTheExprOfARead"
   ]
 ];
 
@@ -992,15 +991,15 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* CarpetXGPU: the pointer of a component of a value storage is copied under p_<name>, from gf_<variable> or *)
-    (* tl_<variable> at the index of the layout rule, and its value is read through it at the "Point" of its record *)
+    (* tl_<variable> at the index of the layout rule, and its value is read through it at the index its "Expr" has *)
     Render[
       ResolveBackend["CarpetXGPU"],
       {
         backendTestLoad["Pointer", "GridValue", backendTestMatrix, backendTestMatrixComponent, None],
         backendTestLoad["Pointer", "GridValue", backendTestScalar, backendTestScalarComponent, None],
         backendTestLoad["Pointer", "TileValue", backendTestDMatrix, backendTestDMatrixComponent, backendTestMatrix],
-        backendTestLoad["In", "GridValue", backendTestMatrix, Append[backendTestMatrixComponent, "Point" -> "[ijk]"], None],
-        backendTestLoad["In", "TileValue", backendTestDMatrix, Append[backendTestDMatrixComponent, "Point" -> "[ijk5]"], backendTestMatrix]
+        backendTestLoad["In", "GridValue", backendTestMatrix, Append[backendTestMatrixComponent, "Expr" -> backendTestG23[[ijk]]], None],
+        backendTestLoad["In", "TileValue", backendTestDMatrix, Append[backendTestDMatrixComponent, "Expr" -> backendTestDG213[[ijk5]]], backendTestMatrix]
       }
     ],
     {

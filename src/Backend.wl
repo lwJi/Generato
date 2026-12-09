@@ -14,7 +14,7 @@ If[!GetQuietMode[],
 
 CText::usage = "CText[expr] returns expr as C text, wrapped at 78 columns with no trailing newline.";
 
-RHSText::usage = "RHSText[statement] returns the right-hand side of a Store statement as C text: CText of its \"RHS\", with each component of its \"Reads\" written by its bare name. \"Reads\" are the component records of the value storages the right-hand side reads, each a local of its \"Name\" where the statement stands; in the text CText returns it is its \"Name\" followed by its \"Point\". A statement without \"Reads\" gives CText of its \"RHS\". It stops the run if the text does not hold a component of \"Reads\" as often as the right-hand side does.";
+RHSText::usage = "RHSText[statement] returns the right-hand side of a Store statement as C text: CText of its \"RHS\", with each component of its \"Reads\" written by its bare name. \"Reads\" are the component records of the value storages the right-hand side reads, each a local of its \"Name\" where the statement stands: its \"Local\" is put where the right-hand side holds its \"Expr\", in the right-hand side held, so the terms and the factors keep their order. A statement without \"Reads\" gives CText of its \"RHS\".";
 
 DefineBackend::usage = "DefineBackend[name, table] registers a backend under name. table states what differs from what the backend builds on: the backend table[\"Extends\"] names, or $BackendDefaults. A formatter is at table[kind][mode][storage], where kind is \"Load\" or \"Store\" and storage is \"Grid\", \"Tile\", \"Temp\", \"GridValue\", \"TileValue\" or All for any; the keys of a table are what the backend accepts. Registering has no effect on output, and a name registered again replaces the earlier table. A file in the codes directory of Generato is one such call, read when the name is resolved: a script that reads the file itself, as the last line of a script once did, stops the run.";
 
@@ -91,33 +91,21 @@ Protect[CText];
   RHSText is the one statement of how a right-hand side becomes text, and
   every formatter of a Store writes it. A component of a value storage is
   in a right-hand side as its "Expr", gam11[[ijk]], which is what the
-  right-hand side is simplified and laid out with, and it is a local of its
-  "Name" where the statement stands. So the text is that of CText, with
-  "Name" where "Name" and "Point" stand: the factors stand in the order,
-  and the lines break at the places, of the right-hand side that reads the
-  grid function.
-      CText     gam11[ijk]*Power(W[ijk],2)
-      RHSText   gam11*Power(W,2)
-  The text holds a read once for each time the right-hand side holds its
-  "Expr", and the run stops where it does not: a line broken inside a read
-  would leave the index in the text.
+  right-hand side is simplified and ordered with, and it is a local of its
+  "Name" where the statement stands. So its "Local", the symbol gam11, is
+  put where its "Expr" stands, in the right-hand side held: nothing is
+  evaluated again, so the terms and the factors stay in the order of the
+  right-hand side that reads the grid function, which is not the order
+  Wolfram gives the bare symbols.
+      CText of the right-hand side    dlnW1*beta1[ijk]
+      RHSText                         dlnW1*beta1
+      CText of the bare symbols       beta1*dlnW1
+  The lines are those CText breaks the text it writes into, so the text is
+  that of the right-hand side with the indices, less the indices, token for
+  token and not line for line.
 *)
-BareRead[rhs_][text_String, component_Association] :=
-  With[{read = WordBoundary ~~ component["Name"] <> component["Point"]},
-    If[component["Point"] === "",
-      text
-      ,
-      If[StringCount[text, read] =!= Count[rhs, Verbatim[component["Expr"]], {0, Infinity}],
-        Stop[RHSText::ERead, component["Name"], component["Name"] <> component["Point"], StringCount[text, read], Count[rhs, Verbatim[component["Expr"]], {0, Infinity}]]
-      ];
-      StringReplace[text, read -> component["Name"]]
-    ]
-  ];
-
 RHSText[statement_Association] :=
-  Fold[BareRead[statement["RHS"]], CText[statement["RHS"]], Lookup[statement, "Reads", {}]];
-
-RHSText::ERead = "The right-hand side reads `1` in `4` places, and its text holds `2` in `3`. The text of a right-hand side holds each component it reads as its name and its point index, once for each read.";
+  CText[HoldForm[Evaluate[statement["RHS"]]] /. (Verbatim[#["Expr"]] -> #["Local"]&) /@ Lookup[statement, "Reads", {}]];
 
 Protect[RHSText];
 

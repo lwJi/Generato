@@ -28,8 +28,8 @@
 
       gridPointer   the pointer of a grid function, from gf_<variable>
       tilePointer   the pointer of a tile, from tl_<variable>
-      valueLoad     the value, read through p_<name> at the point index the
-                    record of the component keeps
+      valueLoad     the value, read through p_<name> at the point index:
+                    p_ and the C text of the "Expr" of the component
 
     A store is rendered by the defaults in src/Backend.wl, except that a
     temporary is declared const, by the bare name of the component.
@@ -86,7 +86,7 @@ With[
       Function[statement,
         {
           "const auto " <> statement["Component", "Name"]
-          <> " = p_" <> statement["Component", "Name"] <> statement["Component", "Point"] <> ";"
+          <> " = p_" <> CText[statement["Component", "Expr"]] <> ";"
         }
       ]
   },

@@ -416,10 +416,10 @@ NodeStatements[config_Association, values_Association, node_Association] :=
     the order of its components. The statement keeps the records of the
     value components it reads as "Reads", which is what the formatter of
     its right-hand side writes bare (RHSText in Backend.wl).
-  A value component is one whose record keeps its point index, "Point"
-  (NewComponentRecord in Component.wl), and what a right-hand side reads is
-  asked of the right-hand side as it was evaluated: it holds the "Expr" of
-  the component.
+  A value component is one whose record keeps the symbol of its local,
+  "Local" (NewComponentRecord in Component.wl), and what a right-hand side
+  reads is asked of the right-hand side as it was evaluated: it holds the
+  "Expr" of the component.
 
   The statement that is put is the one a node would have made, so its
   formatter is the one the table has for a Load, this mode and the storage
@@ -429,7 +429,7 @@ NodeStatements[config_Association, values_Association, node_Association] :=
 $ValueLoadMode = "In";
 
 ValueComponents[] :=
-  Catenate[Function[variable, {variable, #}& /@ Select[variable["Components"], KeyExistsQ[#, "Point"]&]] /@ BoundVariables[]];
+  Catenate[Function[variable, {variable, #}& /@ Select[variable["Components"], KeyExistsQ[#, "Local"]&]] /@ BoundVariables[]];
 
 PlaceValueLoads[config_Association, {}, statements_List] :=
   statements;
@@ -443,7 +443,7 @@ PlaceValueLoads[config_Association, values : {{_Association, _Association}..}, s
             {statement}
           ,
           statement["Kind"] === "Load",
-            If[statement["Mode"] === $ValueLoadMode && KeyExistsQ[statement["Component"], "Point"],
+            If[statement["Mode"] === $ValueLoadMode && KeyExistsQ[statement["Component"], "Local"],
               inscope[statement["Component", "Comp"]] = True
             ];
             {statement}

@@ -328,34 +328,36 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a component of a value storage has the "Name" and the "Expr" of the storage without the local, *)
-    (* and keeps the point index it was bound with as C text *)
+    (* and keeps the symbol of its bare name, the local its value is loaded into *)
     {
-      compTestFields[compTestGS, "Name"], compTestExprs[compTestGS], compTestFields[compTestGS, "Point"],
-      compTestExprs[compTestGM][[{1, 6}]], Union[compTestFields[compTestGM, "Point"]],
-      compTestFields[compTestTV, "Name"], compTestExprs[compTestTV], compTestFields[compTestTV, "Point"]
+      compTestFields[compTestGS, "Name"], compTestExprs[compTestGS], ToString /@ compTestFields[compTestGS, "Local"],
+      compTestExprs[compTestGM][[{1, 6}]], ToString /@ compTestFields[compTestGM, "Local"][[{1, 6}]],
+      compTestFields[compTestTV, "Name"], compTestExprs[compTestTV], ToString /@ compTestFields[compTestTV, "Local"],
+      Head /@ compTestFields[compTestTV, "Local"]
     },
     {
-      {"compTestGS"}, {"compTestGS[[ijk]]"}, {"[ijk]"},
-      {"compTestGM11[[ijk]]", "compTestGM33[[ijk]]"}, {"[ijk]"},
-      {"compTestTV1", "compTestTV2", "compTestTV3"}, {"compTestTV1[[tI]]", "compTestTV2[[tI]]", "compTestTV3[[tI]]"}, {"[tI]", "[tI]", "[tI]"}
+      {"compTestGS"}, {"compTestGS[[ijk]]"}, {"compTestGS"},
+      {"compTestGM11[[ijk]]", "compTestGM33[[ijk]]"}, {"compTestGM11", "compTestGM33"},
+      {"compTestTV1", "compTestTV2", "compTestTV3"}, {"compTestTV1[[tI]]", "compTestTV2[[tI]]", "compTestTV3[[tI]]"}, {"compTestTV1", "compTestTV2", "compTestTV3"},
+      {Symbol, Symbol, Symbol}
     },
-    TestID -> "Bind-ValueStorages-ExprWithThePointIndexAndPoint"
+    TestID -> "Bind-ValueStorages-ExprWithThePointIndexAndLocal"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* "Point" is the mark of a value storage: the record of a component of any other storage has none, *)
+    (* "Local" is the mark of a value storage: the record of a component of any other storage has none, *)
     (* and that of a value storage has the fields of the others and this one *)
     {
-      KeyExistsQ[First[DeclaredVariable[#]["Components"]], "Point"]& /@ {compTestS, compTestT, compTestV, compTestGS, compTestTV},
+      KeyExistsQ[First[DeclaredVariable[#]["Components"]], "Local"]& /@ {compTestS, compTestT, compTestV, compTestGS, compTestTV},
       Keys[First[DeclaredVariable[compTestGM]["Components"]]]
     },
     {
       {False, False, False, True, True},
-      {"Comp", "Indices", "Slot", "Name", "Expr", "Point"}
+      {"Comp", "Indices", "Slot", "Name", "Expr", "Local"}
     },
-    TestID -> "Bind-ValueStorages-OnlyTheirComponentsKeepPoint"
+    TestID -> "Bind-ValueStorages-OnlyTheirComponentsKeepLocal"
   ]
 ];
 
@@ -374,7 +376,8 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the point index is that of the configuration when the variable is bound, and a storage bound without one keeps "" *)
+    (* the point index of "Expr" is that of the configuration when the variable is bound, and "Local" has none: *)
+    (* a storage bound without a point index has its "Local" as its "Expr" *)
     ResetContext[];
     SetGridPointIndex["[[pI]]"];
     GridValues[{compTestGP[]}];
@@ -382,11 +385,11 @@ AppendTo[$AllTests,
     TileValues[{compTestGN[]}];
     ResetContext[];
     {
-      ToString[First[compTestFields[compTestGP, "Expr"]]], compTestFields[compTestGP, "Point"],
-      compTestFields[compTestGN, "Expr"], compTestFields[compTestGN, "Point"]
+      ToString[First[compTestFields[compTestGP, "Expr"]]], compTestFields[compTestGP, "Local"],
+      compTestFields[compTestGN, "Expr"], compTestFields[compTestGN, "Local"]
     },
-    {"compTestGP[[pI]]", {"[pI]"}, {compTestGN}, {""}},
-    TestID -> "Bind-ValueStorages-PointIsThatOfTheConfiguration"
+    {"compTestGP[[pI]]", {compTestGP}, {compTestGN}, {compTestGN}},
+    TestID -> "Bind-ValueStorages-ExprHasThePointIndexOfTheConfigurationAndLocalNone"
   ]
 ];
 

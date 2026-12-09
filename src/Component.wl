@@ -64,15 +64,15 @@ OrderedPairQ[indices_List, {first_Integer, second_Integer, -1}] :=
   is what an equation refers to, which carries the point index of the storage.
 
   A component of a value storage, "GridValue" or "TileValue", also keeps
-  "Point", the C text of its point index:
-      "Name" -> "gam11", "Expr" -> gam11[[ijk]], "Point" -> "[ijk]"
+  "Local", the symbol of its bare name:
+      "Name" -> "gam11", "Expr" -> gam11[[ijk]], "Local" -> gam11
   Its value at the point is a local of the bare name, which a load declares.
   "Expr" is that of the storage without the local, "Grid" or "Tile", so a
-  right-hand side is evaluated, simplified and laid out as one that reads
-  the grid function is: only the text differs, where "Name" stands for
-  "Name" and "Point" (RHSText in Backend.wl). A record has "Point" if and
-  only if its storage is a value storage, and that is how a later stage
-  knows a component whose value is loaded.
+  right-hand side is evaluated and simplified as one that reads the grid
+  function is, and its terms and factors stand in the same order: only the
+  text differs, where "Local" stands for "Expr" (RHSText in Backend.wl). A
+  record has "Local" if and only if its storage is a value storage, and
+  that is how a later stage knows a component whose value is loaded.
 
   A component of a variable that declares a relation also keeps how it
   splits, into a direction and a component of the variable the relation
@@ -108,7 +108,7 @@ ComponentIndexRange[] :=
 ComponentName[variable_Association, indices_List, coordinate_] :=
   variable["Head"] @@ MapThread[{#2, If[DownIndexQ[#1], -coordinate, coordinate]}&, {variable["Slots"], indices}];
 
-(* A value storage: the value of a component at the point is a local, and its record keeps the point index *)
+(* A value storage: the value of a component at the point is a local, and its record keeps the symbol of the local *)
 ValueStorageQ[storage_String] :=
   storage === "GridValue" || storage === "TileValue";
 
@@ -126,19 +126,10 @@ PointIndex[storage_String] :=
   ];
 
 (*
-  The point index as C text: what CForm writes for expr after the name.
-  The configuration states the index as Wolfram reads it, "[[ijk]]", and
-  the C text of it is read off the expression the name and the index make,
-  so it is the text a right-hand side has after the name.
-*)
-PointText[name_String, expr_] :=
-  StringDrop[ToString[CForm[expr], InputForm], UpTo[StringLength[name]]];
-
-(*
   NewComponentRecord - the one function that builds a component record.
     name: the C identifier, say Pi12, ignoring the information about covariant/contravariant
     expr: what is printed to C code, or lhs, say Pi12[[ijk]]
-    point: the point index as C text, say [ijk], kept only in the record
+    local: the symbol of the bare name, say Pi12, kept only in the record
            of a value storage
   split is what the relation of the variable gives the component
   (ComponentSplits below), and is empty where it declares none.
@@ -163,7 +154,7 @@ NewComponentRecord[variable_Association, storage_String, coordinate_, indices_Li
         "Name" -> name,
         "Expr" -> expr
       |>,
-      If[ValueStorageQ[storage], <|"Point" -> PointText[name, expr]|>, <||>],
+      If[ValueStorageQ[storage], <|"Local" -> ToExpression[name]|>, <||>],
       split
     ]
   ];

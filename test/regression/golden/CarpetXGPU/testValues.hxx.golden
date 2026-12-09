@@ -76,32 +76,28 @@ const auto beta2 = p_beta2[ijk];
 const auto beta3 = p_beta3[ijk];
 dtW[ijk]
 =
-((-divbeta + 3*dlnW1*beta1 + 3*dlnW2*beta2 + 3*dlnW3*beta3)*
-    W)/3.
+((-divbeta + 3*dlnW1*beta1 + 3*dlnW2*beta2 + 3*dlnW3*beta3)*W)/3.
 ;
 
 const auto dbeta21 = p_dbeta21[ijk5];
 const auto dbeta31 = p_dbeta31[ijk5];
 dtbeta1[ijk]
 =
-beta1*dbeta11 + beta2*dbeta21 +
-  beta3*dbeta31
+beta1*dbeta11 + beta2*dbeta21 + beta3*dbeta31
 ;
 
 const auto dbeta12 = p_dbeta12[ijk5];
 const auto dbeta32 = p_dbeta32[ijk5];
 dtbeta2[ijk]
 =
-beta1*dbeta12 + beta2*dbeta22 +
-  beta3*dbeta32
+beta1*dbeta12 + beta2*dbeta22 + beta3*dbeta32
 ;
 
 const auto dbeta13 = p_dbeta13[ijk5];
 const auto dbeta23 = p_dbeta23[ijk5];
 dtbeta3[ijk]
 =
-beta1*dbeta13 + beta2*dbeta23 +
-  beta3*dbeta33
+beta1*dbeta13 + beta2*dbeta23 + beta3*dbeta33
 ;
 
 
