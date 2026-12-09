@@ -125,6 +125,26 @@ SetEQNDelayed[progTestQP[], progTestS[] + Nothing];
 
 SetEQN[progTestQS[], 1];
 
+(*
+  Variables of the value storages, bound in an order that is not the one an equation reads them in: a grid vector,
+  a tile vector and a grid scalar. A temporary and a grid variable have equations that read them
+*)
+progTestValueVectorVarlist = GridValues[{progTestGB[i]}];
+
+progTestValueTileVarlist = TileValues[{progTestGT[i]}];
+
+progTestValueScalarVarlist = GridValues[{progTestGA[]}];
+
+progTestValueVarlist = Join[progTestValueVectorVarlist, progTestValueTileVarlist, progTestValueScalarVarlist];
+
+progTestValueTempVarlist = TempTensors[{progTestGW[i]}];
+
+progTestValueOutVarlist = GridTensors[{progTestGR[i]}];
+
+SetEQN[progTestGW[i_], progTestGA[] progTestGT[i] + progTestGB[i]];
+
+SetEQN[progTestGR[i_], progTestGW[i] + progTestGA[] progTestGB[i] + progTestU[i]];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -164,6 +184,15 @@ DefineBackend["progTestKeepDt", <|
 
 (* A backend that states nothing: it has the stores of the defaults and no load *)
 DefineBackend["progTestPlain", <||>];
+
+(* A backend that loads the value storages too: the pointer of a component, and its value *)
+DefineBackend["progTestValue", <|
+  "Extends" -> "progTestKeep",
+  "Load" -> <|
+    "In" -> <|"GridValue" -> progTestKeepAs["value"], "TileValue" -> progTestKeepAs["value"]|>,
+    "Pointer" -> <|"GridValue" -> progTestKeepAs["pointer"], "TileValue" -> progTestKeepAs["pointer"]|>
+  |>
+|>];
 
 progTestFile = FileNameJoin[{$TemporaryDirectory, "generato_program_test.hxx"}];
 
@@ -585,6 +614,200 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
+(* Test: the loads of the value storages are placed *)
+(* ========================================= *)
+
+(* The component records of the value components a varlist names, in its order *)
+progTestValueRecords[varlist_List] :=
+  Catenate[DeclaredVariable[VarHead[#]]["Components"]& /@ varlist];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the value of a component of a value storage is loaded, with the mode "In", before the first Store whose *)
+    (* right-hand side reads it, and once: a load of another mode brings no value into scope, a line passes, *)
+    (* and a Store that reads what is in scope gets no load. The loads before one statement are in the order *)
+    (* the variables were bound in, which is not the order the right-hand side has them in *)
+    ResetContext[];
+    progTestGenerate["progTestValue",
+      {
+        Load[progTestValueVarlist, "Pointer"],
+        Store[progTestValueTempVarlist, "Temp"],
+        "// line",
+        Store[progTestValueOutVarlist, "Out"]
+      }
+    ],
+    {
+      "pointer Pointer progTestGB1", "pointer Pointer progTestGB2", "pointer Pointer progTestGB3",
+      "pointer Pointer progTestGT1", "pointer Pointer progTestGT2", "pointer Pointer progTestGT3",
+      "pointer Pointer progTestGA",
+      "value In progTestGB1", "value In progTestGT1", "value In progTestGA", "store Temp progTestGW1",
+      "value In progTestGB2", "value In progTestGT2", "store Temp progTestGW2",
+      "value In progTestGB3", "value In progTestGT3", "store Temp progTestGW3",
+      "// line",
+      "store Out progTestGR1", "store Out progTestGR2", "store Out progTestGR3"
+    },
+    TestID -> "Generate-ValueLoad-BeforeTheFirstStoreThatReadsIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the statement that is placed is the one a Load node of the component would have made, and a Store keeps *)
+    (* the records of the value components its right-hand side reads as "Reads", in the order they were bound: *)
+    (* those it was given a load for and those that were in scope. Its right-hand side holds them with their index *)
+    ResetContext[];
+    progTestGenerate["progTestValue", {Store[progTestValueTempVarlist, "Temp"], Store[progTestValueOutVarlist, "Out"]}];
+    With[{loads = Select[progTestStatements, #["Kind"] === "Load"&], stores = Select[progTestStatements, #["Kind"] === "Store"&]},
+      {
+        loads[[{1, 2, 3}]] === (KeyDrop[#, "Base"]& /@ {
+          LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestGB], First[DeclaredVariable[progTestGB]["Components"]]],
+          LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestGT], First[DeclaredVariable[progTestGT]["Components"]]],
+          LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestGA], First[DeclaredVariable[progTestGA]["Components"]]]
+        }),
+        Keys /@ stores[[{1, 4}]],
+        (#["Name"]& /@ #["Reads"])& /@ stores,
+        stores[[2]]["Reads"] === progTestValueRecords[progTestValueVarlist][[{2, 5, 7}]],
+        ToString[#["RHS"], InputForm]& /@ stores[[{1, 4}]]
+      }
+    ],
+    {
+      True,
+      {
+        {"Kind", "Mode", "Variable", "Component", "RHS", "Config", "Reads"},
+        {"Kind", "Mode", "Variable", "Component", "RHS", "Config", "Reads"}
+      },
+      {
+        {"progTestGB1", "progTestGT1", "progTestGA"}, {"progTestGB2", "progTestGT2", "progTestGA"}, {"progTestGB3", "progTestGT3", "progTestGA"},
+        {"progTestGB1", "progTestGA"}, {"progTestGB2", "progTestGA"}, {"progTestGB3", "progTestGA"}
+      },
+      True,
+      {
+        "progTestGB1[[ijk]] + progTestGA[[ijk]]*progTestGT1[[tI]]",
+        "progTestGW1 + progTestGA[[ijk]]*progTestGB1[[ijk]] + progTestU1[[ijk]]"
+      }
+    },
+    TestID -> "Generate-ValueLoad-IsTheStatementOfALoadNodeAndTheStoreKeepsItsReads"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Load node of the script with the mode "In" loads where it stands: the component is in scope after it, *)
+    (* and no second load is placed. One component given alone is loaded alone *)
+    ResetContext[];
+    progTestGenerate["progTestValue",
+      {
+        Load[progTestValueScalarVarlist, "In"],
+        Load[progTestGT[{2, testCart}], "In"],
+        Store[progTestValueTempVarlist, "Temp"]
+      }
+    ],
+    {
+      "value In progTestGA", "value In progTestGT2",
+      "value In progTestGB1", "value In progTestGT1", "store Temp progTestGW1",
+      "value In progTestGB2", "store Temp progTestGW2",
+      "value In progTestGB3", "value In progTestGT3", "store Temp progTestGW3"
+    },
+    TestID -> "Generate-ValueLoad-ALoadOfTheScriptStandsWhereItIs"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* statements that read no component of a value storage pass as they are: a Store gets no "Reads", and *)
+    (* nothing is placed. With no value component bound, nothing is looked for *)
+    ResetContext[];
+    With[
+      {
+        statements = {
+          "// line",
+          LoadStatement[GetConfiguration[], "In", DeclaredVariable[progTestS], First[DeclaredVariable[progTestS]["Components"]]],
+          StoreStatement[GetConfiguration[], <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>, DeclaredVariable[progTestV], First[DeclaredVariable[progTestV]["Components"]]]
+        },
+        values = {#, First[#["Components"]]}& /@ {DeclaredVariable[progTestGB], DeclaredVariable[progTestGA]}
+      },
+      {
+        PlaceValueLoads[GetConfiguration[], values, statements] === statements,
+        PlaceValueLoads[GetConfiguration[], {}, statements] === statements
+      }
+    ],
+    {True, True},
+    TestID -> "PlaceValueLoads-NoValueRead-StatementsAsTheyAre"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* PlaceValueLoads on statements written by hand: values says which components are looked for and in which *)
+    (* order, and a component that is read and not among them is left as it is *)
+    ResetContext[];
+    With[
+      {
+        store = StoreStatement[GetConfiguration[], <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>, DeclaredVariable[progTestGW], First[DeclaredVariable[progTestGW]["Components"]]],
+        values = {#, First[#["Components"]]}& /@ {DeclaredVariable[progTestGA], DeclaredVariable[progTestGB]}
+      },
+      With[{placed = PlaceValueLoads[GetConfiguration[], values, {store, store}]},
+        {
+          {#["Kind"], #["Mode"], #["Component", "Name"]}& /@ placed,
+          #["Name"]& /@ placed[[3]]["Reads"],
+          KeyDrop[placed[[3]], "Reads"] === store,
+          placed[[4]] === placed[[3]]
+        }
+      ]
+    ],
+    {
+      {{"Load", "In", "progTestGA"}, {"Load", "In", "progTestGB1"}, {"Store", "Temp", "progTestGW1"}, {"Store", "Temp", "progTestGW1"}},
+      {"progTestGA", "progTestGB1"},
+      True,
+      True
+    },
+    TestID -> "PlaceValueLoads-LoadsInTheOrderOfValuesAndOnce"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a backend without the load of a value storage cannot bring a component into scope: the run stops when *)
+    (* the placed statement is rendered, and nothing is written *)
+    ResetContext[];
+    {
+      progTestGenerate["progTestKeep", {Store[progTestValueTempVarlist, "Temp"]}],
+      FileExistsQ[progTestFile]
+    },
+    {$Failed, False},
+    {Render::EStorage},
+    TestID -> "Generate-ValueLoad-BackendWithoutTheLoad-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* written through CarpetXGPU: the pointer copies stand where the script loads them, each value is read *)
+    (* through its pointer before the first statement that reads it, and a right-hand side has the bare names *)
+    ResetContext[];
+    SetTempVariableType["auto"];
+    progTestGenerate["CarpetXGPU",
+      {
+        Load[progTestValueVarlist, "Pointer"],
+        Store[progTestGW[{1, testCart}], "Temp"],
+        Store[progTestGR[{1, testCart}], "Out"]
+      }
+    ],
+    {
+      "const auto p_progTestGB1 = gf_progTestGB[0];", "const auto p_progTestGB2 = gf_progTestGB[1];", "const auto p_progTestGB3 = gf_progTestGB[2];",
+      "const auto p_progTestGT1 = tl_progTestGT[0].ptr;", "const auto p_progTestGT2 = tl_progTestGT[1].ptr;", "const auto p_progTestGT3 = tl_progTestGT[2].ptr;",
+      "const auto p_progTestGA = gf_progTestGA;",
+      "const auto progTestGB1 = p_progTestGB1[ijk];",
+      "const auto progTestGT1 = p_progTestGT1[tI];",
+      "const auto progTestGA = p_progTestGA[ijk];",
+      "const auto", "progTestGW1", "=", "progTestGB1 + progTestGA*progTestGT1", ";", "",
+      "progTestGR1[ijk]", "=", "progTestGW1 + progTestGA*progTestGB1 + progTestU1[ijk]", ";", ""
+    },
+    TestID -> "Generate-ValueLoad-ThroughCarpetXGPU"
+  ]
+];
+
+(* ========================================= *)
 (* Test: the check reports every problem with its position *)
 (* ========================================= *)
 
@@ -651,6 +874,21 @@ AppendTo[$AllTests,
       {"EStorage", 2, "progTestKeep", "Load", "Derivs", progTestU, "Grid", "The mode is for \"Temp\" storage."}
     },
     TestID -> "Check-StorageTheModeLacks"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a value storage is a storage like any other to the check: a mode that has no key for it is a problem, *)
+    (* and so is the load of its pointer asked of a variable that is bound to a grid *)
+    progTestProblems["CarpetXGPU", {Load[progTestValueVarlist, "Out"], Load[Take[progTestGridVarlist, 1], "Pointer"], Load[progTestValueVarlist, "Pointer"], Load[progTestValueVarlist, "In"]}],
+    {
+      {"EStorage", 1, "CarpetXGPU", "Load", "Out", progTestGB, "GridValue", "The mode is for \"Grid\", \"Tile\" storage."},
+      {"EStorage", 1, "CarpetXGPU", "Load", "Out", progTestGT, "TileValue", "The mode is for \"Grid\", \"Tile\" storage."},
+      {"EStorage", 1, "CarpetXGPU", "Load", "Out", progTestGA, "GridValue", "The mode is for \"Grid\", \"Tile\" storage."},
+      {"EStorage", 2, "CarpetXGPU", "Load", "Pointer", progTestS, "Grid", "The mode is for \"GridValue\", \"TileValue\" storage."}
+    },
+    TestID -> "Check-ValueStorage-ModeWithoutAKeyForIt"
   ]
 ];
 

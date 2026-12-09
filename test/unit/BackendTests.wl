@@ -168,6 +168,106 @@ AppendTo[$AllTests,
   ]
 ];
 
+(* ========================================= *)
+(* Test: RHSText, the right-hand side of a statement that reads components of a value storage *)
+(* ========================================= *)
+
+(* The record of a component of a value storage, with the fields RHSText reads: backendTestW at [backendTestIjk] *)
+backendTestRead[name_String] :=
+  <|"Name" -> name, "Expr" -> Symbol[name][[backendTestIjk]], "Local" -> Symbol[name]|>;
+
+(* A right-hand side that reads backendTestW and backendTestQ at the point, and backendTestDW, whose name ends in that of the first *)
+backendTestValueRHS = backendTestW[[backendTestIjk]]^2 backendTestA + backendTestDW[[backendTestIjk]] / backendTestW[[backendTestIjk]] - backendTestQ[[backendTestIjk]];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a statement without "Reads" has the text CText gives its right-hand side *)
+    {
+      RHSText[backendTestStatement["Temp", "Temp"]],
+      RHSText[Append[backendTestStatement["Temp", "Temp"], "RHS" -> backendTestValueRHS]] === CText[backendTestValueRHS],
+      RHSText[Append[backendTestStatement["Temp", "Temp"], "Reads" -> {}]]
+    },
+    {"backendTestA*backendTestB + backendTestD", True, "backendTestA*backendTestB + backendTestD"},
+    TestID -> "RHSText-NoReads-IsCText"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a component of "Reads" is written by its bare name wherever the right-hand side reads it; a component that *)
+    (* is not among them keeps its index, also one whose name ends in the name of one that is *)
+    {
+      CText[backendTestValueRHS],
+      RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {backendTestRead["backendTestW"]}|>]],
+      RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> backendTestRead /@ {"backendTestW", "backendTestQ", "backendTestDW"}|>]]
+    },
+    {
+      "-backendTestQ[backendTestIjk] + \n  backendTestDW[backendTestIjk]/backendTestW[backendTestIjk] + \n  backendTestA*Power(backendTestW[backendTestIjk],2)",
+      "-backendTestQ[backendTestIjk] + backendTestDW[backendTestIjk]/backendTestW + \n  backendTestA*Power(backendTestW,2)",
+      "-backendTestQ + backendTestDW/backendTestW + \n  backendTestA*Power(backendTestW,2)"
+    },
+    TestID -> "RHSText-WritesEachReadByItsBareName"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the right-hand side keeps the order it has with the point index: its text is that of CText less the indices, *)
+    (* token for token, which is not how CText writes the same right-hand side of bare names. Its lines are those of *)
+    (* the text it is written with, and none is longer than the page *)
+    With[{rhs = Sum[k Symbol["backendTestC" <> ToString[k]][[backendTestIjk]]^2 backendTestZ, {k, 1, 40}]},
+      With[
+        {
+          text = RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> rhs, "Reads" -> Table[backendTestRead["backendTestC" <> ToString[k]], {k, 1, 40}]|>]],
+          bare = CText[rhs /. name_[[backendTestIjk]] :> name]
+        },
+        {
+          StringDelete[text, Whitespace] === StringDelete[StringReplace[CText[rhs], "[backendTestIjk]" -> ""], Whitespace],
+          Max[StringLength /@ StringSplit[text, "\n"]] <= 77,
+          StringContainsQ[text, "["],
+          text === bare,
+          StringDelete[text, Whitespace] === StringDelete[bare, Whitespace]
+        }
+      ]
+    ],
+    {True, True, False, False, False},
+    TestID -> "RHSText-KeepsTheOrderOfTheIndexedText"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* every store formatter writes its right-hand side through RHSText *)
+    With[{statement = Join[backendTestStatement["Temp", "Grid"], <|"RHS" -> backendTestW[[backendTestIjk]]^2, "Reads" -> {backendTestRead["backendTestW"]}|>]},
+      #[[-3]]& /@ {Assign[statement], AddAssign[statement], DeclareAssignPlain[statement], DeclareAssign[statement]}
+    ],
+    {"Power(backendTestW,2)", "Power(backendTestW,2)", "Power(backendTestW,2)", "Power(backendTestW,2)"},
+    TestID -> "Formatter-WritesAReadByItsBareName"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a component that was bound without a point index is its bare name already *)
+    RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestW backendTestWide, "Reads" -> {<|"Name" -> "backendTestW", "Expr" -> backendTestW, "Local" -> backendTestW|>}|>]],
+    "backendTestW*backendTestWide",
+    TestID -> "RHSText-NoPointIndex-IsCText"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what is written bare is the "Expr" of a component of "Reads" and nothing else: a component the right-hand *)
+    (* side does not read, and one whose "Expr" is at another index, leave the text CText gives *)
+    {
+      RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {backendTestRead["backendTestOther"]}|>]] === CText[backendTestValueRHS],
+      RHSText[Join[backendTestStatement["Temp", "Temp"], <|"RHS" -> backendTestValueRHS, "Reads" -> {Append[backendTestRead["backendTestW"], "Expr" -> backendTestW[[otherIjk]]]}|>]] === CText[backendTestValueRHS]
+    },
+    {True, True},
+    TestID -> "RHSText-WritesOnlyTheExprOfARead"
+  ]
+];
+
 ResetContext[];
 
 (* ========================================= *)
@@ -814,7 +914,7 @@ AppendTo[$AllTests,
     (* the keys of a table are the loads the backend accepts: a mode, and under it a storage *)
     Map[Keys, ResolveBackend[#]["Load"]]& /@ {"CarpetXGPU", "AMReX", "Nmesh"},
     {
-      <|"In" -> {"Grid", "Tile"}, "Out" -> {"Grid", "Tile"}, "Derivs" -> {"Temp"}, "Temp" -> {"Temp"}|>,
+      <|"In" -> {"Grid", "Tile", "GridValue", "TileValue"}, "Out" -> {"Grid", "Tile"}, "Pointer" -> {"GridValue", "TileValue"}, "Derivs" -> {"Temp"}, "Temp" -> {"Temp"}|>,
       <|"In" -> {"Grid"}, "Out" -> {"Grid"}|>,
       <|"In" -> {"Grid"}, "Out" -> {"Grid"}, "MoreInOut" -> {"Grid"}, "Temp" -> {"Temp"}|>
     },
@@ -885,6 +985,31 @@ AppendTo[$AllTests,
       "const auto backendTestDG213 = tl_backendTestDG[2][1].ptr;"
     },
     TestID -> "CarpetXGPU-TileLoad"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPU: the pointer of a component of a value storage is copied under p_<name>, from gf_<variable> or *)
+    (* tl_<variable> at the index of the layout rule, and its value is read through it at the index its "Expr" has *)
+    Render[
+      ResolveBackend["CarpetXGPU"],
+      {
+        backendTestLoad["Pointer", "GridValue", backendTestMatrix, backendTestMatrixComponent, None],
+        backendTestLoad["Pointer", "GridValue", backendTestScalar, backendTestScalarComponent, None],
+        backendTestLoad["Pointer", "TileValue", backendTestDMatrix, backendTestDMatrixComponent, backendTestMatrix],
+        backendTestLoad["In", "GridValue", backendTestMatrix, Append[backendTestMatrixComponent, "Expr" -> backendTestG23[[ijk]]], None],
+        backendTestLoad["In", "TileValue", backendTestDMatrix, Append[backendTestDMatrixComponent, "Expr" -> backendTestDG213[[ijk5]]], backendTestMatrix]
+      }
+    ],
+    {
+      "const auto p_backendTestG23 = gf_backendTestG[4];",
+      "const auto p_backendTestW = gf_backendTestW;",
+      "const auto p_backendTestDG213 = tl_backendTestDG[2][1].ptr;",
+      "const auto backendTestG23 = p_backendTestG23[ijk];",
+      "const auto backendTestDG213 = p_backendTestDG213[ijk5];"
+    },
+    TestID -> "CarpetXGPU-ValueLoads"
   ]
 ];
 
@@ -1022,6 +1147,19 @@ AppendTo[$AllTests,
     {$Failed, $Failed},
     {Render::EStorage, Render::EStorage},
     TestID -> "CarpetXGPU-NoLoadForModeOrStorage-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPU: "Pointer" is a load of the value storages only, and "Out" is none of theirs *)
+    {
+      backendTestRender["CarpetXGPU", backendTestLoad["Pointer", "Grid", backendTestMatrix, backendTestMatrixComponent, None]],
+      backendTestRender["CarpetXGPU", backendTestLoad["Out", "TileValue", backendTestMatrix, backendTestMatrixComponent, None]]
+    },
+    {$Failed, $Failed},
+    {Render::EStorage, Render::EStorage},
+    TestID -> "CarpetXGPU-PointerIsForAValueStorageAndOutIsNot-Stops"
   ]
 ];
 

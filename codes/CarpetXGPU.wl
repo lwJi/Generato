@@ -21,6 +21,16 @@
                   the relation, so it is registered with Requires
       declare     a temporary is declared, to be assigned later
 
+    A component of a value storage is a local that holds its value at the
+    point, so its pointer has a name of its own, p_<name>, and it has two
+    loads: "Pointer", the copy of the pointer, which stands outside the
+    loop, and "In", the read of the value through it:
+
+      gridPointer   the pointer of a grid function, from gf_<variable>
+      tilePointer   the pointer of a tile, from tl_<variable>
+      valueLoad     the value, read through p_<name> at the point index:
+                    p_ and the C text of the "Expr" of the component
+
     A store is rendered by the defaults in src/Backend.wl, except that a
     temporary is declared const, by the bare name of the component.
 *)
@@ -55,12 +65,36 @@ With[
     declare =
       Function[statement,
         {"auto " <> statement["Component", "Name"] <> ";"}
+      ],
+    gridPointer =
+      Function[statement,
+        {
+          "const auto p_" <> statement["Component", "Name"]
+          <> " = gf_" <> statement["Variable", "Name"]
+          <> IndexSuffix[statement["Variable"], statement["Component"]] <> ";"
+        }
+      ],
+    tilePointer =
+      Function[statement,
+        {
+          "const auto p_" <> statement["Component", "Name"]
+          <> " = tl_" <> statement["Variable", "Name"]
+          <> IndexSuffix[statement["Variable"], statement["Component"]] <> ".ptr;"
+        }
+      ],
+    valueLoad =
+      Function[statement,
+        {
+          "const auto " <> statement["Component", "Name"]
+          <> " = p_" <> CText[statement["Component", "Expr"]] <> ";"
+        }
       ]
   },
   DefineBackend["CarpetXGPU", <|
     "Load" -> <|
-      "In" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad|>,
+      "In" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad, "GridValue" -> valueLoad, "TileValue" -> valueLoad|>,
       "Out" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad|>,
+      "Pointer" -> <|"GridValue" -> gridPointer, "TileValue" -> tilePointer|>,
       "Derivs" -> <|"Temp" -> Requires["DerivativeOf", derivLoad]|>,
       "Temp" -> <|"Temp" -> declare|>
     |>,

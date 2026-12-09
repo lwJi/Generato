@@ -64,8 +64,8 @@ cd test/regression/CarpetXGPU && Generato test.wl
 A script is setters, declarations, bindings, equations and one `Generate` call. Each stage reads a value the stage before it produced:
 
 1. **declare**: a var spec becomes a variable record with its rank, its symmetry and the variable it differentiates (`DefTensors`).
-2. **bind**: a variable gets its storage and one record per independent component (`GridTensors`, `TileTensors`, `TempTensors`).
-3. **lower**: `Generate` checks every node of the program, then turns each into one statement per component, with its right-hand side evaluated.
+2. **bind**: a variable gets its storage and one record per independent component (`GridTensors`, `TileTensors`, `TempTensors`, `GridValues`, `TileValues`).
+3. **lower**: `Generate` checks every node of the program, then turns each into one statement per component, with its right-hand side evaluated. A component of a value storage gets its load before the first statement that reads it.
 4. **render**: the backend table turns each statement into lines, and the file is written once.
 
 ### Core Modules (src/)
@@ -76,7 +76,7 @@ A script is setters, declarations, bindings, equations and one `Generate` call. 
 | Failure.wl | `Stop`, the one error path |
 | Context.wl | User configuration (`$CurrentContext`), one `defineConfig` call per key |
 | Variable.wl | Declarations: `DefTensors`, var specs, the variable records |
-| Component.wl | Bindings: `GridTensors`, `TileTensors`, `TempTensors`, the component records |
+| Component.wl | Bindings: `GridTensors`, `TileTensors`, `TempTensors`, `GridValues`, `TileValues`, the component records |
 | Equation.wl | `SetEQN`, `SetEQNDelayed`, right-hand-side evaluation |
 | Backend.wl | `DefineBackend`, the shared formatters, `Render` |
 | Emit.wl | The one write |
@@ -97,6 +97,7 @@ Each file is one `DefineBackend` call: a table of formatters keyed by kind of st
 | Backend | `Load` mode | For variables bound by |
 |---------|-------------|------------------------|
 | CarpetXGPU | `"In"`, `"Out"` | `GridTensors`, `TileTensors` |
+| CarpetXGPU | `"Pointer"`, `"In"` | `GridValues`, `TileValues` |
 | CarpetXGPU | `"Derivs"` | `TempTensors`, declaring `DerivativeOf` |
 | CarpetXGPU | `"Temp"` | `TempTensors` |
 | AMReX | `"In"`, `"Out"` | `GridTensors` |
@@ -129,6 +130,8 @@ A formatter takes one statement, a record with the variable, the component and t
 | `GridTensors[var, ...]` | Declare tensors and bind them to grid storage (C names carry the grid point index) |
 | `TileTensors[var, ...]` | Declare tensors and bind them to tile storage (C names carry the tile point index) |
 | `TempTensors[var, ...]` | Declare tensors and bind them as temporaries (no point index) |
+| `GridValues[var, ...]` | Declare tensors and bind them to grid storage whose value at the point is a local (a right-hand side has the bare C name) |
+| `TileValues[var, ...]` | Declare tensors and bind them to tile storage whose value at the point is a local (a right-hand side has the bare C name) |
 
 A var spec is a list: the tensor with its indices, and optionally a symmetry, `PrintAs -> "name"`, and one of `DerivativeOf -> v` and `TimeDerivativeOf -> v`. The index letter carries meaning: `i` onward is spatial.
 
@@ -139,6 +142,7 @@ A var spec is a list: the tensor with its indices, and optionally a symmetry, `P
 - `DerivativeOf -> v` declares a spatial derivative of the declared variable `v`. The derivative indices are the leading ones.
 - `TimeDerivativeOf -> v` declares the time derivative of `v`.
 - A binding also takes the list `DefTensors` returned, so a script binds what a module declared: `ADMVarlist = GridTensors[ADMVars]`. A variable is bound once.
+- A component bound by `GridValues` or `TileValues` is read from its grid function or tile once, into a local of its bare name. In CarpetXGPU, `Load[varlist, "Pointer"]` copies the pointer under `p_<name>`, and `Load[varlist, "In"]` reads the value through it: `const auto W = p_W[ijk];`. A script need not write the second: `Generate` puts it before the first `Store` whose right-hand side reads the component, unless a `Load` with `"In"` stands before. A right-hand side is simplified as it is for `GridTensors` and `TileTensors`, with its terms and factors in the same order, and written without the point index. `test/regression/CarpetXGPU/testValues.wl` is a complete example.
 
 ### Code Generation
 
@@ -253,7 +257,7 @@ Generate["CarpetXGPU", "testDerivs.hxx", {
 `Generate` checks the whole program before the slow part starts, so one run reports every problem:
 
 ```text
-Generate::EMode: Node 4: backend "CarpetXGPU" has no Load mode "MoreInOut". It accepts "In", "Out", "Derivs", "Temp".
+Generate::EMode: Node 4: backend "CarpetXGPU" has no Load mode "MoreInOut". It accepts "In", "Out", "Pointer", "Derivs", "Temp".
 Generate::EProblems: 1 problem in the program, nothing was generated.
 ```
 
