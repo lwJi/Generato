@@ -12,7 +12,7 @@ If[!GetQuietMode[],
   System`Print["------------------------------------------------------------"];
 ];
 
-CText::usage = "CText[expr] returns expr as C text, wrapped at 78 columns with no trailing newline.";
+CText::usage = "CText[expr] returns expr as C text, wrapped at 78 columns with no trailing newline. A line Wolfram continues with a backslash is joined to its continuation, so no line of the text ends with one, and such a line is longer than the width.";
 
 RHSText::usage = "RHSText[statement] returns the right-hand side of a Store statement as C text: CText of its \"RHS\", with each component of its \"Reads\" written by its bare name. \"Reads\" are the component records of the value storages the right-hand side reads, each a local of its \"Name\" where the statement stands: its \"Local\" is put where the right-hand side holds its \"Expr\", in the right-hand side held, so the terms and the factors keep their order. A statement without \"Reads\" gives CText of its \"RHS\".";
 
@@ -52,11 +52,17 @@ Begin["`Private`"];
   long expression is broken over lines no longer than 77 characters, and a
   continuation line is indented by two spaces. InputForm at PageWidth 78
   gives the same text, and the newline that ends it is removed.
+  Where what comes next does not fit the width and Wolfram breaks no line
+  there, it ends the line with a backslash and goes on at the first column
+  of the next: before a closing parenthesis, before a + of a sum, and inside
+  a number or a name longer than a line. The two lines are joined, as the C
+  preprocessor joins them, and not broken without the backslash, which would
+  cut such a number in two. Wolfram fills the line it goes on at up to the
+  width again, so a line that was continued is longer than 77 characters,
+  and can be near twice that.
 *)
 CText[expr_] :=
-  Module[{text = ToString[CForm[expr], InputForm, PageWidth -> 78]},
-    If[StringEndsQ[text, "\n"], StringDrop[text, -1], text]
-  ];
+  StringDelete[ToString[CForm[expr], InputForm, PageWidth -> 78], "\\\n" | ("\n" ~~ EndOfString)];
 
 Protect[CText];
 

@@ -16,7 +16,7 @@ If[!MemberQ[$Packages, "Generato`Backend`"],
 SetVerbose[False];
 SetPrintDate[False];
 
-(* The text PutAppend writes for expr, which CText reproduces less the final newline *)
+(* The text PutAppend writes for expr, which CText reproduces less the final newline where no line is continued *)
 PutAppendText[expr_] :=
   Module[{file = FileNameJoin[{$TemporaryDirectory, "generato_backend_putappend.txt"}], text},
     If[FileExistsQ[file], DeleteFile[file]];
@@ -28,6 +28,10 @@ PutAppendText[expr_] :=
 
 (* A sum long enough to be wrapped several times *)
 backendTestLongSum = Sum[k Symbol["backendTestC" <> ToString[k]]^2, {k, 1, 40}];
+
+(* A product whose closing parenthesis is one column past the width, where Wolfram continues the line with a backslash *)
+backendTestContinued =
+  backendTestA (Sum[Symbol["backendTestC" <> ToString[k]], {k, 1, 5}] + 8 Symbol["backendTestZ" <> StringRepeat["z", 27]]);
 
 (*
   A store statement written out by hand: the component backendTestV1 of a
@@ -88,7 +92,7 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* CText is the text PutAppend[CForm[expr]] writes, less its final newline *)
+    (* CText is the text PutAppend[CForm[expr]] writes, less its final newline, where Wolfram continues no line *)
     Map[
       CText[#] <> "\n" === PutAppendText[#] &,
       {
@@ -101,6 +105,26 @@ AppendTo[$AllTests,
     ],
     {True, True, True, True, True},
     TestID -> "CText-MatchesPutAppend"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a line Wolfram continues with a backslash is joined to its continuation: before a closing parenthesis, *)
+    (* and inside a number, which a line break in place of the backslash would cut in two *)
+    {
+      StringContainsQ[PutAppendText[backendTestContinued], "\\\n"],
+      CText[backendTestContinued],
+      StringContainsQ[PutAppendText[N[Pi, 90] backendTestA], "\\\n"],
+      CText[N[Pi, 90] backendTestA]
+    },
+    {
+      True,
+      "backendTestA*(backendTestC1 + backendTestC2 + backendTestC3 + \n    backendTestC4 + backendTestC5 + 8*backendTestZzzzzzzzzzzzzzzzzzzzzzzzzzzz)",
+      True,
+      "3.14159265358979323846264338327950288419716939937510582097494459230781640628620899862803483*backendTestA"
+    },
+    TestID -> "CText-JoinsAContinuedLine"
   ]
 ];
 
