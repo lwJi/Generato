@@ -24,7 +24,7 @@ LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns
 
 PlaceValueLoads::usage = "PlaceValueLoads[config, values, statements] returns the statements with the loads of the value components put in: before each Store statement, a Load statement with the mode \"In\" for every value component its right-hand side reads that no Load statement with that mode has brought into scope yet. A Store statement that reads value components gets \"Reads\", their records. values are the components of the value storages, as {variable record, component record} pairs: the loads before one statement are in their order.";
 
-StoreStatement::usage = "StoreStatement[config, node, variable, component] returns the Store statement of one component. node is a bound Store node, read for its \"Mode\", \"Suffix\" and \"Rules\": the right-hand side is that of the equation set under the suffix name, evaluated in the \"Chart\" of the variable record, and the rules are applied to it and to what the equation assigns to. Where config has \"RealCoefficients\" set, every rational coefficient of the right-hand side is its machine real after that.";
+StoreStatement::usage = "StoreStatement[config, node, variable, component] returns the Store statement of one component. node is a bound Store node, read for its \"Mode\", \"Suffix\" and \"Rules\": the right-hand side is that of the equation set under the suffix name, evaluated in the \"Chart\" of the variable record, and the rules are applied to it and to what the equation assigns to. Where config has \"RealCoefficients\" set, every rational coefficient of the right-hand side is its machine real after that. config is the user configuration, as GetConfiguration[] returns it: without \"SimplifyEquation\" or \"RealCoefficients\" the right-hand side is a call that was left unevaluated, which lowering stops at.";
 
 SetMainPrint::usage = "SetMainPrint was removed, and a call of it stops the run. Pass the program as a list to Generate.";
 
@@ -154,20 +154,31 @@ SuffixText[suffix_String] := " with SuffixName \"" <> suffix <> "\"";
       x/3                  x/3.                   0.3333333333333333*x
       k - (g t)/3          k - (g*t)/3.           k - 0.3333333333333333*g*t
       (a (b/3 + c))/2      (a*(b/3. + c))/2.      0.5*a*(0.3333333333333333*b + c)
-  Nothing else is read: an integer, a negative power (a/w is a/w), and a
-  rational that is no factor of a product, which CForm writes as a real
+  No other product is read: an integer, a negative power (a/w is a/w), and
+  a rational that is no factor of a product, which CForm writes as a real
   already: Power(x,0.3333333333333333) for x^(1/3), and 0.5 + x for
   1/2 + x. A product in an exponent is a product like any other: x^(n/2)
   is Power(x,0.5*n) where it was Power(x,n/2.), a real exponent in both.
+  A real takes the exact numbers of its product with it, since the kernel
+  multiplies a real with Pi or Sqrt[2] and not with a declared constant.
+  So a number beside a rational is part of the one real, and the same
+  number in a product without a rational is written as before:
+      (16 Pi x)/3          (16*Pi*x)/3.           16.755160819145562*x
+      16 Pi x              16*Pi*x                16*Pi*x
+      x/Sqrt[2]            x/Sqrt(2)              x/Sqrt(2)
+      (k x)/3              (k*x)/3.               0.3333333333333333*k*x
   It comes after the rules of the node, so a rule written against a
   rational still finds it, and no formatter knows the key: each writes the
   right-hand side it is handed. What is not one expression is passed on as
   it is, for the guard of lowering to stop at.
+  The key is True or False, as its setter takes it. A configuration without
+  it gives no right-hand side: the call is left as it is, like that of
+  ComputeRHSValue without "SimplifyEquation", and the guard stops at it.
 *)
 RealCoefficients[True, expr_] :=
   Replace[expr, Times[coefficient_Rational, rest__] :> Times[N[coefficient], rest], {0, Infinity}];
 
-RealCoefficients[_, expr___] :=
+RealCoefficients[True | False, expr___] :=
   expr;
 
 LoadStatement[config_Association, mode_String, variable_Association, component_Association] :=
