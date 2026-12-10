@@ -26,6 +26,7 @@ contextTestKeys = {
   {"UnprotectedSuffix", GetUnprotectedSuffix, SetUnprotectedSuffix, "$Upt", "_test", 0},
   {"Project", GetProject, SetProject, "TEST", "TestProject", True},
   {"SimplifyEquation", GetSimplifyEquation, SetSimplifyEquation, True, False, "yes"},
+  {"RealCoefficients", GetRealCoefficients, SetRealCoefficients, False, True, "True"},
   {"LetterIndices", GetLetterIndices, SetLetterIndices, False, True, 0},
   {"TempVariableType", GetTempVariableType, SetTempVariableType, "double", "CCTK_REAL", 123},
   {"NoPointIndex", GetNoPointIndex, SetNoPointIndex, False, True, "True"}

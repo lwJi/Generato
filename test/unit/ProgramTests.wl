@@ -145,6 +145,23 @@ SetEQN[progTestGW[i_], progTestGA[] progTestGT[i] + progTestGB[i]];
 
 SetEQN[progTestGR[i_], progTestGW[i] + progTestGA[] progTestGB[i] + progTestU[i]];
 
+(*
+  Variables whose equations have rational coefficients: a third, two thirds in a difference, a half beside a
+  negative power, a half of a product one of whose factors is a sum with a sixth in it, beside a third that is a
+  term, and a negative half beside a rational power. progTestConst is a declared constant
+*)
+progTestRealVarlist = TempTensors[{progTestRA[]}, {progTestRB[]}, {progTestRC[]}, {progTestRD[]}, {progTestRE[]}];
+
+SetEQN[progTestRA[], 1/3 progTestS[]];
+
+SetEQN[progTestRB[], progTestConst - 2/3 progTestS[]];
+
+SetEQN[progTestRC[], 1/2 progTestS[] ^ -2 progTestConst];
+
+SetEQN[progTestRD[], 1/2 progTestConst (progTestS[] - 1/6 progTestConst ^ 2) + 1/3];
+
+SetEQN[progTestRE[], -1/2 progTestS[] + progTestConst ^ (1/3)];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -462,6 +479,209 @@ AppendTo[$AllTests,
     ],
     {{"Store", "Out", "progTestRhs", "progTestLhs"}, Missing["NoRule"]},
     TestID -> "StoreStatement-RulesRewriteBothSides"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* RealCoefficients is off unless a script sets it: a right-hand side holds its rational coefficients, and *)
+    (* CText writes each as a division by a real, or as a real factor where it is negative and stands first *)
+    ResetContext[];
+    progTestGenerate["progTestKeep", {Store[progTestRealVarlist, "Temp"]}];
+    {
+      Union[#["Config", "RealCoefficients"]& /@ progTestStatements],
+      ToString[#["RHS"], InputForm]& /@ progTestStatements,
+      CText[#["RHS"]]& /@ progTestStatements
+    },
+    {
+      {False},
+      {
+        "progTestS[[ijk]]/3",
+        "progTestConst - (2*progTestS[[ijk]])/3",
+        "progTestConst/(2*progTestS[[ijk]]^2)",
+        "(4 - progTestConst^3 + 6*progTestConst*progTestS[[ijk]])/12",
+        "progTestConst^(1/3) - progTestS[[ijk]]/2"
+      },
+      {
+        "progTestS[ijk]/3.",
+        "progTestConst - (2*progTestS[ijk])/3.",
+        "progTestConst/(2.*Power(progTestS[ijk],2))",
+        "(4 - Power(progTestConst,3) + 6*progTestConst*progTestS[ijk])/12.",
+        "Power(progTestConst,0.3333333333333333) - progTestS[ijk]/2."
+      }
+    },
+    TestID -> "Generate-RealCoefficients-OffByDefault-RationalsAsTheyAre"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* with RealCoefficients set, a rational that is a factor of a product is its machine real in the statement, *)
+    (* so the text has a factor where it had a division by a real. A negative power stays a division, a rational *)
+    (* power stays a power, and no formatter is asked: the statement a formatter is handed holds the reals *)
+    ResetContext[];
+    SetRealCoefficients[True];
+    progTestGenerate["progTestKeep", {Store[progTestRealVarlist, "Temp"]}];
+    {
+      Union[#["Config", "RealCoefficients"]& /@ progTestStatements],
+      ToString[#["RHS"], InputForm]& /@ progTestStatements,
+      CText[#["RHS"]]& /@ progTestStatements,
+      Cases[#["RHS"]& /@ progTestStatements, _Rational, {0, Infinity}]
+    },
+    {
+      {True},
+      {
+        "0.3333333333333333*progTestS[[ijk]]",
+        "progTestConst - 0.6666666666666666*progTestS[[ijk]]",
+        "(0.5*progTestConst)/progTestS[[ijk]]^2",
+        "0.08333333333333333*(4 - progTestConst^3 + 6*progTestConst*progTestS[[ijk]])",
+        "progTestConst^(1/3) - 0.5*progTestS[[ijk]]"
+      },
+      {
+        "0.3333333333333333*progTestS[ijk]",
+        "progTestConst - 0.6666666666666666*progTestS[ijk]",
+        "(0.5*progTestConst)/Power(progTestS[ijk],2)",
+        "0.08333333333333333*(4 - Power(progTestConst,3) + \n    6*progTestConst*progTestS[ijk])",
+        "Power(progTestConst,0.3333333333333333) - 0.5*progTestS[ijk]"
+      },
+      {1/3}
+    },
+    TestID -> "Generate-RealCoefficients-RationalFactorsAreMachineReals"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* every product of the right-hand side is read, also one in a sum that is itself a factor: a right-hand *)
+    (* side that is not simplified keeps its sixth inside its half. A rational that is a term is left to CText, *)
+    (* which writes it as a real *)
+    ResetContext[];
+    SetSimplifyEquation[False];
+    With[
+      {
+        node = <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>,
+        variable = DeclaredVariable[progTestRD]
+      },
+      {
+        CText[StoreStatement[GetConfiguration[], node, variable, First[variable["Components"]]]["RHS"]],
+        SetRealCoefficients[True];
+        CText[StoreStatement[GetConfiguration[], node, variable, First[variable["Components"]]]["RHS"]]
+      }
+    ],
+    {
+      "0.3333333333333333 + (progTestConst*\n     (-0.16666666666666666*Power(progTestConst,2) + progTestS[ijk]))/2.",
+      "0.3333333333333333 + 0.5*progTestConst*\n   (-0.16666666666666666*Power(progTestConst,2) + progTestS[ijk])"
+    },
+    TestID -> "StoreStatement-RealCoefficients-EveryProductAtEveryDepth"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the rules of the node come first, so a rule written against a rational still finds it; the key is read *)
+    (* from the configuration the statement is made with *)
+    ResetContext[];
+    With[
+      {
+        variable = DeclaredVariable[progTestRA],
+        on = Append[GetConfiguration[], "RealCoefficients" -> True]
+      },
+      ToString[#, InputForm]& /@ {
+        StoreStatement[on, <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {Rational[1, 3] -> progTestRhs}|>, variable, First[variable["Components"]]]["RHS"],
+        StoreStatement[on, <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>, variable, First[variable["Components"]]]["RHS"],
+        StoreStatement[GetConfiguration[], <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>, variable, First[variable["Components"]]]["RHS"]
+      }
+    ],
+    {"progTestRhs*progTestS[[ijk]]", "0.3333333333333333*progTestS[[ijk]]", "progTestS[[ijk]]/3"},
+    TestID -> "StoreStatement-RealCoefficients-AfterTheRulesOfTheNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a key that lowering reads is True or False, and a configuration without one gives no right-hand side: the *)
+    (* call that reads the key is left as it is, which is no C code, so the guard of lowering stops at it. It *)
+    (* was a right-hand side with its rationals for a configuration without "RealCoefficients" *)
+    ResetContext[];
+    With[
+      {
+        node = <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>,
+        variable = DeclaredVariable[progTestRA]
+      },
+      Function[config,
+        With[{rhs = StoreStatement[config, node, variable, First[variable["Components"]]]["RHS"]},
+          {Head[rhs], NonCParts[rhs, BoundValues[]] === {}}
+        ]
+      ] /@ {
+        GetConfiguration[],
+        KeyDrop[GetConfiguration[], "SimplifyEquation"],
+        KeyDrop[GetConfiguration[], "RealCoefficients"],
+        Append[GetConfiguration[], "RealCoefficients" -> "True"]
+      }
+    ],
+    {
+      {Times, True},
+      {ComputeRHSValue, False},
+      {Generato`Program`Private`RealCoefficients, False},
+      {Generato`Program`Private`RealCoefficients, False}
+    },
+    TestID -> "StoreStatement-ConfigurationWithoutAKey-NoRightHandSide"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what the key reads and what it leaves, as CText writes it without and with it: a coefficient of any sign *)
+    (* and place is a factor, and each real reads back to the rational it came from. An integer, a negative *)
+    (* power, a rational power and a rational alone are not read; a product in an exponent is a product. A *)
+    (* real takes the exact numbers of its product with it, Pi and Sqrt[2], and not a declared constant: the *)
+    (* same number in a product without a rational is written as before. The key is True or False *)
+    With[{real = Generato`Program`Private`RealCoefficients},
+      {
+        {CText[#], CText[real[True, #]]}& /@ {
+          progTestX1/3, 2 progTestX1/3, progTestX1/6, progTestX2 - (progTestX1 progTestX3)/3, progTestX1/2,
+          -progTestX1/2 + progTestX2, progTestX2 - progTestX3/2, 2 progTestX1 + 3 progTestX2,
+          progTestX1/progTestX2, progTestX1/progTestX2 ^ 2, progTestX1/(3 progTestX2),
+          progTestX1 ^ (1/3), Sqrt[progTestX1], 1/3, progTestX1 ^ (progTestX2/2),
+          16 Pi progTestX1/3, 16 Pi progTestX1, Sqrt[2] progTestX1/3, progTestX1/Sqrt[2], progTestConst progTestX1/3
+        },
+        ToExpression[StringDrop[CText[real[True, # progTestX1]], -StringLength["*progTestX1"]]] === N[#]& /@ {1/3, 2/3, 1/6, 5/6, 4/3, 1/12},
+        real[False, progTestX1/3],
+        {real[True, progTestX1/3, progTestX2/3]},
+        real[True, Missing["NoRule"]],
+        Head /@ {real[Missing["KeyAbsent", "RealCoefficients"], progTestX1/3], real["True", progTestX1/3]} === {real, real}
+      }
+    ],
+    {
+      {
+        {"progTestX1/3.", "0.3333333333333333*progTestX1"},
+        {"(2*progTestX1)/3.", "0.6666666666666666*progTestX1"},
+        {"progTestX1/6.", "0.16666666666666666*progTestX1"},
+        {"progTestX2 - (progTestX1*progTestX3)/3.", "progTestX2 - 0.3333333333333333*progTestX1*progTestX3"},
+        {"progTestX1/2.", "0.5*progTestX1"},
+        {"-0.5*progTestX1 + progTestX2", "-0.5*progTestX1 + progTestX2"},
+        {"progTestX2 - progTestX3/2.", "progTestX2 - 0.5*progTestX3"},
+        {"2*progTestX1 + 3*progTestX2", "2*progTestX1 + 3*progTestX2"},
+        {"progTestX1/progTestX2", "progTestX1/progTestX2"},
+        {"progTestX1/Power(progTestX2,2)", "progTestX1/Power(progTestX2,2)"},
+        {"progTestX1/(3.*progTestX2)", "(0.3333333333333333*progTestX1)/progTestX2"},
+        {"Power(progTestX1,0.3333333333333333)", "Power(progTestX1,0.3333333333333333)"},
+        {"Sqrt(progTestX1)", "Sqrt(progTestX1)"},
+        {"0.3333333333333333", "0.3333333333333333"},
+        {"Power(progTestX1,progTestX2/2.)", "Power(progTestX1,0.5*progTestX2)"},
+        {"(16*Pi*progTestX1)/3.", "16.755160819145562*progTestX1"},
+        {"16*Pi*progTestX1", "16*Pi*progTestX1"},
+        {"(Sqrt(2)*progTestX1)/3.", "0.4714045207910317*progTestX1"},
+        {"progTestX1/Sqrt(2)", "progTestX1/Sqrt(2)"},
+        {"(progTestConst*progTestX1)/3.", "0.3333333333333333*progTestConst*progTestX1"}
+      },
+      {True, True, True, True, True, True},
+      progTestX1/3,
+      {progTestX1/3, progTestX2/3},
+      Missing["NoRule"],
+      True
+    },
+    TestID -> "RealCoefficients-WhatIsReadAndWhatIsLeft"
   ]
 ];
 

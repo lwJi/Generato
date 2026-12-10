@@ -89,6 +89,8 @@ End[];
 
 `Private`defineConfig["SimplifyEquation", GetSimplifyEquation, SetSimplifyEquation, True, True | False, "whether a right-hand side is simplified before it is written"];
 
+`Private`defineConfig["RealCoefficients", GetRealCoefficients, SetRealCoefficients, False, True | False, "whether a rational coefficient of a right-hand side is written as its machine real, so that a third is a factor and not a divisor"];
+
 `Private`defineConfig["LetterIndices", GetLetterIndices, SetLetterIndices, False, True | False, "whether a component is named by the letters t, x, y and z of its indices, in place of their numbers"];
 
 `Private`defineConfig["TempVariableType", GetTempVariableType, SetTempVariableType, "double", _String, "the C type of a temporary variable"];
