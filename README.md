@@ -110,7 +110,7 @@ Each file is one `DefineBackend` call: a table of formatters keyed by kind of st
 | Nmesh | `"Out"` | `GridTensors`, declaring `TimeDerivativeOf` |
 | Nmesh | `"Temp"` | `TempTensors` |
 
-All four take the `Store` modes `"Out"`, `"AddTo"`, `"Begin"` and `"Temp"`, for any storage. `"Temp"` declares a temporary, which CarpetXGPU and AMReX make `const`. `"Begin"` declares a sum with its first terms, by the temporary type alone, and `"AddTo"` adds to it.
+All four take the `Store` modes `"Out"`, `"AddTo"` and `"Temp"`, for any storage, and `"Begin"`, for a temporary. `"Temp"` declares a temporary, which CarpetXGPU and AMReX make `const`. `"Begin"` declares a sum with its first terms, by the temporary type alone, and `"AddTo"` adds to it.
 
 A script selects a backend by its name in the `Generate` call. It may register one of its own first, which states only what differs from the backend it extends:
 
@@ -277,6 +277,8 @@ A `Contribution` node stores one part, of every component of a variable or of on
 | between | the sum, with `"AddTo"` | the variable, with `"AddTo"` |
 | the last | the variable, with `"Out"`: the part plus the sum | the variable, with `"AddTo"` |
 | the only one | the variable, with `"Out"` | the variable, with `"Begin"` |
+
+`"Begin"` declares what it assigns to, so it is for a temporary. A variable of a grid is summed in a temporary that declares `SumOf` of it: with none bound, its first part has no formatter and the run stops.
 
 ```wolfram
 sumVarlist = TempTensors[{sumTheta[], SumOf -> dtTheta}];

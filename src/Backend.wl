@@ -36,7 +36,7 @@ LoadEffect::usage = "LoadEffect[table, mode, storage] returns what the load a re
 
 FormatterProblem::usage = "FormatterProblem[table, kind, mode, variable, base] returns what stands between a variable record and the formatter a resolved backend table has for a kind of statement, a mode and the storage of the variable, as {tag, arguments...} for the message Render::tag, or None if there is nothing. tag is \"EStorage\" if the table has no such formatter, \"ERelation\" if the formatter is marked with Requires and the variable does not declare the relation, and \"EBase\" if it declares it and base, the record of the variable the relation names, is not a record. Render stops at a problem; a check before anything is computed collects it.";
 
-$BackendDefaults::usage = "$BackendDefaults is the table every backend builds on: the \"Store\" formatters for the modes \"Out\", \"AddTo\", \"Begin\" and \"Temp\", for any storage. It holds no \"Load\" formatter: no two backends load a component with the same text.";
+$BackendDefaults::usage = "$BackendDefaults is the table every backend builds on: the \"Store\" formatters for the modes \"Out\", \"AddTo\" and \"Temp\", for any storage, and for \"Begin\", for a temporary. It holds no \"Load\" formatter: no two backends load a component with the same text.";
 
 Assign::usage = "Assign[statement] is a \"Store\" formatter: the component, \"=\", the right-hand side, \";\".";
 
@@ -189,13 +189,16 @@ Protect[BaseComponent];
   "Begin" declares a sum with its first terms, and "AddTo" adds to it. It
   is a mode of its own, though it is written as "Temp" is here: a backend
   may declare a temporary const, as CarpetXGPU does, and a sum that is
-  added to is not.
+  added to is not. It is for a temporary and no other storage: a
+  declaration of a grid function is no C code, so an equation that is set
+  in parts for one, with no temporary to sum it in, has no formatter and
+  does not generate.
 *)
 $BackendDefaults = <|
   "Store" -> <|
     "Out" -> <|All -> Assign|>,
     "AddTo" -> <|All -> AddAssign|>,
-    "Begin" -> <|All -> DeclareAssignPlain|>,
+    "Begin" -> <|"Temp" -> DeclareAssignPlain|>,
     "Temp" -> <|All -> DeclareAssignPlain|>
   |>
 |>;

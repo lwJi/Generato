@@ -2760,12 +2760,15 @@ progTestPartTwoSumsVarlist = TempTensors[{progTestPartFirstSum[], SumOf -> progT
 
 progTestPartInItselfVarlist = TempTensors[{progTestPartInItself[]}];
 
+(* A variable of a grid that no variable declares SumOf of *)
+progTestPartOnGridVarlist = GridTensors[{progTestPartOnGrid[]}];
+
 progTestPartNotBoundVarlist = DefTensors[{progTestPartNotBound[]}];
 
 (* A backend that keeps the statement of each of the three stores a part is given: "Out" is kept by progTestKeep *)
 DefineBackend["progTestParts", <|
   "Extends" -> "progTestKeep",
-  "Store" -> <|"Begin" -> <|All -> progTestKeepAs["store"]|>, "AddTo" -> <|All -> progTestKeepAs["store"]|>|>
+  "Store" -> <|"Begin" -> <|"Temp" -> progTestKeepAs["store"]|>, "AddTo" -> <|All -> progTestKeepAs["store"]|>|>
 |>];
 
 (*
@@ -2869,6 +2872,24 @@ AppendTo[$AllTests,
       <|"Mode" -> "Begin", "To" -> "progTestPartInItself", "RHS" -> "7*progTestPartMiddle[[ijk]]"|>
     },
     TestID -> "Part-GivenOneStage-WithASumVariableItIsWrittenAndWithoutItDeclaresTheVariable"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a variable of a grid and no variable that declares SumOf of it: its first part would declare a grid *)
+    (* function, which is no C code. "Begin" is for a temporary, so the node of the first part has no formatter, *)
+    (* and that is the one problem: a part that adds to the variable has one *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartOnGrid[], 2 progTestPartEarly[] + 3 progTestPartMiddle[] + 5 progTestPartLate[]];
+      Take[#, 7]& /@
+        progTestProblems["progTestParts",
+          {Contribution[progTestPartOnGrid, "early"], Contribution[progTestPartOnGrid, "middle"], Contribution[progTestPartOnGrid, "late"]}
+        ]
+    ],
+    {{"EStorage", 1, "progTestParts", "Store", "Begin", progTestPartOnGrid, "Grid"}},
+    TestID -> "Part-GivenAVariableOfAGridAndNoSumVariable-TheFirstPartHasNoFormatter"
   ]
 ];
 

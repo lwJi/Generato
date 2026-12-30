@@ -57,7 +57,7 @@
     The two value loads bring the value into scope, so they are registered
     with LoadsValue. Every other store is the one of CarpetXGPU or of the
     defaults in src/Backend.wl: "Begin" declares a sum with its first terms,
-    and "AddTo" adds to it.
+    which is a temporary, and "AddTo" adds to it.
 
     "Field" names the loads of a field by what each is for, which is how
     Generate knows the Load nodes a Field node of a script stands for: the

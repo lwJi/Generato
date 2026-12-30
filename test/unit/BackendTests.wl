@@ -302,7 +302,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the defaults are keyed by kind, mode and storage, and All stands for any storage *)
     $BackendDefaults,
-    <|"Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>|>,
+    <|"Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>|>,
     TestID -> "BackendDefaults-StoreModes"
   ]
 ];
@@ -326,7 +326,7 @@ AppendTo[$AllTests,
     (* stating one mode leaves the other modes of the defaults in place *)
     ResolveBackend["backendTestBase"],
     <|
-      "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
+      "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
       "Name" -> "backendTestBase"
     |>,
     TestID -> "ResolveBackend-OneModeStated-KeepsTheRest"
@@ -339,7 +339,7 @@ AppendTo[$AllTests,
     DefineBackend["backendTestTwice", <|"Store" -> <|"Out" -> <|All -> AddAssign|>|>|>];
     DefineBackend["backendTestTwice", <|"Store" -> <|"AddTo" -> <|All -> Assign|>|>|>];
     ResolveBackend["backendTestTwice"]["Store"],
-    <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> Assign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>,
+    <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> Assign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>,
     TestID -> "DefineBackend-RegisteredAgain-Replaces"
   ]
 ];
@@ -407,7 +407,7 @@ AppendTo[$AllTests,
     ],
     {
       <|
-        "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
+        "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
         "Name" -> "backendTestFromFile"
       |>,
       <|All -> AddAssign|>
@@ -492,7 +492,7 @@ AppendTo[$AllTests,
       "Store" -> <|
         "Out" -> <|All -> Assign, "Tile" -> backendTestTileAssign|>,
         "AddTo" -> <|All -> AddAssign|>,
-        "Begin" -> <|All -> DeclareAssignPlain|>,
+        "Begin" -> <|"Temp" -> DeclareAssignPlain|>,
         "Temp" -> <|All -> DeclareAssign|>
       |>,
       "Name" -> "backendTestVariant"
@@ -538,7 +538,7 @@ AppendTo[$AllTests,
       "Store" -> <|
         "Out" -> <|All -> Assign, "Tile" -> backendTestTileAssign|>,
         "AddTo" -> <|All -> AddAssign|>,
-        "Begin" -> <|All -> DeclareAssignPlain|>,
+        "Begin" -> <|"Temp" -> DeclareAssignPlain|>,
         "Temp" -> <|All -> DeclareAssignPlain|>
       |>,
       "Name" -> "backendTestVariant2"
@@ -1161,9 +1161,9 @@ AppendTo[$AllTests,
     (* the stores are the defaults, except that CarpetXGPU and AMReX declare a temporary const *)
     #["Store"]& /@ ResolveBackend /@ {"CarpetXGPU", "AMReX", "Nmesh"},
     {
-      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
-      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
-      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>
+      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
+      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
+      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|"Temp" -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>
     },
     TestID -> "Backends-Stores"
   ]
@@ -1180,7 +1180,7 @@ AppendTo[$AllTests,
       |>
     ],
     <|
-      "keys" -> <|"Out" -> {All, "Grid"}, "AddTo" -> {All}, "Begin" -> {All}, "Temp" -> {All}|>,
+      "keys" -> <|"Out" -> {All, "Grid"}, "AddTo" -> {All}, "Begin" -> {"Temp"}, "Temp" -> {All}|>,
       "every other formatter is the one of CarpetXGPU" -> True,
       "the key is a formatter of its own" -> True
     |>,
