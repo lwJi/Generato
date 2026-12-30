@@ -2,7 +2,7 @@
 
 (* BackendTests.wl *)
 (* Unit tests for Generato`Backend module: CText, the store formatters, the registry, its merge and the files it reads, *)
-(* the lookup of a formatter, Render and Requires, and for the load formatters of the backends in codes/ *)
+(* the lookup of a formatter, Render, Requires and the marks of a load, and for the formatters of the backends in codes/ *)
 (* A formatter is a function of one statement, so it is tested on a literal record: no tensor is declared here *)
 (* The registry lasts as long as the kernel, so each backend registered here has a name of its own *)
 
@@ -302,7 +302,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the defaults are keyed by kind, mode and storage, and All stands for any storage *)
     $BackendDefaults,
-    <|"Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssignPlain|>|>|>,
+    <|"Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>|>,
     TestID -> "BackendDefaults-StoreModes"
   ]
 ];
@@ -326,7 +326,7 @@ AppendTo[$AllTests,
     (* stating one mode leaves the other modes of the defaults in place *)
     ResolveBackend["backendTestBase"],
     <|
-      "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssign|>|>,
+      "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
       "Name" -> "backendTestBase"
     |>,
     TestID -> "ResolveBackend-OneModeStated-KeepsTheRest"
@@ -339,7 +339,7 @@ AppendTo[$AllTests,
     DefineBackend["backendTestTwice", <|"Store" -> <|"Out" -> <|All -> AddAssign|>|>|>];
     DefineBackend["backendTestTwice", <|"Store" -> <|"AddTo" -> <|All -> Assign|>|>|>];
     ResolveBackend["backendTestTwice"]["Store"],
-    <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> Assign|>, "Temp" -> <|All -> DeclareAssignPlain|>|>,
+    <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> Assign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>,
     TestID -> "DefineBackend-RegisteredAgain-Replaces"
   ]
 ];
@@ -407,7 +407,7 @@ AppendTo[$AllTests,
     ],
     {
       <|
-        "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssign|>|>,
+        "Store" -> <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
         "Name" -> "backendTestFromFile"
       |>,
       <|All -> AddAssign|>
@@ -492,6 +492,7 @@ AppendTo[$AllTests,
       "Store" -> <|
         "Out" -> <|All -> Assign, "Tile" -> backendTestTileAssign|>,
         "AddTo" -> <|All -> AddAssign|>,
+        "Begin" -> <|All -> DeclareAssignPlain|>,
         "Temp" -> <|All -> DeclareAssign|>
       |>,
       "Name" -> "backendTestVariant"
@@ -537,6 +538,7 @@ AppendTo[$AllTests,
       "Store" -> <|
         "Out" -> <|All -> Assign, "Tile" -> backendTestTileAssign|>,
         "AddTo" -> <|All -> AddAssign|>,
+        "Begin" -> <|All -> DeclareAssignPlain|>,
         "Temp" -> <|All -> DeclareAssignPlain|>
       |>,
       "Name" -> "backendTestVariant2"
@@ -717,7 +719,7 @@ AppendTo[$AllTests,
   The records binding would write, with the fields a load formatter reads:
   a scalar, a symmetric matrix on spacetime indices with its six components,
   the first derivative of the matrix, the second derivative of the scalar,
-  and the time derivative of the matrix.
+  the time derivative of the matrix and the dissipation of the matrix.
 *)
 backendTestScalar =
   <|
@@ -755,6 +757,12 @@ backendTestDtMatrix =
     "Relation" -> "TimeDerivativeOf", "Base" -> backendTestG, "Order" -> 0, "Storage" -> "Grid"
   |>;
 
+backendTestDissMatrix =
+  <|
+    "Head" -> backendTestDissG, "Name" -> "backendTestDissG", "Slots" -> {-a, -b}, "Spatial" -> {False, False},
+    "Relation" -> "DissipationOf", "Base" -> backendTestG, "Order" -> 0, "Storage" -> "Temp"
+  |>;
+
 (* One component of each: G_23 is the fifth of six, and d_2 G_13 is component 2 of G in direction 1. *)
 (* A component of a variable that declares a relation keeps its split, as binding writes it *)
 backendTestScalarComponent = First[backendTestScalar["Components"]];
@@ -766,6 +774,9 @@ backendTestDMatrixComponent = <|"Indices" -> {2, 1, 3}, "Slot" -> 8, "Name" -> "
 backendTestDDScalarComponent = <|"Indices" -> {1, 2}, "Slot" -> 1, "Name" -> "backendTestDDW12", "Directions" -> {1, 2}, "DirectionSlot" -> 1, "BaseSlot" -> 0|>;
 
 backendTestDtMatrixComponent = <|"Indices" -> {2, 3}, "Slot" -> 4, "Name" -> "backendTestDtG23", "Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 4|>;
+
+(* The dissipation of G_13: it is of component 2 of G, which its "BaseSlot" says *)
+backendTestDissMatrixComponent = <|"Indices" -> {1, 3}, "Slot" -> 2, "Name" -> "backendTestDissG13", "Directions" -> {}, "DirectionSlot" -> 0, "BaseSlot" -> 2|>;
 
 backendTestLoad[mode_String, storage_String, variable_Association, component_Association, base_] :=
   <|
@@ -925,20 +936,162 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
-(* Test: the load formatters of the backends in codes/, each on a literal statement *)
+(* Test: LoadsValue and Barrier, the marks of a load, and LoadEffect *)
+(* ========================================= *)
+
+(*
+  A table whose loads are marked each way, at modes named for what the mark
+  says: one that loads a value, one that ends with a barrier, one without a
+  mark, and one that loads a value of any storage. Its one store is marked
+  too, which says nothing: a mark is of a load.
+*)
+backendTestMarked = <|
+  "Name" -> "backendTestLiteral",
+  "Load" -> <|
+    "LoadsTheValue" -> <|"GridValue" -> LoadsValue[backendTestMark["value"]], "Grid" -> backendTestMark["pointer"]|>,
+    "EndsWithABarrier" -> <|"GridValue" -> Barrier[backendTestMark["barrier"]]|>,
+    "NoMark" -> <|"GridValue" -> backendTestMark["plain"]|>,
+    "LoadsTheValueOfAny" -> <|All -> LoadsValue[backendTestMark["any"]]|>
+  |>,
+  "Store" -> <|"MarkedStore" -> <|"GridValue" -> LoadsValue[backendTestMark["store"]]|>|>
+|>;
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given the mark of a row, LoadEffect says what the load does: a row without a mark does nothing to a value *)
+    <|
+      "LoadsValue" -> LoadEffect[backendTestMarked, "LoadsTheValue", "GridValue"],
+      "Barrier" -> LoadEffect[backendTestMarked, "EndsWithABarrier", "GridValue"],
+      "no mark" -> LoadEffect[backendTestMarked, "NoMark", "GridValue"]
+    |>,
+    <|"LoadsValue" -> "Value", "Barrier" -> "Barrier", "no mark" -> None|>,
+    TestID -> "LoadEffect-GivenTheMarkOfARow-SaysWhatTheLoadDoes"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the mark is of one row, found as a formatter is: at the storage, or at All where the storage has no key. *)
+    (* Where the table has no load there is nothing a load does, and a mark on a store is not asked for *)
+    <|
+      "the same mode, a storage whose row has no mark" -> LoadEffect[backendTestMarked, "LoadsTheValue", "Grid"],
+      "a storage without a key, where All is marked" -> LoadEffect[backendTestMarked, "LoadsTheValueOfAny", "TileValue"],
+      "a storage the mode has no row for" -> LoadEffect[backendTestMarked, "EndsWithABarrier", "Grid"],
+      "a mode the table lacks" -> LoadEffect[backendTestMarked, "NoSuchMode", "GridValue"],
+      "the mode of a marked store" -> LoadEffect[backendTestMarked, "MarkedStore", "GridValue"],
+      "a table without loads" -> LoadEffect[Append[$BackendDefaults, "Name" -> "backendTestLiteral"], "Out", "Grid"]
+    |>,
+    <|
+      "the same mode, a storage whose row has no mark" -> None,
+      "a storage without a key, where All is marked" -> "Value",
+      "a storage the mode has no row for" -> None,
+      "a mode the table lacks" -> None,
+      "the mode of a marked store" -> None,
+      "a table without loads" -> None
+    |>,
+    TestID -> "LoadEffect-GivenARowWithoutTheMark-IsNone"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a mark is inert and merged like any formatter: a backend that extends another inherits the marked row, *)
+    (* and one that states a formatter of its own for the row and leaves the mark out has a load that does nothing *)
+    DefineBackend["backendTestMarks", KeyDrop[backendTestMarked, "Name"]];
+    DefineBackend["backendTestMarksOwnRow", <|
+      "Extends" -> "backendTestMarks",
+      "Load" -> <|"LoadsTheValue" -> <|"GridValue" -> backendTestMark["own"]|>|>
+    |>];
+    <|
+      "the mark as a value" -> (LoadsValue[backendTestMarkedFormatter] === LoadsValue[backendTestMarkedFormatter] && Head[Barrier[backendTestMarkedFormatter]] === Barrier),
+      "the row as registered" -> LoadEffect[ResolveBackend["backendTestMarks"], "LoadsTheValue", "GridValue"],
+      "the row an extending backend restates without the mark" -> LoadEffect[ResolveBackend["backendTestMarksOwnRow"], "LoadsTheValue", "GridValue"],
+      "a row it inherits" -> LoadEffect[ResolveBackend["backendTestMarksOwnRow"], "EndsWithABarrier", "GridValue"]
+    |>,
+    <|
+      "the mark as a value" -> True,
+      "the row as registered" -> "Value",
+      "the row an extending backend restates without the mark" -> None,
+      "a row it inherits" -> "Barrier"
+    |>,
+    TestID -> "LoadEffect-GivenAnExtendingBackend-TheMarkIsMergedWithItsRow"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a marked load is rendered by its formatter, as one without a mark is: it gives the lines of the formatter, *)
+    (* which is handed the statement without "Base", and the mark asks nothing of the variable *)
+    Module[{handed = {}, keep, loadsTheValue, endsWithABarrier, table},
+      keep = Function[given, AppendTo[handed, given]; {"kept " <> given["Mode"] <> " " <> given["Component", "Name"]}];
+      loadsTheValue = backendTestLoad["LoadsTheValue", "GridValue", backendTestMatrix, backendTestMatrixComponent, backendTestMatrix];
+      endsWithABarrier = backendTestLoad["EndsWithABarrier", "GridValue", backendTestMatrix, backendTestMatrixComponent, None];
+      table = <|
+        "Name" -> "backendTestLiteral",
+        "Load" -> <|"LoadsTheValue" -> <|"GridValue" -> LoadsValue[keep]|>, "EndsWithABarrier" -> <|"GridValue" -> Barrier[keep]|>|>
+      |>;
+      <|
+        "lines" -> Render[table, {loadsTheValue, endsWithABarrier}],
+        "handed without Base" -> (handed === {KeyDrop[loadsTheValue, "Base"], KeyDrop[endsWithABarrier, "Base"]}),
+        "problems" -> {
+          FormatterProblem[table, "Load", "LoadsTheValue", loadsTheValue["Variable"], None],
+          FormatterProblem[table, "Load", "EndsWithABarrier", endsWithABarrier["Variable"], None]
+        }
+      |>
+    ],
+    <|
+      "lines" -> {"kept LoadsTheValue backendTestG23", "kept EndsWithABarrier backendTestG23"},
+      "handed without Base" -> True,
+      "problems" -> {None, None}
+    |>,
+    TestID -> "Render-GivenAMarkedLoad-AppliesItsFormatterWithoutBase"
+  ]
+];
+
+(* ========================================= *)
+(* Test: the formatters of the backends in codes/, each on a literal statement *)
 (* ========================================= *)
 
 (*
   A backend file is one DefineBackend call, and ResolveBackend reads it when
-  its name is first asked for: nothing here loads CarpetXGPU, AMReX or Nmesh.
+  its name is first asked for: nothing here loads CarpetXGPU, CarpetXGPUBlocks,
+  AMReX or Nmesh.
 *)
+
+(* The loads of CarpetXGPU, which CarpetXGPUBlocks extends: a mode, and under it its storages *)
+backendTestCarpetXGPULoadKeys =
+  <|"In" -> {"Grid", "Tile", "GridValue", "TileValue"}, "Out" -> {"Grid", "Tile"}, "Pointer" -> {"GridValue", "TileValue"}, "Derivs" -> {"Temp"}, "Temp" -> {"Temp"}|>;
+
+(* What each load of a backend does to a value at the point, for the loads that do anything: {mode, storage} -> effect *)
+backendTestLoadEffects[name_String] :=
+  With[{table = ResolveBackend[name]},
+    DeleteCases[
+      Association[
+        Catenate[
+          KeyValueMap[
+            Function[{mode, storages}, ({mode, #} -> LoadEffect[table, mode, #])& /@ Keys[storages]],
+            table["Load"]
+          ]
+        ]
+      ],
+      None
+    ]
+  ];
 
 AppendTo[$AllTests,
   VerificationTest[
     (* the keys of a table are the loads the backend accepts: a mode, and under it a storage *)
-    Map[Keys, ResolveBackend[#]["Load"]]& /@ {"CarpetXGPU", "AMReX", "Nmesh"},
+    (* CarpetXGPUBlocks has every load of CarpetXGPU, and six of its own *)
+    Map[Keys, ResolveBackend[#]["Load"]]& /@ {"CarpetXGPU", "CarpetXGPUBlocks", "AMReX", "Nmesh"},
     {
-      <|"In" -> {"Grid", "Tile", "GridValue", "TileValue"}, "Out" -> {"Grid", "Tile"}, "Pointer" -> {"GridValue", "TileValue"}, "Derivs" -> {"Temp"}, "Temp" -> {"Temp"}|>,
+      backendTestCarpetXGPULoadKeys,
+      Join[
+        backendTestCarpetXGPULoadKeys,
+        <|
+          "First" -> {"GridValue"}, "Second" -> {"GridValue"}, "Stencil" -> {"Temp"}, "Dissipation" -> {"Temp"},
+          "InAgain" -> {"GridValue"}, "Again" -> {"GridValue"}
+        |>
+      ],
       <|"In" -> {"Grid"}, "Out" -> {"Grid"}|>,
       <|"In" -> {"Grid"}, "Out" -> {"Grid"}, "MoreInOut" -> {"Grid"}, "Temp" -> {"Temp"}|>
     },
@@ -948,13 +1101,58 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* the loads that bring a value into scope, and the one that ends with a barrier, say so where they are *)
+    (* registered: the value loads of CarpetXGPU, which CarpetXGPUBlocks inherits with their mark, and three of its own *)
+    AssociationMap[backendTestLoadEffects, {"CarpetXGPU", "CarpetXGPUBlocks", "AMReX", "Nmesh"}],
+    <|
+      "CarpetXGPU" -> <|{"In", "GridValue"} -> "Value", {"In", "TileValue"} -> "Value"|>,
+      "CarpetXGPUBlocks" -> <|
+        {"In", "GridValue"} -> "Value", {"In", "TileValue"} -> "Value",
+        {"Second", "GridValue"} -> "Barrier",
+        {"InAgain", "GridValue"} -> "Value",
+        {"Again", "GridValue"} -> "Value"
+      |>,
+      "AMReX" -> <||>,
+      "Nmesh" -> <||>
+    |>,
+    TestID -> "Backends-WhatALoadDoes"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* the loads that read a relation say so where they are registered, and no other load does *)
     Map[
-      Function[name, Cases[ResolveBackend[name]["Load"], Requires[relation_, _] :> relation, {2}]],
-      {"CarpetXGPU", "AMReX", "Nmesh"}
+      Function[name, DeleteCases[Map[Cases[#, Requires[relation_, _] :> relation]&, ResolveBackend[name]["Load"]], {}]],
+      {"CarpetXGPU", "CarpetXGPUBlocks", "AMReX", "Nmesh"}
     ],
-    {{"DerivativeOf"}, {}, {"TimeDerivativeOf"}},
+    {
+      <|"Derivs" -> {"DerivativeOf"}|>,
+      <|"Derivs" -> {"DerivativeOf"}, "Stencil" -> {"DerivativeOf"}, "Dissipation" -> {"DissipationOf"}|>,
+      <||>,
+      <|"Out" -> {"TimeDerivativeOf"}|>
+    },
     TestID -> "Backends-LoadsThatRequireARelation"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks names the loads of a field by what each is for, and each name is a mode of its loads. *)
+    (* No other backend takes what a field has from stencils, so none states "Field" *)
+    With[{blocks = ResolveBackend["CarpetXGPUBlocks"]},
+      <|
+        "CarpetXGPUBlocks" -> blocks["Field"],
+        "each mode it names is a load of the backend" -> SubsetQ[Keys[blocks["Load"]], {"First", "Second", "Stencil", "Dissipation"}],
+        "the backends that state Field" -> Select[{"CarpetXGPU", "CarpetXGPUBlocks", "AMReX", "Nmesh"}, KeyExistsQ[ResolveBackend[#], "Field"]&]
+      |>
+    ],
+    <|
+      "CarpetXGPUBlocks" -> <|"Stencils" -> {"First", "Second"}, "Derivative" -> "Stencil", "Dissipation" -> "Dissipation"|>,
+      "each mode it names is a load of the backend" -> True,
+      "the backends that state Field" -> {"CarpetXGPUBlocks"}
+    |>,
+    TestID -> "Backends-TheLoadsOfAField"
   ]
 ];
 
@@ -963,11 +1161,30 @@ AppendTo[$AllTests,
     (* the stores are the defaults, except that CarpetXGPU and AMReX declare a temporary const *)
     #["Store"]& /@ ResolveBackend /@ {"CarpetXGPU", "AMReX", "Nmesh"},
     {
-      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssign|>|>,
-      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssign|>|>,
-      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Temp" -> <|All -> DeclareAssignPlain|>|>
+      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
+      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssign|>|>,
+      <|"Out" -> <|All -> Assign|>, "AddTo" -> <|All -> AddAssign|>, "Begin" -> <|All -> DeclareAssignPlain|>, "Temp" -> <|All -> DeclareAssignPlain|>|>
     },
     TestID -> "Backends-Stores"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the stores of CarpetXGPUBlocks are those of CarpetXGPU and one key: "Out" for a grid function *)
+    With[{blocks = ResolveBackend["CarpetXGPUBlocks"]["Store"], base = ResolveBackend["CarpetXGPU"]["Store"]},
+      <|
+        "keys" -> Map[Keys, blocks],
+        "every other formatter is the one of CarpetXGPU" -> (MapAt[KeyDrop["Grid"], blocks, Key["Out"]] === base),
+        "the key is a formatter of its own" -> (blocks["Out", "Grid"] =!= base["Out", All])
+      |>
+    ],
+    <|
+      "keys" -> <|"Out" -> {All, "Grid"}, "AddTo" -> {All}, "Begin" -> {All}, "Temp" -> {All}|>,
+      "every other formatter is the one of CarpetXGPU" -> True,
+      "the key is a formatter of its own" -> True
+    |>,
+    TestID -> "CarpetXGPUBlocks-Stores"
   ]
 ];
 
@@ -1062,6 +1279,109 @@ AppendTo[$AllTests,
     Render[ResolveBackend["CarpetXGPU"], {backendTestLoad["Temp", "Temp", backendTestMatrix, backendTestMatrixComponent, None]}],
     {"auto backendTestG23;"},
     TestID -> "CarpetXGPU-Declare"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks: the stencils of one component of a field at the point are the local st_<name>, taken *)
+    (* from its pointer p_<name> at the point, with first derivatives only or with the second too *)
+    Render[
+      ResolveBackend["CarpetXGPUBlocks"],
+      {
+        backendTestLoad["First", "GridValue", backendTestMatrix, backendTestMatrixComponent, None],
+        backendTestLoad["Second", "GridValue", backendTestMatrix, backendTestMatrixComponent, None],
+        backendTestLoad["Second", "GridValue", backendTestScalar, backendTestScalarComponent, None]
+      }
+    ],
+    {
+      "const auto st_backendTestG23 = stencils.first(p_backendTestG23 + ijk);",
+      "const auto st_backendTestG23 = stencils.second(p_backendTestG23 + ijk);",
+      "const auto st_backendTestW = stencils.second(p_backendTestW + ijk);"
+    },
+    TestID -> "CarpetXGPUBlocks-Stencils"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks: a derivative is a member of the stencils of the component at its "BaseSlot": one d per *)
+    (* order of its variable, and the "Directions" of the component. d_2 G_13 is d2 of st_G13 *)
+    Render[
+      ResolveBackend["CarpetXGPUBlocks"],
+      {
+        backendTestLoad["Stencil", "Temp", backendTestDMatrix, backendTestDMatrixComponent, backendTestMatrix],
+        backendTestLoad["Stencil", "Temp", backendTestDDScalar, backendTestDDScalarComponent, backendTestScalar]
+      }
+    ],
+    {
+      "const auto backendTestDG213 = st_backendTestG13.d2;",
+      "const auto backendTestDDW12 = st_backendTestW.dd12;"
+    },
+    TestID -> "CarpetXGPUBlocks-DerivativeFromStencils"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks: the dissipation of a component is the member diss of the stencils of the component at *)
+    (* its "BaseSlot". The dissipation of G_13 is diss of st_G13 *)
+    Render[
+      ResolveBackend["CarpetXGPUBlocks"],
+      {backendTestLoad["Dissipation", "Temp", backendTestDissMatrix, backendTestDissMatrixComponent, backendTestMatrix]}
+    ],
+    {"const auto backendTestDissG13 = st_backendTestG13.diss;"},
+    TestID -> "CarpetXGPUBlocks-DissipationFromStencils"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks: the value of a component is read through its pointer at the index its "Expr" has. "In" *)
+    (* is the load of CarpetXGPU and declares the local const, "InAgain" declares it so that it can be loaded *)
+    (* again, and "Again" loads it again *)
+    With[{valueComponent = Append[backendTestMatrixComponent, "Expr" -> backendTestG23[[ijk]]]},
+      Render[
+        ResolveBackend["CarpetXGPUBlocks"],
+        {
+          backendTestLoad["In", "GridValue", backendTestMatrix, valueComponent, None],
+          backendTestLoad["InAgain", "GridValue", backendTestMatrix, valueComponent, None],
+          backendTestLoad["Again", "GridValue", backendTestMatrix, valueComponent, None]
+        }
+      ]
+    ],
+    {
+      "const auto backendTestG23 = p_backendTestG23[ijk];",
+      "auto backendTestG23 = p_backendTestG23[ijk];",
+      "backendTestG23 = p_backendTestG23[ijk];"
+    },
+    TestID -> "CarpetXGPUBlocks-ValueLoads"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks: a store to a grid function is under `store`, and writes a value it reads by its bare *)
+    (* name. A sum is declared with "Begin", by the type alone and not const, and "AddTo" adds to it; "Out" for *)
+    (* a temporary is the assignment of the defaults *)
+    With[{table = ResolveBackend["CarpetXGPUBlocks"]},
+      <|
+        "Out, to the grid" -> Render[table, {backendTestStatement["Out", "Grid"]}],
+        "Out, to the grid, reading a value" ->
+          Render[table, {Join[backendTestStatement["Out", "Grid"], <|"RHS" -> backendTestW[[backendTestIjk]]^2, "Reads" -> {backendTestRead["backendTestW"]}|>]}],
+        "Begin" -> Render[table, {backendTestStatement["Begin", "Temp"]}],
+        "AddTo" -> Render[table, {backendTestStatement["AddTo", "Temp"]}],
+        "Out, to a temporary" -> Render[table, {backendTestStatement["Out", "Temp"]}]
+      |>
+    ],
+    <|
+      "Out, to the grid" -> {"if (store)", "backendTestV1[backendTestIjk]", "=", "backendTestA*backendTestB + backendTestD", ";", ""},
+      "Out, to the grid, reading a value" -> {"if (store)", "backendTestV1[backendTestIjk]", "=", "Power(backendTestW,2)", ";", ""},
+      "Begin" -> {"vreal", "backendTestV1[backendTestIjk]", "=", "backendTestA*backendTestB + backendTestD", ";", ""},
+      "AddTo" -> {"backendTestV1[backendTestIjk]", "+=", "backendTestA*backendTestB + backendTestD", ";", ""},
+      "Out, to a temporary" -> {"backendTestV1[backendTestIjk]", "=", "backendTestA*backendTestB + backendTestD", ";", ""}
+    |>,
+    TestID -> "CarpetXGPUBlocks-Stores-OnAStatement"
   ]
 ];
 
@@ -1184,6 +1504,31 @@ AppendTo[$AllTests,
     {$Failed, $Failed},
     {Render::EStorage, Render::EStorage},
     TestID -> "CarpetXGPU-PointerIsForAValueStorageAndOutIsNot-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* CarpetXGPUBlocks: the stencils and the loads of a value are of a grid function bound as a value storage, *)
+    (* "Stencil" reads the relation of a derivative, and "Dissipation" the one of a dissipation *)
+    <|
+      "First, of a grid function that is no value storage" ->
+        backendTestRender["CarpetXGPUBlocks", backendTestLoad["First", "Grid", backendTestMatrix, backendTestMatrixComponent, None]],
+      "Again, of a tile" ->
+        backendTestRender["CarpetXGPUBlocks", backendTestLoad["Again", "TileValue", backendTestMatrix, backendTestMatrixComponent, None]],
+      "Stencil, of a variable that declares no DerivativeOf" ->
+        backendTestRender["CarpetXGPUBlocks", backendTestLoad["Stencil", "Temp", backendTestMatrix, backendTestMatrixComponent, None]],
+      "Dissipation, of a derivative, which declares no DissipationOf" ->
+        backendTestRender["CarpetXGPUBlocks", backendTestLoad["Dissipation", "Temp", backendTestDMatrix, backendTestDMatrixComponent, backendTestMatrix]]
+    |>,
+    <|
+      "First, of a grid function that is no value storage" -> $Failed,
+      "Again, of a tile" -> $Failed,
+      "Stencil, of a variable that declares no DerivativeOf" -> $Failed,
+      "Dissipation, of a derivative, which declares no DissipationOf" -> $Failed
+    |>,
+    {Render::EStorage, Render::EStorage, Render::ERelation, Render::ERelation},
+    TestID -> "CarpetXGPUBlocks-NoLoadForStorageOrRelation-Stops"
   ]
 ];
 

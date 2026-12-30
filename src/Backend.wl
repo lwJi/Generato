@@ -16,7 +16,7 @@ CText::usage = "CText[expr] returns expr as C text, wrapped at 78 columns with n
 
 RHSText::usage = "RHSText[statement] returns the right-hand side of a Store statement as C text: CText of its \"RHS\", with each component of its \"Reads\" written by its bare name. \"Reads\" are the component records of the value storages the right-hand side reads, each a local of its \"Name\" where the statement stands: its \"Local\" is put where the right-hand side holds its \"Expr\", in the right-hand side held, so the terms and the factors keep their order. A statement without \"Reads\" gives CText of its \"RHS\".";
 
-DefineBackend::usage = "DefineBackend[name, table] registers a backend under name. table states what differs from what the backend builds on: the backend table[\"Extends\"] names, or $BackendDefaults. A formatter is at table[kind][mode][storage], where kind is \"Load\" or \"Store\" and storage is \"Grid\", \"Tile\", \"Temp\", \"GridValue\", \"TileValue\" or All for any; the keys of a table are what the backend accepts. Registering has no effect on output, and a name registered again replaces the earlier table. A file in the codes directory of Generato is one such call, read when the name is resolved: a script that reads the file itself, as the last line of a script once did, stops the run.";
+DefineBackend::usage = "DefineBackend[name, table] registers a backend under name. table states what differs from what the backend builds on: the backend table[\"Extends\"] names, or $BackendDefaults. A formatter is at table[kind][mode][storage], where kind is \"Load\" or \"Store\" and storage is \"Grid\", \"Tile\", \"Temp\", \"GridValue\", \"TileValue\" or All for any; the keys of a table are what the backend accepts. A backend that reads what a field has at the point from its stencils also states table[\"Field\"], which names modes of \"Load\" and no formatter: \"Stencils\" is the two modes of the stencils of a component, without and with its second derivatives, and \"Derivative\" and \"Dissipation\" are the modes of what is read from them. Registering has no effect on output, and a name registered again replaces the earlier table. A file in the codes directory of Generato is one such call, read when the name is resolved: a script that reads the file itself, as the last line of a script once did, stops the run.";
 
 ResolveBackend::usage = "ResolveBackend[name] returns the table of a backend, merged key by key, down to the storage, with the backend it extends or with $BackendDefaults. The table carries \"Name\" -> name. A name that is not registered is looked for in the codes directory of Generato: the file name.wl there is loaded, and it must register the name. It stops the run if the name is not registered and there is no such file.";
 
@@ -24,13 +24,19 @@ AcceptedModes::usage = "AcceptedModes[table, kind] returns the modes a resolved 
 
 FindFormatter::usage = "FindFormatter[table, kind, mode, storage] returns the formatter a resolved backend table has for a kind of statement, a mode and the storage of a variable: the one at table[kind][mode][storage], or at All if the storage has no key. If there is none it returns Missing[\"NoFormatter\", storages], with the storages the table has a formatter for under the kind and the mode.";
 
-Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation or the variable the relation names is not bound. A formatter that is not marked is handed the statement without \"Base\".";
+Render::usage = "Render[table, statements] returns the lines of a list of statements. A string is a line and passes through; a statement record is handed to the formatter at table[kind][mode][storage of its variable], or at All if the storage has no key. It stops the run if the table has no such formatter, or if the formatter is marked with Requires and the variable of the statement does not declare the relation or the variable the relation names is not bound. A formatter that is not marked with Requires is handed the statement without \"Base\", also one marked with LoadsValue or Barrier.";
 
-Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\" or \"TimeDerivativeOf\". Render hands formatter a statement only if its variable declares the relation and the statement has the record of the variable the relation names as \"Base\", and stops the run at one that does not. A formatter that is not marked is handed the statement without \"Base\", so it cannot read it.";
+Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\", \"TimeDerivativeOf\", \"DissipationOf\" or \"SumOf\". Render hands formatter a statement only if its variable declares the relation and the statement has the record of the variable the relation names as \"Base\", and stops the run at one that does not. A formatter that is not marked is handed the statement without \"Base\", so it cannot read it.";
+
+LoadsValue::usage = "LoadsValue[formatter] is a formatter in a backend table, at a key of \"Load\", that reads the value of a component of a value storage into the local of its name: the component is in scope after the statement, so Generate places no load of it after one. Render applies formatter as it applies one that is not marked.";
+
+Barrier::usage = "Barrier[formatter] is a formatter in a backend table, at a key of \"Load\", whose lines end with a barrier, a place where the threads of a kernel wait for each other: a value that was loaded before it and is read after it is kept across it. Render applies formatter as it applies one that is not marked.";
+
+LoadEffect::usage = "LoadEffect[table, mode, storage] returns what the load a resolved backend table has for a mode and the storage of a variable does to a value at the point: \"Value\" if its formatter is marked with LoadsValue, \"Barrier\" if it is marked with Barrier, and None for any other formatter and where the table has no such load.";
 
 FormatterProblem::usage = "FormatterProblem[table, kind, mode, variable, base] returns what stands between a variable record and the formatter a resolved backend table has for a kind of statement, a mode and the storage of the variable, as {tag, arguments...} for the message Render::tag, or None if there is nothing. tag is \"EStorage\" if the table has no such formatter, \"ERelation\" if the formatter is marked with Requires and the variable does not declare the relation, and \"EBase\" if it declares it and base, the record of the variable the relation names, is not a record. Render stops at a problem; a check before anything is computed collects it.";
 
-$BackendDefaults::usage = "$BackendDefaults is the table every backend builds on: the \"Store\" formatters for the modes \"Out\", \"AddTo\" and \"Temp\", for any storage. It holds no \"Load\" formatter: no two backends load a component with the same text.";
+$BackendDefaults::usage = "$BackendDefaults is the table every backend builds on: the \"Store\" formatters for the modes \"Out\", \"AddTo\", \"Begin\" and \"Temp\", for any storage. It holds no \"Load\" formatter: no two backends load a component with the same text.";
 
 Assign::usage = "Assign[statement] is a \"Store\" formatter: the component, \"=\", the right-hand side, \";\".";
 
@@ -180,11 +186,16 @@ Protect[BaseComponent];
   $BackendDefaults - what a backend builds on when it extends no other.
   The table is keyed by the kind of a statement, its mode and the storage
   of its variable, and All stands for any storage.
+  "Begin" declares a sum with its first terms, and "AddTo" adds to it. It
+  is a mode of its own, though it is written as "Temp" is here: a backend
+  may declare a temporary const, as CarpetXGPU does, and a sum that is
+  added to is not.
 *)
 $BackendDefaults = <|
   "Store" -> <|
     "Out" -> <|All -> Assign|>,
     "AddTo" -> <|All -> AddAssign|>,
+    "Begin" -> <|All -> DeclareAssignPlain|>,
     "Temp" -> <|All -> DeclareAssignPlain|>
   |>
 |>;
@@ -358,15 +369,42 @@ FormatterProblem[table_Association, kind_, mode_, variable_Association, base_] :
 
 Render::EStorage = "Backend \"`1`\" has no `2` mode \"`3`\" for `4`, which is bound as \"`5`\" storage. `6`";
 
-Render::ERelation = "`1` declares no `2`, which the `3` mode \"`4`\" of backend \"`5`\" reads. Add `2` -> v to its declaration, where v is the variable `1` is a derivative of.";
+Render::ERelation = "`1` declares no `2`, which the `3` mode \"`4`\" of backend \"`5`\" reads. Add `2` -> v to its declaration, where v is the variable it names.";
 
 Render::EBase = "`1` declares `2` -> `3`, which the `4` mode \"`5`\" of backend \"`6`\" reads, and `3` is not bound. Bind `3` with GridTensors, TileTensors or TempTensors.";
 
 Protect[Requires, FormatterProblem];
 
-(* A marked formatter is handed the statement, and any other the statement without "Base" *)
+(*
+  LoadsValue, Barrier - a load says what it does to a value at the point
+  where it is registered, as Requires says what a formatter reads:
+
+    "In"     -> <|"GridValue" -> LoadsValue[valueLoad]|>
+    "Second" -> <|"GridValue" -> Barrier[stencilsSecond]|>
+
+  A load marked with LoadsValue reads the value of a component of a value
+  storage into its local, so the component is in scope after it. A load
+  marked with Barrier ends with a barrier, across which a value that is
+  read later is kept. Both are facts of the text the formatter writes, so
+  the table states them on the row, and core names no mode for either: it
+  asks LoadEffect of a statement's mode and the storage of its variable.
+  A formatter has one mark or none, and a mark other than Requires asks
+  nothing of a variable: FormatterProblem above answers None for it.
+*)
+LoadEffect[table_Association, mode_, storage_] :=
+  Replace[
+    FindFormatter[table, "Load", mode, storage],
+    {LoadsValue[_] -> "Value", Barrier[_] -> "Barrier", _ -> None}
+  ];
+
+Protect[LoadsValue, Barrier, LoadEffect];
+
+(* A formatter marked with Requires is handed the statement, and any other the statement without "Base": its other marks say what it does, and it is applied as one without *)
 ApplyFormatter[Requires[_, formatter_], statement_Association] :=
   formatter[statement];
+
+ApplyFormatter[(LoadsValue | Barrier)[formatter_], statement_Association] :=
+  formatter[KeyDrop[statement, "Base"]];
 
 ApplyFormatter[formatter_, statement_Association] :=
   formatter[KeyDrop[statement, "Base"]];

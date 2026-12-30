@@ -91,6 +91,7 @@ Each file is one `DefineBackend` call: a table of formatters keyed by kind of st
 | Backend | Output | Description |
 |---------|--------|-------------|
 | CarpetXGPU.wl | .hxx | GPU-enabled CarpetX |
+| CarpetXGPUBlocks.wl | .hxx | The body of a CarpetX kernel that takes the derivatives of a field from its stencils. It extends CarpetXGPU |
 | AMReX.wl | .hxx | AMReX AMR library |
 | Nmesh.wl | .c | Structured mesh (C output) |
 
@@ -100,12 +101,16 @@ Each file is one `DefineBackend` call: a table of formatters keyed by kind of st
 | CarpetXGPU | `"Pointer"`, `"In"` | `GridValues`, `TileValues` |
 | CarpetXGPU | `"Derivs"` | `TempTensors`, declaring `DerivativeOf` |
 | CarpetXGPU | `"Temp"` | `TempTensors` |
+| CarpetXGPUBlocks | every mode of CarpetXGPU | as for CarpetXGPU |
+| CarpetXGPUBlocks | `"First"`, `"Second"`, `"InAgain"`, `"Again"` | `GridValues` |
+| CarpetXGPUBlocks | `"Stencil"` | `TempTensors`, declaring `DerivativeOf` |
+| CarpetXGPUBlocks | `"Dissipation"` | `TempTensors`, declaring `DissipationOf` |
 | AMReX | `"In"`, `"Out"` | `GridTensors` |
 | Nmesh | `"In"`, `"MoreInOut"` | `GridTensors` |
 | Nmesh | `"Out"` | `GridTensors`, declaring `TimeDerivativeOf` |
 | Nmesh | `"Temp"` | `TempTensors` |
 
-All three take the `Store` modes `"Out"`, `"AddTo"` and `"Temp"`, for any storage.
+All four take the `Store` modes `"Out"`, `"AddTo"`, `"Begin"` and `"Temp"`, for any storage. `"Temp"` declares a temporary, which CarpetXGPU and AMReX make `const`. `"Begin"` declares a sum with its first terms, by the temporary type alone, and `"AddTo"` adds to it.
 
 A script selects a backend by its name in the `Generate` call. It may register one of its own first, which states only what differs from the backend it extends:
 
@@ -120,6 +125,72 @@ Generate["CarpetXPoint", "output.hxx", {...}];
 
 A formatter takes one statement, a record with the variable, the component and the configuration, and returns its lines. `test/regression/CarpetXGPU/testVariant.wl` is a complete example.
 
+A formatter of a load says in the table what the load does to a value at the point, with a mark around it:
+
+```wolfram
+"In"     -> <|"GridValue" -> LoadsValue[valueLoad]|>      (* reads the value of a component into its local *)
+"Second" -> <|"GridValue" -> Barrier[stencilsSecond]|>    (* ends with a barrier, where the threads of a kernel wait *)
+```
+
+`Generate` puts no load of a component after a load marked with `LoadsValue`. A backend that states a formatter of its own for `"In"` on `GridValues` or `TileValues` marks it too: without the mark the load is put a second time. A value that is loaded before a load marked with `Barrier` and read after it is kept across the barrier, and a script states what its program keeps with `KeptAcrossBarriers`, an option of `Generate`.
+
+#### CarpetXGPUBlocks
+
+The file this backend writes is the body of a loop over points and has no loop of its own. Handwritten code pastes it where the loop is, and supplies `ijk`, the index of the point, `p`, the point, `store`, whether this thread stores what it computes, and `stencils`, which gives the derivatives and the dissipation of one component of a field at the point. A field is bound with `GridValues` and its derivatives and its dissipation with `TempTensors`, and the stencils read the pointer `p_<component>` that the `"Pointer"` load of CarpetXGPU declares.
+
+| Node | Line in the file |
+|------|------------------|
+| `Load[W[], "Second"]`, or `"First"` | `const auto st_W = stencils.second(p_W + ijk);`, or `stencils.first` |
+| `Load[dW[{1, -cart}], "Stencil"]` | `const auto dW1 = st_W.d1;` |
+| `Load[dissW[], "Dissipation"]` | `const auto dissW = st_W.diss;` |
+| `Load[alpha[], "In"]` | `const auto alpha = p_alpha[ijk];` |
+| `Load[W[], "InAgain"]` | `auto W = p_W[ijk];` |
+| `Load[W[], "Again"]` | `W = p_W[ijk];` |
+| `Store[dtW[], "Out"]` | `if (store)` before the assignment |
+
+`"Second"` has the second derivatives too, `dd11` to `dd33`, and ends with a barrier. A field whose value is loaded again says so on its first load, `"InAgain"`, since the local of `"In"` is `const`.
+
+A script does not write the first three rows. One `Field` node is the loads of one component of a field, and `Generate` finds what is read from the stencils by the declarations: the bound variables that declare `DerivativeOf` or `DissipationOf` the field.
+
+```wolfram
+dWVarlist    = TempTensors[{dW[-k], DerivativeOf -> W}];
+ddWVarlist   = TempTensors[{ddW[-i, -j], Symmetric[{-i, -j}], DerivativeOf -> W}];
+dissWVarlist = TempTensors[{dissW[], DissipationOf -> W}];
+
+Field[W[], {Load[W[], "Again"]}]
+```
+
+| The loads of `Field[W[], nodes]`, in order | |
+|------|------------------|
+| `Load[W[], "Second"]` | `"Second"` where a second derivative of the field is bound, and `"First"` where none is |
+| `nodes` | The loads of the values at the point that stand right after the stencils. `Field[W[]]` has none |
+| `Load[dW[{k, -cart}], "Stencil"]` | The first derivatives of the component, by direction |
+| `Load[ddW[{k, -cart}, {l, -cart}], "Stencil"]` | Its second derivatives, by pair of directions |
+| `Load[dissW[], "Dissipation"]` | Its dissipation |
+
+The node takes one component, so a field with more is a `Table` of them: `Table[Field[gamt[{a, -cart}, {b, -cart}]], {a, 3}, {b, a, 3}]`. A derivative that is not bound has no load, and the position `Generate` reports a problem with counts the loads and not the `Field` node. `test/regression/CarpetXGPUBlocks/testBlocks.wl` is a complete example.
+
+A backend of your own that takes what a field has from stencils names the four modes in its table, by what each is for, and without the key a `Field` node stops with `Generate::EField`:
+
+```wolfram
+"Field" -> <|"Stencils" -> {"First", "Second"}, "Derivative" -> "Stencil", "Dissipation" -> "Dissipation"|>
+```
+
+The value of a field is kept across a barrier when it is loaded before the barrier and read after it with no load between: by a load of the script, or by one `Generate` put before the first statement that reads it. No build without a device has a barrier, so no test on a host can tell a program that keeps one value more or less from the one that was timed. The script states what its program keeps, by the variable whose stencils end with the barrier, and `Generate` stops at a program that keeps anything else and writes nothing:
+
+```wolfram
+Generate["CarpetXGPUBlocks", "kernel.hxx", program,
+  KeptAcrossBarriers -> <|W -> {alpha, Theta}|>];
+```
+
+```text
+Generate::EKept: Across the barriers of W the program keeps W, alpha, Theta, and the script states alpha, Theta.
+```
+
+A variable the table does not name is stated to keep nothing, and without the option so is every variable: a program that keeps a value across a barrier and states none stops. The message has what the program keeps across the barriers of each variable where the two differ, in the order the values are loaded, so the table can be written from it.
+
+The derivatives of a field are not kept either, so an equation whose terms read the derivatives of several fields is stored in parts, one per stage of the kernel: `SetEQN` with `Stages` splits it and `Contribution` nodes store the parts. See "An equation stored in parts" under Equation Setting.
+
 ## API Reference
 
 ### Declaring and Binding Tensors
@@ -133,7 +204,7 @@ A formatter takes one statement, a record with the variable, the component and t
 | `GridValues[var, ...]` | Declare tensors and bind them to grid storage whose value at the point is a local (a right-hand side has the bare C name) |
 | `TileValues[var, ...]` | Declare tensors and bind them to tile storage whose value at the point is a local (a right-hand side has the bare C name) |
 
-A var spec is a list: the tensor with its indices, and optionally a symmetry, `PrintAs -> "name"`, and one of `DerivativeOf -> v` and `TimeDerivativeOf -> v`. The index letter carries meaning: `i` onward is spatial.
+A var spec is a list: the tensor with its indices, and optionally a symmetry, `PrintAs -> "name"`, and one of `DerivativeOf -> v`, `TimeDerivativeOf -> v`, `DissipationOf -> v` and `SumOf -> v`. The index letter carries meaning: `i` onward is spatial.
 
 ```wolfram
 {dgamt[-k, -i, -j], Symmetric[{-i, -j}], DerivativeOf -> gamt, PrintAs -> "dgamt"}
@@ -141,20 +212,26 @@ A var spec is a list: the tensor with its indices, and optionally a symmetry, `P
 
 - `DerivativeOf -> v` declares a spatial derivative of the declared variable `v`. The derivative indices are the leading ones.
 - `TimeDerivativeOf -> v` declares the time derivative of `v`.
+- `DissipationOf -> v` declares the dissipation of the field `v`: `{dissgamt[-i, -j], DissipationOf -> gamt}`. It has the indices of `v`, and its symmetry, which the spec may leave out.
+- `SumOf -> v` declares the temporary the variable `v` is summed in where the equation of `v` is stored in parts: `{sumgamt[-i, -j], SumOf -> dtgamt}`. It has the indices of `v`, and its symmetry, which the spec may leave out. See "An equation stored in parts" below.
 - A binding also takes the list `DefTensors` returned, so a script binds what a module declared: `ADMVarlist = GridTensors[ADMVars]`. A variable is bound once.
-- A component bound by `GridValues` or `TileValues` is read from its grid function or tile once, into a local of its bare name. In CarpetXGPU, `Load[varlist, "Pointer"]` copies the pointer under `p_<name>`, and `Load[varlist, "In"]` reads the value through it: `const auto W = p_W[ijk];`. A script need not write the second: `Generate` puts it before the first `Store` whose right-hand side reads the component, unless a `Load` with `"In"` stands before. A right-hand side is simplified as it is for `GridTensors` and `TileTensors`, with its terms and factors in the same order, and written without the point index. `test/regression/CarpetXGPU/testValues.wl` is a complete example.
+- A component bound by `GridValues` or `TileValues` is read from its grid function or tile once, into a local of its bare name. In CarpetXGPU, `Load[varlist, "Pointer"]` copies the pointer under `p_<name>`, and `Load[varlist, "In"]` reads the value through it: `const auto W = p_W[ijk];`. A script need not write the second: `Generate` puts it before the first `Store` whose right-hand side reads the component, unless a `Load` that reads the value stands before: one with `"In"`, or with another mode the backend marks with `LoadsValue`. A right-hand side is simplified as it is for `GridTensors` and `TileTensors`, with its terms and factors in the same order, and written without the point index. `test/regression/CarpetXGPU/testValues.wl` is a complete example.
 
 ### Code Generation
 
 | Function | Description |
 |----------|-------------|
-| `Generate[backend, file, program]` | Check the program, then write `file` through the backend named |
+| `Generate[backend, file, program]` | Check the program, then write `file` through the backend named. Option: `KeptAcrossBarriers` |
 | `Load[varlist, mode]` | A node: bring the components of the variables into scope. Option: `ChartName` |
 | `Store[varlist, mode]` | A node: write the equations of the variables. Options: `SuffixName`, `ChartName`, `ExtraReplaceRules` |
+| `Contribution[head, stage]`, `Contribution[component, stage]` | A node: store one part of an equation that `SetEQN` set in parts, of a variable or of one component. Option: `SuffixName`. See "An equation stored in parts" below |
+| `Field[component]`, `Field[component, nodes]` | A node: the loads of one component of a field, of its derivatives and of its dissipation, for a backend that states `"Field"`. See CarpetXGPUBlocks above |
 
 - The program is a list of strings, nodes and lists of these, nested to any depth. Anything that returns nodes may build it: `Table`, `If`, a function of your own. `Do` returns nothing, so a loop over nodes is a `Table`.
+- A node takes a head, or a list of heads, where it takes a varlist: `Store[invgamt, "Temp"]`, `Load[{gamt, exKh, exAt}, "In"]`. A head names its bound variable, the statements are in the order the node names the heads in, and a list may mix heads with var specs. So a script names some of the variables of a list it bound and takes no part of the list by position, as `Take[EvolVarlist, {2}]` does: a variable added to the list or taken out of it moves no node that does not name it. A head that is not bound is reported with the position of its node.
 - A node takes one component in place of a varlist, written in xAct's notation: `Store[dg[{3, -cart}, {0, -cart}, {1, -cart}], "Out"]`.
-- `Generate` checks every node before anything is computed and reports every problem with the position of its node: a mode the backend lacks, a variable that is not bound, a storage the mode is not for, a missing relation, a `Store` without an equation.
+- `Generate` checks every node before anything is computed and reports every problem with the position of its node: a mode the backend lacks, a variable that is not bound, a storage the mode is not for, a missing relation, a `Store` without an equation, a `Contribution` at a stage its equation has no part at. The parts of the equations that are set in parts are checked with the nodes, and a problem of them names its component.
+- `KeptAcrossBarriers -> <|W -> {gamt, alpha}|>` states the variables whose value at the point the program keeps across the barriers of a variable, for a backend that marks a load with `Barrier`. It is compared once the right-hand sides are evaluated, since what a statement reads is known then, and a program that keeps anything else stops with `Generate::EKept`. See CarpetXGPUBlocks above.
 
 ### Equation Setting
 
@@ -162,8 +239,60 @@ A var spec is a list: the tensor with its indices, and optionally a symmetry, `P
 |----------|-------------|
 | `SetEQN[lhs, rhs]` | Default choice; validates RHS terms |
 | `SetEQNDelayed[lhs, rhs]` | When RHS contains `If` statements |
+| `SetEQN[{Stages -> table}, lhs, rhs]` | When the equation is stored in parts, one per stage of a kernel |
+| `ContractionRule[lhs]` | The equation that is set for `lhs`, as a rule from its right-hand side to `lhs` |
 
-Options: `SuffixName`, `CheckRHS` (SetEQN only)
+Options: `SuffixName`, `CheckRHS` (SetEQN only), `Stages` (SetEQN only)
+
+#### An equation stored in parts
+
+A kernel that takes the derivatives of a field where it first reads them cannot keep them, so it adds each term of an equation to a sum at the first stage that has everything the term reads. The script states the stages once, in the order of the kernel: the name of each, and the heads of the tensors a statement can first read there.
+
+```wolfram
+readable = <|
+  "Theta" -> {alpha, Theta, dTheta, dissTheta},
+  "invW"  -> {invW},
+  "W"     -> {W, lapW}
+|>;
+
+SetEQN[{Stages -> readable}, dtTheta[],
+  dissTheta[] + alpha[] dTheta[k] dTheta[-k] - alpha[] Theta[]^2 + alpha[] invW[] Theta[] + alpha[] W[] lapW[]];
+```
+
+`SetEQN` expands the right-hand side and puts each term at the last of the stages of the tensors it reads, and a term that reads none at the first stage. The part of a stage is the sum of its terms, and the stages of the equation are those that have a term. The parts are kept apart from the equation that is set whole for the same head, which is left as it is. A second call for the same head and suffix name replaces the parts, and `SetEQNDelayed` takes no `Stages`.
+
+A tensor that is in no stage stops the run where the equation is set, since the kernel has a value for it at no stage. That is also what a rewrite that matched nothing leaves behind:
+
+```text
+SetEQN::EStage: The equation of dtTheta reads ddW, which is in no stage of its stage table.
+```
+
+`ContractionRule` is for such a rewrite. A script names a contraction as a tensor of its own and sets its equation, `SetEQN[lapW[], euclid[k, l] ddW[-k, -l]]`, and `rhs /. ContractionRule[lapW[]]` puts `lapW[]` where another right-hand side has the contraction written out, on any index names. It stops if no equation is set for the head.
+
+A `Contribution` node stores one part, of every component of a variable or of one component, and names its stage and no mode. Where the stage stands among the stages of the equation decides what the part is assigned to and how:
+
+| The part is | A bound variable declares `SumOf -> head` | None does |
+|-------------|--------------------------------------------|-----------|
+| the first | the sum, with `"Begin"` | the variable, with `"Begin"` |
+| between | the sum, with `"AddTo"` | the variable, with `"AddTo"` |
+| the last | the variable, with `"Out"`: the part plus the sum | the variable, with `"AddTo"` |
+| the only one | the variable, with `"Out"` | the variable, with `"Begin"` |
+
+```wolfram
+sumVarlist = TempTensors[{sumTheta[], SumOf -> dtTheta}];
+
+Contribution[dtTheta, "Theta"]    (* auto sumTheta = ...;               *)
+Contribution[dtTheta, "invW"]     (* sumTheta += ...;                   *)
+Contribution[dtTheta, "W"]        (* dtTheta[ijk] = sumTheta + ...;     *)
+```
+
+The last part and the sum are one expression before it is simplified. The parts of different equations and of different components stand in any order among each other, which is the script's. Within one component `Generate` holds the program to the stages of the equation before anything is computed: every equation that is set in parts is stored, each part once and in the order of the stages. A part that is left out, stored twice or moved stops the run and writes nothing:
+
+```text
+Generate::EParts: The parts of dtTheta[] are at the stages "Theta", "invW", "W", and the program stores "Theta", "W".
+```
+
+`test/regression/CarpetXGPUBlocks/testBlocks.wl` is a complete example.
 
 ### Configuration
 
@@ -269,6 +398,16 @@ A file that an earlier run generated is removed before the script starts, when i
 - **Variable naming**: Use lowercase to avoid conflicts with built-ins like `Pi`
 - **Debugging**: Use `UndefinedParts[rhs]` to list the terms of a right-hand side that are not defined, and `RHSOf[head][indices]` to read the right-hand side an equation was set with
 - **Conditional code**: Use the `SuffixName` option to set several equations for one variable, and put each `Store` between the strings of a C branch
+- **Checking a generated file**: `Generato --check script.wl ...` runs each script and writes nothing. The file a script would write is compared with the file that is there: one that is what its script generates gets the line `file  same`, and one that differs or is missing gets a message that names the first line that differs. The exit status is non-zero if any file differs or any script fails. Run it where the scripts are, as `Generato` is run.
+
+```text
+$ cd Z4cowGPU/wolfram && Generato --check *.wl
+Z4cowGPU_applydiss.hxx  same
+Emit::EDiffers: Z4cowGPU_set_rhs_blocks.hxx is not what its script generates: line 203 differs. Nothing was written.
+...
+Generato: 1 of 12 scripts failed the check.
+  failed: Z4cowGPU_set_rhs_blocks.wl
+```
 
 ## Running Tests
 

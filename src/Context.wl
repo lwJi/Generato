@@ -75,6 +75,8 @@ End[];
 
 `Private`defineConfig["QuietMode", GetQuietMode, SetQuietMode, Environment["QUIET"] === "1", True | False, "whether the banners of the packages and the lines that report a write are left out; the default is True when the environment variable QUIET is 1"];
 
+`Private`defineConfig["CheckOnly", GetCheckOnly, SetCheckOnly, Environment["GENERATO_CHECK"] === "1", True | False, "whether a file is compared with what the run would write to it, and nothing is written; the default is True when the environment variable GENERATO_CHECK is 1, which Generato --check sets"];
+
 `Private`defineConfig["PrintDate", GetPrintDate, SetPrintDate, True, True | False, "whether the date is printed in the header of the output file"];
 
 `Private`defineConfig["HeaderGuard", GetHeaderGuard, SetHeaderGuard, True, True | False, "whether the output file is wrapped in a header guard"];

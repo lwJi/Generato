@@ -29,7 +29,9 @@
       gridPointer   the pointer of a grid function, from gf_<variable>
       tilePointer   the pointer of a tile, from tl_<variable>
       valueLoad     the value, read through p_<name> at the point index:
-                    p_ and the C text of the "Expr" of the component
+                    p_ and the C text of the "Expr" of the component. It
+                    brings the value into scope, so it is registered with
+                    LoadsValue
 
     A store is rendered by the defaults in src/Backend.wl, except that a
     temporary is declared const, by the bare name of the component.
@@ -92,7 +94,7 @@ With[
   },
   DefineBackend["CarpetXGPU", <|
     "Load" -> <|
-      "In" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad, "GridValue" -> valueLoad, "TileValue" -> valueLoad|>,
+      "In" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad, "GridValue" -> LoadsValue[valueLoad], "TileValue" -> LoadsValue[valueLoad]|>,
       "Out" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad|>,
       "Pointer" -> <|"GridValue" -> gridPointer, "TileValue" -> tilePointer|>,
       "Derivs" -> <|"Temp" -> Requires["DerivativeOf", derivLoad]|>,

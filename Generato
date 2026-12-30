@@ -3,12 +3,22 @@
 # Generato Script (c) 2023 Liwei Ji
 # A script to process *.wl files and generate corresponding output files.
 
+# --check compares and writes nothing. The flag reaches the run as quiet mode
+# does, through the environment: the driver removes no file under
+# GENERATO_CHECK, and Emit compares where it would write. A check is quiet, so
+# what it prints is one line per file.
+if [[ "$1" == "--check" ]]; then
+  export GENERATO_CHECK=1
+  export QUIET=1
+  shift
+fi
+
 [[ "$QUIET" != "1" ]] && echo "Generato (c) 2023 Liwei Ji"
 
 # Function to display help message
 show_help() {
   echo "USAGE:"
-  echo "  Generato <file1.wl> [file2.wl] ..."
+  echo "  Generato [--check] <file1.wl> [file2.wl] ..."
   echo
   echo "DESCRIPTION:"
   echo "  Processes the specified Wolfram Language (*.wl) files using wolframscript."
@@ -16,9 +26,16 @@ show_help() {
   echo "  status is non-zero if any of them failed, and a failed script leaves no"
   echo "  output file."
   echo
+  echo "  With --check as the first argument nothing is written. Each script is"
+  echo "  run, and the file it would write is compared with the file that is"
+  echo "  there: a file that is what its script generates gets the line"
+  echo "  '<file>  same', and the exit status is non-zero if any file differs,"
+  echo "  is missing, or any script failed."
+  echo
   echo "EXAMPLES:"
   echo "  Generato C3GH_set_profile_ADM.wl"
   echo "  Generato file1.wl file2.wl"
+  echo "  Generato --check *.wl"
 }
 
 # Check for help flag or no arguments
@@ -69,13 +86,18 @@ if [[ ${#failed[@]} -eq 0 ]]; then
   exit 0
 fi
 
-# Say which scripts failed. A script that did not fail wrote its file.
+# Say which scripts failed. A script that did not fail wrote its file, or
+# under a check its file is what it generates.
 written=$((total - ${#failed[@]}))
 scripts_word="scripts"
 [[ $total -eq 1 ]] && scripts_word="script"
 files_word="files"
 [[ $written -eq 1 ]] && files_word="file"
-echo "Generato: ${#failed[@]} of $total $scripts_word failed, $written $files_word written."
+if [[ "$GENERATO_CHECK" == "1" ]]; then
+  echo "Generato: ${#failed[@]} of $total $scripts_word failed the check."
+else
+  echo "Generato: ${#failed[@]} of $total $scripts_word failed, $written $files_word written."
+fi
 for input_file in "${failed[@]}"; do
   echo "  failed: $input_file"
 done

@@ -74,16 +74,16 @@ $Directories = <|"codes/" -> 1, "module/" -> Infinity|>;
 $Owns = {
   "Failure" -> "`Stop`, the one way a run fails: a message with text, then a throw tagged `GeneratoFailure`, which `Driver.wl` catches.",
   "Context" -> "the user configuration and nothing else: a key is one `defineConfig` call, which makes its getter and its setter.",
-  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record, and whether a var is a var spec is an answer (`VarProblem`) that `VarHead` and `ParseVar` stop at; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `BoundVariables`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
+  "Variable" -> "declare. A var spec becomes a variable record, whole (`ParseVar`, with the shape a relation gives it), and a declaration (`DefineTensor`) gives xAct its tensor and stores it. What names a declared variable reads the head of its var (`VarHead`) and no record, and whether a var is a var spec is an answer (`VarProblem`) that `VarHead` and `ParseVar` stop at; the one store of the records, what is asked of it (`BoundQ`, `BaseRecord`, `RelatedVariables`, `BoundVariables`, `BoundValues`) and the index-letter rule (`Is3DAbstractIndex`) are here.",
   "Component" -> "bind. A variable, declared here if it is not yet, gets its storage, its chart and one record per independent component, and xAct gets the value of each component. A value storage (`GridValues`, `TileValues`) is a grid or a tile whose value at the point is a local: its components keep the symbol of the local. It keeps no store: a binding is written through `RecordBinding`, and the one thing asked here is a component of a bound variable (`FindComponent`).",
-  "Equation" -> "the equations and their right-hand sides. The one store of the equations is here, with its one writer (`SetRules`, which `SetEQN` and `SetEQNDelayed` call) and what is asked of it: whether one is set (`EquationSetQ`), its symbol (`RHSOf`) and the right-hand side of one component (`ComputeRHSValue`). `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record and no key of the configuration: the chart, the suffix name, whether to simplify and the values are arguments.",
-  "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the formatters, the text of a right-hand side (`RHSText`) and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
-  "Emit" -> "the one write: the text of a file is whole (`FileText`: its header, the lines `Emit` is given and its footer, from the configuration `Emit` is handed) before the file is opened, and a file that cannot be opened stops the run. The second line of the header is how `Driver.wl` knows a generated file.",
-  "Program" -> "the program as a value, whose nodes `Load` and `Store` are inert, and `Generate`, the one entry point, drawn above. Lowering ends with the loads of the value storages, each put before the first statement that reads its component (`PlaceValueLoads`). It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
+  "Equation" -> "the equations and their right-hand sides. The one store of the equations is here, with its one writer (`SetRules`, which `SetEQN` and `SetEQNDelayed` call) and what is asked of it: whether one is set (`EquationSetQ`), its symbol (`RHSOf`), the right-hand side of one component (`ComputeRHSValue`) and the equation read from right to left (`ContractionRule`). An equation that `SetEQN` is given a stage table for is set in parts, each term at the last of the stages of what it reads: the parts are a second store, which shares no key with the first, with its one writer (`SetParts`) and what is asked of it: the stages of an equation (`EquationStages`), the equations that have parts (`StagedEquations`) and the value of one part of one component (`ComputePartValue`). `OpenParts` is the one grammar of what a right-hand side may hold. It reads no record and no key of the configuration: the chart, the suffix name, whether to simplify and the values are arguments.",
+  "Backend" -> "what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the marks a table puts on one (`Requires`, `LoadsValue`, `Barrier`) with what is asked of them (`FormatterProblem`, `LoadEffect`), the formatters, the text of a right-hand side (`RHSText`) and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.",
+  "Emit" -> "the one write: the text of a file is whole (`FileText`: its header, the lines `Emit` is given and its footer, from the configuration `Emit` is handed) before the file is opened, and a file that cannot be opened stops the run. The second line of the header is how `Driver.wl` knows a generated file. Under `\"CheckOnly\"` nothing is written where the file goes: the file that is there is held to the bytes a write of the text gives (`CompareFile`), and one that differs, or is not there, stops the run.",
+  "Program" -> "the program as a value, whose nodes `Load`, `Store`, `Contribution` and `Field` are inert, and `Generate`, the one entry point, drawn above. A `Contribution` node stores one part of an equation that is set in parts, and binds to a Store node: the place of its stage among the stages of the equation says which variable it assigns to, with which mode, and whether the sum so far is added (`PartPlace`), and the variable an equation is summed in is the one that declares `SumOf` of its head. The parts the program stores of each component are held to the stages of its equation with the nodes (`PartProblems`). A `Field` node stands for the loads of one component of a field and of what is read from its stencils, and `ExpandField` puts them in its place before a node is bound: the variables are those that declare a relation to the field, and the modes are those the table of the backend names under `\"Field\"`. Lowering ends with the loads of the value storages, each put before the first statement that reads its component (`PlaceValueLoads`). What the statements then keep across the barriers of the backend (`KeptAcrossBarriers`) is held to what the script states on the call, and a program that keeps anything else stops before it is rendered. It writes no text of the target code, and the names of the removed surface stay defined here, each only to stop the run (`RemovedName`).",
   "Stencil" -> "finite-difference stencils: their sample points, their coefficients, and the names of grid functions at stencil points.",
-  "Driver" -> "what the Generato wrapper runs, one kernel per script. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), runs the script and catches every ending, and the exit status is 1 at any ending but the end of the script. Nothing else in `src/` ends the kernel, and it loads no other file of `src/`: the script does.",
+  "Driver" -> "what the Generato wrapper runs, one kernel per script. `RunScript` removes the file an earlier run of the script generated (`ClearStaleOutput`), unless the wrapper was given `--check` and set `GENERATO_CHECK`, runs the script and catches every ending, and the exit status is 1 at any ending but the end of the script. Nothing else in `src/` ends the kernel, and it loads no other file of `src/`: the script does.",
   "Generato" -> "the loader: it reads the files of `src/` in the order given under the stack, and sets the options of xAct.",
-  "codes/" -> "one file per backend, and a file is one `DefineBackend` call and assigns no symbol. A formatter takes one statement, returns its lines and calls no getter. The tables are at the end of this file.",
+  "codes/" -> "one file per backend, and a file is one `DefineBackend` call and assigns no symbol. A formatter takes one statement, returns its lines and calls no getter. A table may also name the loads of a field, under `\"Field\"`. The tables are at the end of this file.",
   "module/" -> "reusable physics: tensors and equations. A file declares with `DefTensors` and names no storage, no backend and no output: the script that reads it binds the lists it returns."
 };
 
@@ -95,8 +95,8 @@ $Owns = {
 $Records = {
   {"Variable", "the variable record, one per declared variable", {"ParseVar", "RecordBinding"}},
   {"Component", "the component record, one per independent component of a bound variable", {"NewComponentRecord", "ComponentSplits"}},
-  {"Program", "the bound node, a node as the check read it", {"ParseNode", "BindNode"}},
-  {"Program", "the statement, what a formatter is handed", {"LoadStatement", "StoreStatement", "PlaceValueLoads"}}
+  {"Program", "the bound node, a node as the check read it", {"ParseNode", "BindNode", "BindPart"}},
+  {"Program", "the statement, what a formatter is handed", {"LoadStatement", "StoreStatement", "PartStatement", "PlaceValueLoads"}}
 };
 
 (* What xAct is given to hold, by the function of xAct that writes it *)
@@ -123,12 +123,13 @@ $Flows = {
       {2, "Backend", "codes/", "Get"},
       {2, "codes/", "Backend", {"DefineBackend"}},
       {3, "Program", "Backend", {"AcceptedModes", "FormatterProblem"}},
-      {3, "Program", "Variable", {"VarProblem", "VarHead", "DeclaredVariable", "BoundQ", "BaseRecord"}},
+      {3, "Program", "Variable", {"RelatedVariables", "VarProblem", "VarHead", "DeclaredVariable", "BoundQ", "BaseRecord"}},
       {3, "Program", "Component", {"FindComponent"}},
-      {3, "Program", "Equation", {"EquationSetQ"}},
+      {3, "Program", "Equation", {"EquationSetQ", "EquationStages", "StagedEquations"}},
       {4, "Program", "Context", {"GetConfiguration"}},
       {4, "Program", "Variable", {"BoundValues", "BoundVariables"}},
-      {5, "Program", "Equation", {"ComputeRHSValue", "NonCParts"}},
+      {5, "Program", "Equation", {"ComputeRHSValue", "ComputePartValue", "NonCParts"}},
+      {5, "Program", "Backend", {"LoadEffect"}},
       {6, "Program", "Backend", {"Render"}},
       {6, "Backend", "codes/", "a formatter, on one statement"},
       {7, "Program", "Emit", {"Emit"}},
@@ -136,9 +137,9 @@ $Flows = {
     },
     "Notes" -> {
       "1 and 2: a backend is selected by its name, and its file is read the first time the name is resolved",
-      "3 is the check: every node is bound against the backend and the records, each problem is reported with the position of its node, and nothing is computed before the last node is bound",
+      "3 is the check. A `Field` node is first replaced by the loads it stands for, which the records and the `\"Field\"` of the table give. Then every node is bound against the backend and the records, each problem is reported with the position of its node, and nothing is computed before the last node is bound. A `Contribution` node is bound to the Store its place among the stages of its equation gives it, and the parts the program stores of each component are held to those stages: a part that is left out, stored twice or out of their order is a problem of the component",
       "4: the configuration, the values of the bound variables and the components of the value storages are read once",
-      "5 is lowering: one statement per component, the same for every backend. A right-hand side is evaluated here, and the run stops at one that holds what is no C code. A component of a value storage then gets its load, before the first statement that reads it",
+      "5 is lowering: one statement per component, the same for every backend. A right-hand side is evaluated here, that of a part with the sum it carries, and the run stops at one that holds what is no C code. A component of a value storage then gets its load, before the first statement that reads it, unless a load that the table marks with `LoadsValue` stands before. A load that the table marks with `Barrier` is a barrier, and the run stops if what the statements keep across the barriers is not what the option `KeptAcrossBarriers` of the call states",
       "6: `Render` hands a statement to the formatter at its kind, its mode and the storage of its variable, and a formatter reads nothing else",
       "7 is the only write, so a run that stops anywhere leaves no file"
     }
@@ -573,47 +574,115 @@ ExportProblems[facts_] :=
 
 (*
   The table of a backend, as its file states it. A formatter is a name, or
-  a name marked with Requires; the table is held, so the names are symbols
-  with no definition and the table evaluates to itself.
+  a name with one mark: Requires, with the relation it reads, or under
+  "Load" one of $LoadEffects, which says what the load does to a value at
+  the point. The table is held, so the names are symbols with no definition
+  and the table evaluates to itself.
 *)
 BackendCalls[held_] :=
   With[{define = ScratchSymbol["DefineBackend"]},
     Cases[held, HoldPattern[define[name_String, table_]] :> {name, table}, Infinity]
   ];
 
-FormatterCell[formatter_Symbol] :=
-  {SymbolName[formatter], ""};
+(* The marks of a load, each with what the doc says a load so marked does *)
+$LoadEffects = <|"LoadsValue" -> "loads the value", "Barrier" -> "ends with a barrier"|>;
 
-FormatterCell[mark_Symbol[relation_String, formatter_Symbol]] /; SymbolName[mark] === "Requires" :=
-  {SymbolName[formatter], relation};
+(* {formatter, relation, what the load does} of a cell under a kind, or $Failed if it is none *)
+FormatterCell[kind_String, formatter_Symbol] :=
+  {SymbolName[formatter], "", ""};
 
-FormatterCell[_] :=
+FormatterCell[kind_String, mark_Symbol[relation_String, formatter_Symbol]] /; SymbolName[mark] === "Requires" :=
+  {SymbolName[formatter], relation, ""};
+
+FormatterCell["Load", mark_Symbol[formatter_Symbol]] /; KeyExistsQ[$LoadEffects, SymbolName[mark]] :=
+  {SymbolName[formatter], "", $LoadEffects[SymbolName[mark]]};
+
+FormatterCell[_, _] :=
   $Failed;
 
-(* {kind, mode, storage, formatter, relation} for each formatter of a table, or $Failed if it is no literal table *)
+(* The keys of a table that are no kind of statement: under them is no formatter, and they have no row *)
+$NoKind = {"Extends", "Field"};
+
+(* {kind, mode, storage, formatter, relation, what the load does} for each formatter of a table, or $Failed if it is no literal table *)
 TableRows[table_] :=
   If[
     AssociationQ[table] &&
-    AllTrue[KeyDrop[table, "Extends"], AssociationQ[#] && AllTrue[#, AssociationQ[#] && AllTrue[#, FormatterCell[#] =!= $Failed&]&]&] &&
-    AllTrue[Keys[KeyDrop[table, "Extends"]], StringQ]
+    AllTrue[Keys[KeyDrop[table, $NoKind]], StringQ] &&
+    AllTrue[KeyDrop[table, $NoKind], AssociationQ[#] && AllTrue[#, AssociationQ]&]
     ,
-    Catenate[
-      KeyValueMap[
-        Function[{kind, modes},
+    With[
+      {
+        rows =
           Catenate[
             KeyValueMap[
-              Function[{mode, storages},
-                KeyValueMap[{kind, mode, If[#1 === All, "any", ToString[#1]], Sequence @@ FormatterCell[#2]}&, storages]
+              Function[{kind, modes},
+                Catenate[
+                  KeyValueMap[
+                    Function[{mode, storages},
+                      KeyValueMap[{kind, mode, If[#1 === All, "any", ToString[#1]], FormatterCell[kind, #2]}&, storages]
+                    ],
+                    modes
+                  ]
+                ]
               ],
-              modes
+              KeyDrop[table, $NoKind]
             ]
           ]
-        ],
-        KeyDrop[table, "Extends"]
-      ]
+      },
+      If[MemberQ[Last /@ rows, $Failed], $Failed, Flatten /@ rows]
     ]
     ,
     $Failed
+  ];
+
+(*
+  The key "Field" of a table: the loads of a field, by what each is for. A
+  role is a key of $FieldRoles, and what it names is modes of "Load" and no
+  formatter: one mode, or two for the stencils of a component, without and
+  with its second derivatives. A table states what differs from the one it
+  extends, so it may state some of the roles.
+  FieldModes is role -> the modes it names, <||> for a table without the
+  key, or $Failed if the key is of another shape.
+*)
+$FieldRoles = <|"Stencils" -> {_String, _String}, "Derivative" -> _String, "Dissipation" -> _String|>;
+
+FieldModes[table_] :=
+  With[{field = If[AssociationQ[table], Lookup[table, "Field", <||>], $Failed]},
+    If[AssociationQ[field] && AllTrue[Keys[field], KeyExistsQ[$FieldRoles, #]&] && AllTrue[Keys[field], MatchQ[field[#], $FieldRoles[#]]&],
+      Flatten[{#}]& /@ field
+      ,
+      $Failed
+    ]
+  ];
+
+(*
+  The modes of "Load" a backend has: those its table states, and those of
+  the backend it extends, which the merged table has too. tables is the
+  name of each backend of codes/ to its table, and a name that is none of
+  them has no mode here. extending is the names on the way, so a backend
+  that extends itself ends.
+*)
+LoadModes[tables_Association, name_, extending_List : {}] :=
+  With[{table = Lookup[tables, name, <||>]},
+    If[!AssociationQ[table] || MemberQ[extending, name],
+      {}
+      ,
+      Union[
+        Replace[Lookup[table, "Load", <||>], {modes_Association :> Keys[modes], _ -> {}}],
+        If[KeyExistsQ[table, "Extends"], LoadModes[tables, table["Extends"], Append[extending, name]], {}]
+      ]
+    ]
+  ];
+
+(* What the "Field" of the backend of a name is not: of the shape above, with every mode it names a mode of "Load" of the backend *)
+FieldProblems[tables_Association, name_String, path_String] :=
+  With[{field = FieldModes[tables[name]]},
+    If[field === $Failed,
+      {path <> ": \"Field\" is not written out as role -> mode, where a role is \"Stencils\", with a list of two modes, or \"Derivative\" or \"Dissipation\", with one mode."}
+      ,
+      (path <> ": \"Field\" names the mode \"" <> # <> "\", and the backend has no \"Load\" mode of that name, in its table or in one it extends.")& /@
+        Complement[Union @@ Values[field], LoadModes[tables, name]]
+    ]
   ];
 
 DefaultsTable[facts_] :=
@@ -623,6 +692,14 @@ DefaultsTable[facts_] :=
       $Failed
     ],
     $Failed
+  ];
+
+(* The table of each backend of codes/, by its name: of each file that is one DefineBackend call *)
+BackendTables[facts_] :=
+  Association[
+    Function[file,
+      Replace[BackendCalls[facts["Files", file]["Held"]], {{{name_, table_}} :> name -> table, _ -> Nothing}]
+    ] /@ Lookup[facts["Nodes"], "codes/", {}]
   ];
 
 (* A file of codes/ is one DefineBackend call, of the name of the file and a table that is written out *)
@@ -637,10 +714,10 @@ BackendProblems[facts_] :=
               {path <> " is not one DefineBackend[\"" <> FileBaseName[file] <> "\", table] call: it has " <> ToString[Length[calls]] <> If[calls === {}, "", ", for " <> Listed[calls[[All, 1]]]] <> "."}
             ,
             TableRows[calls[[1, 2]]] === $Failed,
-              {path <> ": the table is not written out as kind -> mode -> storage -> formatter, where a formatter is a name or Requires[relation, name]."}
+              {path <> ": the table is not written out as kind -> mode -> storage -> formatter, where a formatter is a name, Requires[relation, name], or under \"Load\" LoadsValue[name] or Barrier[name]."}
             ,
             True,
-              {}
+              FieldProblems[BackendTables[facts], FileBaseName[file], path]
           ]
         ]
       ] /@ Lookup[facts["Nodes"], "codes/", {}]
@@ -954,6 +1031,10 @@ ConfigSection[facts_] :=
     }
   ];
 
+(* A role of "Field" with the modes it names, as the table states it *)
+FieldRoleText[role_String, modes_List] :=
+  Ticked["\"" <> role <> "\" -> " <> If[Length[modes] == 1, "\"" <> First[modes] <> "\"", "{" <> StringRiffle[("\"" <> # <> "\"")& /@ modes, ", "] <> "}"]];
+
 BackendSection[facts_] :=
   Module[{tables},
     tables =
@@ -965,15 +1046,15 @@ BackendSection[facts_] :=
       {
         "## What each backend accepts",
         "",
-        "| Backend | Kind | Mode | Storage | Formatter | Relation it requires |",
-        "|---|---|---|---|---|---|"
+        "| Backend | Kind | Mode | Storage | Formatter | Relation it requires | What the load does |",
+        "|---|---|---|---|---|---|---|"
       },
       Catenate[
         Function[{name, table},
           With[{rows = TableRows[table]},
             If[rows === $Failed,
               {},
-              ("| " <> name <> " | " <> #1 <> " | \"" <> #2 <> "\" | " <> #3 <> " | " <> Ticked[#4] <> " | " <> #5 <> " |"&) @@@ rows
+              ("| " <> name <> " | " <> #1 <> " | \"" <> #2 <> "\" | " <> #3 <> " | " <> Ticked[#4] <> " | " <> #5 <> " | " <> #6 <> " |"&) @@@ rows
             ]
           ]
         ] @@@ tables
@@ -985,7 +1066,12 @@ BackendSection[facts_] :=
           With[{extending = Cases[tables, {name_, table_Association} /; KeyExistsQ[table, "Extends"] :> name <> " extends \"" <> ToString[table["Extends"]] <> "\""]},
             If[extending === {}, ". No backend extends another today", ". " <> Listed[extending]]
           ],
-        "- a formatter marked with `Requires` reads a relation the variable declares, and only such a formatter is handed the record of the variable the relation names"
+        "- a formatter marked with `Requires` reads a relation the variable declares, and only such a formatter is handed the record of the variable the relation names",
+        "- a load marked with `LoadsValue` reads the value of a component of a value storage into its local, so `Generate` puts no load of the component after it. One marked with `Barrier` ends with a barrier, and the variables whose value a program keeps across the barriers of a variable are those the script states with `KeptAcrossBarriers`. `LoadEffect` is how `src/` asks, and it names no mode for either",
+        "- a table may state `\"Field\"`, which names modes of `\"Load\"` and no formatter: the two modes of the stencils of a component of a field, without and with its second derivatives, and the modes of a derivative and of the dissipation that are read from them. `ExpandField` puts the loads of a `Field` node in its place with these modes, so `src/` names none of them" <>
+          With[{stating = Cases[tables, {name_, table_Association} /; !MatchQ[FieldModes[table], $Failed | <||>] :> name <> " states " <> Listed[KeyValueMap[FieldRoleText, FieldModes[table]]]]},
+            If[stating === {}, ". No backend states it today", ". " <> StringRiffle[stating, "; "]]
+          ]
       }
     ]
   ];
