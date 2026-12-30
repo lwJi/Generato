@@ -89,16 +89,15 @@ const auto dbeta21 = p_dbeta21[ijk5];
 const auto dbeta31 = p_dbeta31[ijk5];
 dtbeta1[ijk]
 =
-beta1*(-0.6666666666666666*divbeta + 0.5*mix + dbeta11) +
-  beta2*dbeta21 + beta3*dbeta31
+beta1*(-0.6666666666666666*divbeta + 0.5*mix + dbeta11) + beta2*dbeta21 +
+  beta3*dbeta31
 ;
 
 const auto dbeta12 = p_dbeta12[ijk5];
 const auto dbeta32 = p_dbeta32[ijk5];
 dtbeta2[ijk]
 =
-beta1*dbeta12 + beta2*
-   (-0.6666666666666666*divbeta + 0.5*mix + dbeta22) +
+beta1*dbeta12 + beta2*(-0.6666666666666666*divbeta + 0.5*mix + dbeta22) +
   beta3*dbeta32
 ;
 
