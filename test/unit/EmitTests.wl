@@ -213,6 +213,23 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* given a configuration without "CheckOnly", Emit stops and writes nothing: it could not tell a check from a write, and would do neither with no message *)
+    ResetContext[];
+    tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_keys_checkonly.hxx"}];
+    (* a run that failed here left the file, and it is not what this run wrote *)
+    If[FileExistsQ[tempFile], DeleteFile[tempFile]];
+    {
+      Catch[Emit[tempFile, {"// x"}, KeyDrop[GetConfiguration[], "CheckOnly"]]; "NoThrow", GeneratoFailure],
+      FileExistsQ[tempFile]
+    },
+    {$Failed, False},
+    {Emit::EArguments},
+    TestID -> "Emit-StopsAtAConfigurationWithoutCheckOnly"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* a line that is not a string is another shape: it would be turned into text with no message *)
     ResetContext[];
     tempFile = FileNameJoin[{$TemporaryDirectory, "test_emit_lines.hxx"}];
@@ -258,6 +275,142 @@ AppendTo[$AllTests,
     Names["Generato`Emit`*"],
     {"Emit"},
     TestID -> "Emit-IsTheOneWrite"
+  ]
+];
+
+(* ========================================= *)
+(* Test: Emit under "CheckOnly" - it compares where it would write, and writes nothing there *)
+(* ========================================= *)
+
+(* The lines a check is made with, and the same lines with the second one changed *)
+emitCheckLines = {"// first", "// second", "// third"};
+
+emitCheckLinesWithSecondChanged = {"// first", "// changed", "// third"};
+
+(* A date no write of a test gives: a file that still has it was not written again *)
+emitDateNoWriteGives = {2000, 1, 1, 0, 0, 0};
+
+(*
+  What a call of Emit prints and returns, with the context as the caller
+  left it: <|"Printed" -> one string per Print call, "Returned" -> the
+  value, or "Stopped" where the run was stopped|>.
+*)
+SetAttributes[emitPrintedAndReturned, HoldFirst];
+
+emitPrintedAndReturned[call_] :=
+  Module[{printed = {}, returned},
+    returned = Block[{Print = (AppendTo[printed, StringJoin[##]]&)}, Catch[call, GeneratoFailure, "Stopped"&]];
+    <|"Printed" -> printed, "Returned" -> returned|>
+  ];
+
+emitFileThatIsWhatEmitWrites = FileNameJoin[{$TemporaryDirectory, "test_emit_check_same.hxx"}];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a file that is what Emit writes for the lines, a check prints the row of the file, returns its name and does not write the file again *)
+    ResetContext[];
+    SetHeaderGuard[False];
+    SetPrintDate[False];
+    Emit[emitFileThatIsWhatEmitWrites, emitCheckLines, GetConfiguration[]];
+    SetFileDate[emitFileThatIsWhatEmitWrites, emitDateNoWriteGives, "Modification"];
+    emitDateBeforeTheCheck = FileDate[emitFileThatIsWhatEmitWrites, "Modification"];
+    SetCheckOnly[True];
+    emitCheck = emitPrintedAndReturned[Emit[emitFileThatIsWhatEmitWrites, emitCheckLines, GetConfiguration[]]];
+    emitDateWasKept = FileDate[emitFileThatIsWhatEmitWrites, "Modification"] === emitDateBeforeTheCheck;
+    DeleteFile[emitFileThatIsWhatEmitWrites];
+    {emitCheck, emitDateWasKept},
+    {
+      <|"Printed" -> {emitFileThatIsWhatEmitWrites <> "  same"}, "Returned" -> emitFileThatIsWhatEmitWrites|>,
+      True
+    },
+    TestID -> "Emit-CheckOnly-Same"
+  ]
+];
+
+emitFileWithSecondLineChanged = FileNameJoin[{$TemporaryDirectory, "test_emit_check_differs.hxx"}];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a file whose second line is not the one Emit writes, a check stops the run, prints no row and leaves the file with the line it had *)
+    ResetContext[];
+    SetHeaderGuard[False];
+    SetPrintDate[False];
+    Emit[emitFileWithSecondLineChanged, emitCheckLinesWithSecondChanged, GetConfiguration[]];
+    emitTextBeforeTheCheck = ReadString[emitFileWithSecondLineChanged];
+    SetFileDate[emitFileWithSecondLineChanged, emitDateNoWriteGives, "Modification"];
+    emitDateBeforeTheCheck = FileDate[emitFileWithSecondLineChanged, "Modification"];
+    SetCheckOnly[True];
+    emitCheck = emitPrintedAndReturned[Emit[emitFileWithSecondLineChanged, emitCheckLines, GetConfiguration[]]];
+    emitFileWasLeftAlone =
+      ReadString[emitFileWithSecondLineChanged] === emitTextBeforeTheCheck &&
+      FileDate[emitFileWithSecondLineChanged, "Modification"] === emitDateBeforeTheCheck;
+    DeleteFile[emitFileWithSecondLineChanged];
+    {emitCheck, StringContainsQ[emitTextBeforeTheCheck, "// changed"], emitFileWasLeftAlone},
+    {<|"Printed" -> {}, "Returned" -> "Stopped"|>, True, True},
+    {Emit::EDiffers},
+    TestID -> "Emit-CheckOnly-Differs"
+  ]
+];
+
+emitFileThatIsNotThere = FileNameJoin[{$TemporaryDirectory, "test_emit_check_nofile.hxx"}];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given no file where Emit would write, a check stops the run, prints no row and makes no file *)
+    ResetContext[];
+    SetHeaderGuard[False];
+    SetPrintDate[False];
+    (* a run that failed here left the file, and then there is one *)
+    If[FileExistsQ[emitFileThatIsNotThere], DeleteFile[emitFileThatIsNotThere]];
+    SetCheckOnly[True];
+    emitCheck = emitPrintedAndReturned[Emit[emitFileThatIsNotThere, emitCheckLines, GetConfiguration[]]];
+    {emitCheck, FileExistsQ[emitFileThatIsNotThere]},
+    {<|"Printed" -> {}, "Returned" -> "Stopped"|>, False},
+    {Emit::EDiffers},
+    TestID -> "Emit-CheckOnly-NoFile"
+  ]
+];
+
+(* The line the message of a file that differs names: the texts are what a write gives and what the file holds *)
+emitFirstLineCases = {
+  <|"Case" -> "the second line of three is changed", "Written" -> "a\nb\nc\n", "Found" -> "a\nX\nc\n", "FirstLineThatDiffers" -> 2|>,
+  <|"Case" -> "a line is put before the first", "Written" -> "a\nb\n", "Found" -> "X\na\nb\n", "FirstLineThatDiffers" -> 1|>,
+  <|"Case" -> "a line is added after the last of two", "Written" -> "a\nb\n", "Found" -> "a\nb\nX\n", "FirstLineThatDiffers" -> 3|>,
+  <|"Case" -> "the last line of three is missing", "Written" -> "a\nb\nc\n", "Found" -> "a\nb\n", "FirstLineThatDiffers" -> 3|>,
+  <|"Case" -> "the newline that ends the second and last line is missing", "Written" -> "a\nb\n", "Found" -> "a\nb", "FirstLineThatDiffers" -> 3|>
+};
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given two texts that differ, the line named is the first at which they do, and the line after the last they share where one is the start of the other *)
+    Association[(#["Case"] -> Generato`Emit`Private`FirstLineThatDiffers[#["Written"], #["Found"]])& /@ emitFirstLineCases],
+    Association[(#["Case"] -> #["FirstLineThatDiffers"])& /@ emitFirstLineCases],
+    TestID -> "Emit-CheckOnly-FirstLineThatDiffers"
+  ]
+];
+
+emitFileWithALineNotInASCII = FileNameJoin[{$TemporaryDirectory, "test_emit_check_bytes.hxx"}];
+
+(* A stream spells a character that is not ASCII out, so the file Emit writes for this line does not hold the character *)
+emitLineNotInASCII = "// \[Alpha]";
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a file Emit wrote for a line that is not ASCII, a check says same: the file is held to the bytes a write gives, not to the characters of the text *)
+    ResetContext[];
+    SetHeaderGuard[False];
+    SetPrintDate[False];
+    Emit[emitFileWithALineNotInASCII, {emitLineNotInASCII}, GetConfiguration[]];
+    emitFileHoldsTheCharacter = StringContainsQ[ByteArrayToString[ReadByteArray[emitFileWithALineNotInASCII], "UTF-8"], emitLineNotInASCII];
+    SetCheckOnly[True];
+    emitCheck = emitPrintedAndReturned[Emit[emitFileWithALineNotInASCII, {emitLineNotInASCII}, GetConfiguration[]]];
+    DeleteFile[emitFileWithALineNotInASCII];
+    {emitFileHoldsTheCharacter, emitCheck},
+    {
+      False,
+      <|"Printed" -> {emitFileWithALineNotInASCII <> "  same"}, "Returned" -> emitFileWithALineNotInASCII|>
+    },
+    TestID -> "Emit-CheckOnly-HoldsTheFileToTheBytesOfAWrite"
   ]
 ];
 

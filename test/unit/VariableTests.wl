@@ -2,8 +2,8 @@
 
 (* VariableTests.wl *)
 (* Unit tests for Generato`Variable`: a var spec becomes a variable record and an xAct tensor *)
-(* Tests: ParseVar, DefineTensor, DefTensors, DeclaredVariable, RecordBinding, the relations DerivativeOf and TimeDerivativeOf, with the shape a relation gives the variable that declares it, *)
-(* and the manifold and the chart of the declarations *)
+(* Tests: ParseVar, DefineTensor, DefTensors, DeclaredVariable, RecordBinding, the relations DerivativeOf, TimeDerivativeOf, DissipationOf and SumOf, with the shape a relation gives the variable that declares it, *)
+(* RelatedVariables, and the manifold and the chart of the declarations *)
 (* The store of the records lasts as long as the kernel, like the xAct tensors, so each test uses heads of its own *)
 
 If[Environment["QUIET"] =!= "1", Print["Loading VariableTests.wl..."]];
@@ -722,6 +722,250 @@ AppendTo[$AllTests,
     {$Failed, False},
     {ParseVar::EDerivativeOf},
     TestID -> "Relation-DerivativeOf-Order3-Stops"
+  ]
+];
+
+(* ========================================= *)
+(* Test: DissipationOf, the dissipation of a field *)
+(* ========================================= *)
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* DissipationOf names the field a dissipation is of; the relation is a rule like the print name, and its order is 0 *)
+    ParseVar[{varRelDissSym[-i, -j], Symmetric[{-i, -j}], DissipationOf -> varRelSym, PrintAs -> "diss"}],
+    <|"Head" -> varRelDissSym, "Name" -> "varRelDissSym", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "diss",
+      "Relation" -> "DissipationOf", "Base" -> varRelSym, "Order" -> 0|>,
+    TestID -> "ParseVar-DissipationOf-Record"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a dissipation has the shape of its field: a spec that leaves the symmetry out gets the one of the field, *)
+    (* and xAct has it. A dissipation of a scalar and of a vector has none *)
+    DefTensors[
+      {varDissOfScalar[], DissipationOf -> varRelScalar},
+      {varDissOfVec[i], DissipationOf -> varRelVec},
+      {varDissOfSym[-l, -m], DissipationOf -> varRelSym}
+    ];
+    {
+      Lookup[DeclaredVariable[#], {"Relation", "Base", "Order", "Pairs"}]& /@ {varDissOfScalar, varDissOfVec, varDissOfSym},
+      varDissOfSym[-j, -i] // ToCanonical
+    },
+    {
+      {
+        {"DissipationOf", varRelScalar, 0, {}},
+        {"DissipationOf", varRelVec, 0, {}},
+        {"DissipationOf", varRelSym, 0, {{1, 2, 1}}}
+      },
+      varDissOfSym[-i, -j]
+    },
+    TestID -> "Relation-DissipationOf-GivesTheShapeOfItsField"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a dissipation has the slots of its field: a lower and a higher rank do not fit, and the var that fails is not declared *)
+    {
+      Catch[DefTensors[{varDissLower[i], DissipationOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varDissHigher[-k, i], DissipationOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      xTensorQ /@ {varDissLower, varDissHigher}
+    },
+    {$Failed, $Failed, {False, False}},
+    {ParseVar::EDissipationOf, ParseVar::EDissipationOf},
+    TestID -> "Relation-DissipationOf-OtherRank-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the message names the dissipation, its field and the number of indices of each *)
+    Cases[
+      EvaluationData[Catch[DefTensors[{varDissLowerAgain[i], DissipationOf -> varRelSym}], GeneratoFailure]]["MessagesExpressions"],
+      Hold[Message[name_, arguments___]] :> ToString[StringForm[name, arguments]]
+    ],
+    {"varDissLowerAgain declares DissipationOf -> varRelSym, but varDissLowerAgain has 1 indices and varRelSym has 2. A dissipation has as many indices as the field it is the dissipation of."},
+    {ParseVar::EDissipationOf},
+    TestID -> "Relation-DissipationOf-OtherRank-MessageText"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the field must be declared already, the slots must be up or down as its are, and no other symmetry is stated *)
+    {
+      Catch[DefTensors[{varDissNever[i], DissipationOf -> varRelNever}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varDissDown[-i], DissipationOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varDissAnti[-i, -j], Antisymmetric[{-i, -j}], DissipationOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      xTensorQ /@ {varDissNever, varDissDown, varDissAnti}
+    },
+    {$Failed, $Failed, $Failed, {False, False, False}},
+    {ParseVar::EBase, ParseVar::ESlots, ParseVar::ESymmetry},
+    TestID -> "Relation-DissipationOf-OtherShape-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a var declares one relation: a dissipation is not a derivative too *)
+    Catch[
+      ParseVar[{varRelDissBoth[-i, -j], DissipationOf -> varRelSym, TimeDerivativeOf -> varRelSym}];
+      "NoThrow",
+      GeneratoFailure
+    ],
+    $Failed,
+    {ParseVar::EShape},
+    TestID -> "ParseVar-DissipationOfAndAnotherRelation-Stops"
+  ]
+];
+
+(* ========================================= *)
+(* Test: SumOf, the temporary a variable is summed in *)
+(* ========================================= *)
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* SumOf names the variable that is summed in the temporary; the relation is a rule like the print name, and its order is 0 *)
+    ParseVar[{varRelSumSym[-i, -j], Symmetric[{-i, -j}], SumOf -> varRelSym, PrintAs -> "sum"}],
+    <|"Head" -> varRelSumSym, "Name" -> "varRelSumSym", "Slots" -> {-i, -j}, "Spatial" -> {True, True}, "Pairs" -> {{1, 2, 1}}, "PrintAs" -> "sum",
+      "Relation" -> "SumOf", "Base" -> varRelSym, "Order" -> 0|>,
+    TestID -> "ParseVar-SumOf-Record"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a sum has the shape of the variable that is summed in it: a spec that leaves the symmetry out gets the one of *)
+    (* that variable, and xAct has it. A sum of a scalar and of a vector has none *)
+    DefTensors[
+      {varSumOfScalar[], SumOf -> varRelScalar},
+      {varSumOfVec[i], SumOf -> varRelVec},
+      {varSumOfSym[-l, -m], SumOf -> varRelSym}
+    ];
+    {
+      Lookup[DeclaredVariable[#], {"Relation", "Base", "Order", "Pairs"}]& /@ {varSumOfScalar, varSumOfVec, varSumOfSym},
+      varSumOfSym[-j, -i] // ToCanonical
+    },
+    {
+      {
+        {"SumOf", varRelScalar, 0, {}},
+        {"SumOf", varRelVec, 0, {}},
+        {"SumOf", varRelSym, 0, {{1, 2, 1}}}
+      },
+      varSumOfSym[-i, -j]
+    },
+    TestID -> "Relation-SumOf-GivesTheShapeOfTheVariableSummedInIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the message of a sum of another rank names the sum, the variable summed in it and the number of indices of each, *)
+    (* and the var that fails is not declared *)
+    {
+      Cases[
+        EvaluationData[Catch[DefTensors[{varSumLower[i], SumOf -> varRelSym}], GeneratoFailure]]["MessagesExpressions"],
+        Hold[Message[name_, arguments___]] :> ToString[StringForm[name, arguments]]
+      ],
+      xTensorQ[varSumLower]
+    },
+    {
+      {"varSumLower declares SumOf -> varRelSym, but varSumLower has 1 indices and varRelSym has 2. A sum has as many indices as the variable that is summed in it."},
+      False
+    },
+    {ParseVar::ESumOf},
+    TestID -> "Relation-SumOf-OtherRank-StopsWithMessageText"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the variable summed in it must be declared already, the slots must be up or down as its are, no other symmetry *)
+    (* is stated, and a var declares one relation: a sum is not a dissipation too *)
+    {
+      Catch[DefTensors[{varSumNever[i], SumOf -> varRelNever}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varSumDown[-i], SumOf -> varRelVec}]; "NoThrow", GeneratoFailure],
+      Catch[DefTensors[{varSumAnti[-i, -j], Antisymmetric[{-i, -j}], SumOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      Catch[ParseVar[{varSumBoth[-i, -j], SumOf -> varRelSym, DissipationOf -> varRelSym}]; "NoThrow", GeneratoFailure],
+      xTensorQ /@ {varSumNever, varSumDown, varSumAnti}
+    },
+    {$Failed, $Failed, $Failed, $Failed, {False, False, False}},
+    {ParseVar::EBase, ParseVar::ESlots, ParseVar::ESymmetry, ParseVar::EShape},
+    TestID -> "Relation-SumOf-OtherShape-Stops"
+  ]
+];
+
+(* ========================================= *)
+(* Test: RelatedVariables, the bound variables that declare a relation to a head *)
+(* ========================================= *)
+
+(* A field with its first and second derivatives and its dissipation, and a second field with a derivative of its own. *)
+(* They are bound in an order that is not the one their loads stand in: the second derivative first. One more *)
+(* derivative of the field is declared and not bound *)
+GridValues[{varFieldU[i]}, {varFieldOther[i]}];
+
+TempTensors[
+  {varFieldDDU[-k, -l, i], DerivativeOf -> varFieldU},
+  {varFieldDOther[-k, i], DerivativeOf -> varFieldOther},
+  {varFieldDissU[i], DissipationOf -> varFieldU},
+  {varFieldDU[-k, i], DerivativeOf -> varFieldU}
+];
+
+DefTensors[{varFieldDUNotBound[-k, i], DerivativeOf -> varFieldU}];
+
+(* A time derivative with the temporary it is summed in, bound, and a second temporary that declares the same and is not bound *)
+GridTensors[{varFieldDtU[i]}];
+
+TempTensors[{varFieldSumDtU[i], SumOf -> varFieldDtU}];
+
+DefTensors[{varFieldSumDtUNotBound[i], SumOf -> varFieldDtU}];
+
+varFieldHeads[records_List] := #["Head"]& /@ records;
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the derivatives of a head are those bound variables that declare DerivativeOf -> head, in the order they were bound: *)
+    (* not the derivative of another field, not the dissipation, and not a derivative that is declared and not bound *)
+    varFieldHeads[RelatedVariables[varFieldU, "DerivativeOf"]],
+    {varFieldDDU, varFieldDU},
+    TestID -> "RelatedVariables-GivenDerivativesBoundSecondOrderFirst-InTheOrderOfBinding"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* each relation is asked on its own, of each head *)
+    {
+      varFieldHeads[RelatedVariables[varFieldU, "DissipationOf"]],
+      varFieldHeads[RelatedVariables[varFieldOther, "DerivativeOf"]],
+      varFieldHeads[RelatedVariables[varFieldOther, "DissipationOf"]],
+      varFieldHeads[RelatedVariables[varFieldU, "TimeDerivativeOf"]]
+    },
+    {{varFieldDissU}, {varFieldDOther}, {}, {}},
+    TestID -> "RelatedVariables-GivenARelationAndAHead-OnlyTheVariablesThatDeclareIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what is returned is the record, whole, as DeclaredVariable gives it *)
+    RelatedVariables[varFieldU, "DissipationOf"] === {DeclaredVariable[varFieldDissU]},
+    True,
+    TestID -> "RelatedVariables-GivesTheRecords"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the temporary a head is summed in is the bound variable that declares SumOf -> head: not one that is declared and *)
+    (* not bound, and a head nothing is summed in has none *)
+    {
+      varFieldHeads[RelatedVariables[varFieldDtU, "SumOf"]],
+      varFieldHeads[RelatedVariables[varFieldU, "SumOf"]]
+    },
+    {{varFieldSumDtU}, {}},
+    TestID -> "RelatedVariables-GivenSumOf-TheBoundTemporaryTheHeadIsSummedIn"
   ]
 ];
 

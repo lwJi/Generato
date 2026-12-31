@@ -408,6 +408,141 @@ RunFailingCases[] := Module[{backend, testName, ext, problems},
   ];
 ];
 
+(* ========================================= *)
+(* PHASE 2c: Generato --check *)
+(* ========================================= *)
+
+(*
+  The wrapper is run with --check on test.wl of CarpetXGPU, which writes
+  test.hxx, once for each row. "Before" is the file the check finds, and
+  "Printed" is every line the run prints that is not empty, in order: a
+  check is quiet, so the rows and the messages are all of it. Whatever the
+  check finds, it leaves: after the run the file is there or not as before,
+  with the bytes and the date it had.
+*)
+$CheckBackend = "CarpetXGPU";
+$CheckScript = "test.wl";
+$CheckOutput = "test.hxx";
+
+(* The line the second run finds after the last line of test.hxx *)
+$LineTheScriptDoesNotGenerate = "// a line test.wl does not generate";
+
+(* test.hxx is 79 lines, as its golden file is, so a line appended to it is line 80 *)
+$NumberOfTheAppendedLine = 80;
+
+(* A date no run gives a file: a file that still has it was not written again *)
+$DateNoRunGives = {2000, 1, 1, 0, 0, 0};
+
+$CheckRuns = {
+  <|
+    "Run" -> "same",
+    "Before" -> "the file as test.wl writes it",
+    "ExitCode" -> 0,
+    "Printed" -> {"test.hxx  same"}
+  |>,
+  <|
+    "Run" -> "differs",
+    "Before" -> "the file as test.wl writes it, and one line appended",
+    "ExitCode" -> 1,
+    "Printed" -> {
+      "Emit::EDiffers: test.hxx is not what its script generates: line " <> ToString[$NumberOfTheAppendedLine] <> " differs. Nothing was written.",
+      "Error: Failed to process 'test.wl'.",
+      "Generato: 1 of 1 script failed the check.",
+      "  failed: test.wl"
+    }
+  |>,
+  <|
+    "Run" -> "no file",
+    "Before" -> "no file",
+    "ExitCode" -> 1,
+    "Printed" -> {
+      "Emit::EDiffers: test.hxx is not what its script generates: there is no file. Nothing was written.",
+      "Error: Failed to process 'test.wl'.",
+      "Generato: 1 of 1 script failed the check.",
+      "  failed: test.wl"
+    }
+  |>
+};
+
+(* Run returns the status as the shell's wait gives it, with the exit code of the command in its high byte *)
+ExitCodeOf[status_Integer] := Quotient[status, 256];
+
+(* Puts at the output path what the row says the check finds; returns False if test.wl did not write its file *)
+ArrangeBeforeTheCheck[before_String, testDir_String, outputFile_String] := Module[{stream},
+  If[FileExistsQ[outputFile], DeleteFile[outputFile]];
+  If[before === "no file", Return[True]];
+  If[Run["cd " <> testDir <> " && QUIET=1 \"$GENERATO/Generato\" " <> $CheckScript <> " > /dev/null 2>&1"] != 0 || !FileExistsQ[outputFile],
+    Return[False]
+  ];
+  If[before === "the file as test.wl writes it, and one line appended",
+    stream = OpenAppend[outputFile];
+    WriteString[stream, $LineTheScriptDoesNotGenerate <> "\n"];
+    Close[stream]
+  ];
+  SetFileDate[outputFile, $DateNoRunGives, "Modification"];
+  True
+];
+
+(* Run one row and return what is wrong with it; {} means it passed *)
+RunCheckRun[run_Association] := Module[
+  {testDir, outputFile, logFile, bytesBefore, dateBefore, status, printed, problems},
+  testDir = FileNameJoin[{$TestDir, "regression", $CheckBackend}];
+  outputFile = FileNameJoin[{testDir, $CheckOutput}];
+  logFile = FileNameJoin[{$TemporaryDirectory, "generato_check_" <> StringReplace[run["Run"], " " -> "_"] <> ".log"}];
+
+  If[!ArrangeBeforeTheCheck[run["Before"], testDir, outputFile],
+    Return[{$CheckScript <> " did not write " <> $CheckOutput <> ", so there was no file to check"}]
+  ];
+  bytesBefore = If[FileExistsQ[outputFile], ReadByteArray[outputFile], None];
+  dateBefore = If[FileExistsQ[outputFile], FileDate[outputFile, "Modification"], None];
+
+  (* QUIET is not set here: --check sets it *)
+  status = Run["cd " <> testDir <> " && env -u QUIET \"$GENERATO/Generato\" --check " <> $CheckScript <> " > \"" <> logFile <> "\" 2>&1"];
+  printed = If[FileExistsQ[logFile], DeleteCases[TrimmedLines[ReadString[logFile] /. EndOfFile -> ""], ""], {}];
+  Quiet[DeleteFile[logFile], DeleteFile::fdnfnd];
+
+  problems = {};
+  If[ExitCodeOf[status] =!= run["ExitCode"],
+    AppendTo[problems, "the wrapper exited " <> ToString[ExitCodeOf[status]] <> ", not " <> ToString[run["ExitCode"]]]
+  ];
+  If[printed =!= run["Printed"],
+    AppendTo[problems, "printed: " <> ToString[printed, InputForm]];
+    AppendTo[problems, "     not: " <> ToString[run["Printed"], InputForm]]
+  ];
+  Which[
+    bytesBefore === None && FileExistsQ[outputFile],
+      AppendTo[problems, "a file was made at " <> $CheckOutput]
+    ,
+    bytesBefore =!= None && !FileExistsQ[outputFile],
+      AppendTo[problems, $CheckOutput <> " was removed"]
+    ,
+    bytesBefore =!= None && ReadByteArray[outputFile] =!= bytesBefore,
+      AppendTo[problems, "the bytes of " <> $CheckOutput <> " changed"]
+    ,
+    bytesBefore =!= None && FileDate[outputFile, "Modification"] =!= dateBefore,
+      AppendTo[problems, $CheckOutput <> " was written again"]
+  ];
+  If[FileExistsQ[outputFile], DeleteFile[outputFile]];
+  problems
+];
+
+RunCheckRuns[] := Module[{problems},
+  PrintSection["Regression Tests (Generato --check)"];
+  QuietPrint[""];
+  Do[
+    QuietPrint["  ", $TagRun, " --check ", $CheckBackend, "/", $CheckScript, ", ", run["Before"]];
+    problems = RunCheckRun[run];
+    If[Length[problems] == 0,
+      QuietPrint["  ", $TagPass, " --check ", $CheckBackend, "/", $CheckScript, ": ", run["Run"]],
+      $PhaseSuccess = False;
+      (* Always print what is wrong, even in quiet mode *)
+      Print["  ", $TagFail, " --check ", $CheckBackend, "/", $CheckScript, ": ", run["Run"]];
+      Do[Print["         ", problem], {problem, problems}]
+    ],
+    {run, $CheckRuns}
+  ];
+];
+
 (* Run the test phases or generate golden files *)
 If[$GenerateMode,
   (* Generate mode: update golden files *)
@@ -417,7 +552,7 @@ If[$GenerateMode,
   $UnitTestsSuccess = RunPhase["unit", RunUnitTests[]];
   $RegressionTestsSuccess = If[$UnitOnlyMode,
     True,
-    RunPhase["regression", RunRegressionTests[]; RunFailingCases[]]
+    RunPhase["regression", RunRegressionTests[]; RunFailingCases[]; RunCheckRuns[]]
   ];
 
   (* Print final result box *)

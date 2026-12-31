@@ -3,7 +3,11 @@
 (* ProgramTests.wl *)
 (* Unit tests for Generato`Program module: a node is inert, Generate checks every node before anything is computed *)
 (* and reports every problem with its position, and a program that passes is lowered, rendered and written once *)
-(* A node is about a varlist or about one component, and a binding takes the variables a module declared *)
+(* A node is about a varlist, whose variables it may name by their heads, or about one component, and a binding takes the variables a module declared *)
+(* What the statements keep across the barriers of a backend is held to what the Generate call states *)
+(* A Field node stands for the loads of one component of a field and of what declares a relation to it, with the modes the backend names *)
+(* A Contribution node stores one part of an equation that is set in parts: its place among the stages of the equation says what it assigns to and how, *)
+(* and a program that does not store each part of each component once, in the order of the stages, is not generated *)
 (* A name of the surface a script had before, when its main content was held and printed, stops the run *)
 (* The store of the records lasts as long as the kernel, like the xAct tensors, so each test uses heads of its own *)
 
@@ -162,6 +166,46 @@ SetEQN[progTestRD[], 1/2 progTestConst (progTestS[] - 1/6 progTestConst ^ 2) + 1
 
 SetEQN[progTestRE[], -1/2 progTestS[] + progTestConst ^ (1/3)];
 
+(*
+  Fields for what a program keeps across a barrier, bound as grid values: the scalars F and G and the vector V. A
+  temporary has an equation that reads the fields its name says
+*)
+progTestFieldVarlist = GridValues[{progTestFieldF[]}, {progTestFieldG[]}, {progTestFieldV[i]}];
+
+progTestReadsVarlist = TempTensors[{progTestReadsF[]}, {progTestReadsG[]}, {progTestReadsFAndG[]}];
+
+SetEQN[progTestReadsF[], 2 progTestFieldF[]];
+
+SetEQN[progTestReadsG[], 2 progTestFieldG[]];
+
+SetEQN[progTestReadsFAndG[], progTestFieldF[] progTestFieldG[]];
+
+(*
+  Fields for the Field node, bound as grid values, with what is read from their stencils, bound as temporaries:
+  - a vector with a first and a second derivative and a dissipation. The second derivative is bound before the
+    first, and the dissipation before both, which is not the order their loads stand in
+  - a scalar with a first derivative and a dissipation, and no second derivative
+  - a scalar nothing declares a relation to
+  - a symmetric field with a first derivative, whose component 21 is not an independent one
+*)
+progTestFieldNodeVarlist =
+  GridValues[
+    {progTestVectorField[i]},
+    {progTestScalarField[]},
+    {progTestBareField[]},
+    {progTestSymmetricField[-i, -j], Symmetric[{-i, -j}]}
+  ];
+
+progTestFromStencilsVarlist =
+  TempTensors[
+    {progTestDissVectorField[i], DissipationOf -> progTestVectorField},
+    {progTestDDVectorField[-k, -l, i], DerivativeOf -> progTestVectorField},
+    {progTestDVectorField[-k, i], DerivativeOf -> progTestVectorField},
+    {progTestDScalarField[-k], DerivativeOf -> progTestScalarField},
+    {progTestDissScalarField[], DissipationOf -> progTestScalarField},
+    {progTestDSymmetricField[-k, -i, -j], DerivativeOf -> progTestSymmetricField}
+  ];
+
 SetEQN[progTestV[i_], progTestS[] progTestU[i]];
 
 SetEQN[progTestR[i_], progTestV[i]];
@@ -202,13 +246,65 @@ DefineBackend["progTestKeepDt", <|
 (* A backend that states nothing: it has the stores of the defaults and no load *)
 DefineBackend["progTestPlain", <||>];
 
-(* A backend that loads the value storages too: the pointer of a component, and its value *)
+(* A backend that loads the value storages too: the pointer of a component, and its value, which the table says brings the value into scope *)
 DefineBackend["progTestValue", <|
   "Extends" -> "progTestKeep",
   "Load" -> <|
-    "In" -> <|"GridValue" -> progTestKeepAs["value"], "TileValue" -> progTestKeepAs["value"]|>,
+    "In" -> <|"GridValue" -> LoadsValue[progTestKeepAs["value"]], "TileValue" -> LoadsValue[progTestKeepAs["value"]]|>,
     "Pointer" -> <|"GridValue" -> progTestKeepAs["pointer"], "TileValue" -> progTestKeepAs["pointer"]|>
   |>
+|>];
+
+(*
+  A backend with a second load of a value under a mode of its own, "ValueAgain", marked like the first, and one
+  that states its own formatter for "In" on a grid value and leaves the mark out
+*)
+DefineBackend["progTestValueAgain", <|
+  "Extends" -> "progTestValue",
+  "Load" -> <|"ValueAgain" -> <|"GridValue" -> LoadsValue[progTestKeepAs["again"]]|>|>
+|>];
+
+DefineBackend["progTestValueNoMark", <|
+  "Extends" -> "progTestValue",
+  "Load" -> <|"In" -> <|"GridValue" -> progTestKeepAs["unmarked"]|>|>
+|>];
+
+(*
+  A backend with a load that ends with a barrier, "Stencils", which the table says with the mark Barrier. It has
+  the two value loads of progTestValueAgain, "In" and "ValueAgain". The one after it has the barrier too, and the
+  "In" of progTestValueNoMark, which is not marked for a grid value
+*)
+DefineBackend["progTestBarrier", <|
+  "Extends" -> "progTestValueAgain",
+  "Load" -> <|"Stencils" -> <|"GridValue" -> Barrier[progTestKeepAs["stencils"]]|>|>
+|>];
+
+DefineBackend["progTestBarrierWithoutAValueLoad", <|
+  "Extends" -> "progTestValueNoMark",
+  "Load" -> <|"Stencils" -> <|"GridValue" -> Barrier[progTestKeepAs["stencils"]]|>|>
+|>];
+
+(*
+  A backend that states the loads of a field: the stencils of a component under "StencilsFirst" or, with the
+  second derivatives, "StencilsSecond", a derivative under "FromStencils" and the dissipation under "Dissipation".
+  The one after it has the same loads and does not state "Field"
+*)
+progTestFieldLoads = <|
+  "StencilsFirst" -> <|"GridValue" -> progTestKeepAs["stencils"]|>,
+  "StencilsSecond" -> <|"GridValue" -> progTestKeepAs["stencils"]|>,
+  "FromStencils" -> <|"Temp" -> Requires["DerivativeOf", progTestKeepAs["derivative"]]|>,
+  "Dissipation" -> <|"Temp" -> Requires["DissipationOf", progTestKeepAs["dissipation"]]|>
+|>;
+
+DefineBackend["progTestField", <|
+  "Extends" -> "progTestValue",
+  "Load" -> progTestFieldLoads,
+  "Field" -> <|"Stencils" -> {"StencilsFirst", "StencilsSecond"}, "Derivative" -> "FromStencils", "Dissipation" -> "Dissipation"|>
+|>];
+
+DefineBackend["progTestFieldLoadsWithoutField", <|
+  "Extends" -> "progTestValue",
+  "Load" -> progTestFieldLoads
 |>];
 
 progTestFile = FileNameJoin[{$TemporaryDirectory, "generato_program_test.hxx"}];
@@ -217,14 +313,15 @@ progTestFile = FileNameJoin[{$TemporaryDirectory, "generato_program_test.hxx"}];
   progTestGenerate - hands a program to Generate, to be written through a
   backend to a file of the tests. It returns the lines of the file between
   its header and its footer, or $Failed if the run stopped; the file is
-  gone after either.
+  gone after either. What follows the program is handed on as it is: the
+  options of Generate.
 *)
-progTestGenerate[backend_String, program_] :=
+progTestGenerate[backend_String, program_, options___] :=
   Module[{result, lines},
     progTestStatements = {};
     If[FileExistsQ[progTestFile], DeleteFile[progTestFile]];
     SetHeaderGuard[False];
-    result = Catch[Generate[backend, progTestFile, program], GeneratoFailure];
+    result = Catch[Generate[backend, progTestFile, program, options], GeneratoFailure];
     If[result === $Failed,
       $Failed
       ,
@@ -237,6 +334,12 @@ progTestGenerate[backend_String, program_] :=
 (* The problems the check finds in a program, as {tag, position, arguments...}, without a message *)
 progTestProblems[backend_String, program_List] :=
   Join @@ MapIndexed[Generato`Program`Private`NodeProblems[ResolveBackend[backend], #1, First[#2]]&, Flatten[program]];
+
+(* The same for a program with Field nodes: the nodes are those Generate binds, with the loads of each Field node in its place *)
+progTestProblemsWithFieldsExpanded[backend_String, program_List] :=
+  With[{table = ResolveBackend[backend]},
+    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, Generato`Program`Private`ExpandNodes[table, program]]
+  ];
 
 (* ========================================= *)
 (* Test: a node is inert *)
@@ -799,6 +902,141 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
+(* Test: a node names a variable by its head *)
+(* ========================================= *)
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a list of heads in an order that is not the one their variables were bound in, *)
+    (* the statements are those of the variables in the order the node names them *)
+    ResetContext[];
+    Module[{headsVectorBeforeScalar = {progTestU, progTestS}},
+      progTestGenerate["progTestKeep", {Load[headsVectorBeforeScalar, "In"]}]
+    ],
+    {"grid In progTestU1", "grid In progTestU2", "grid In progTestU3", "grid In progTestS"},
+    TestID -> "Generate-Head-GivenAListOfHeads-StatementsInTheOrderTheNodeNamesThem"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given the heads of the variables of a varlist, in its order, the statements are the ones *)
+    (* the varlist gives: a head and a var spec name the same record *)
+    ResetContext[];
+    Module[{headsOfTheGridVarlist = {progTestS, progTestU}, statementsOfTheHeads, statementsOfTheVarlist},
+      progTestGenerate["progTestKeep", {Load[headsOfTheGridVarlist, "In"]}];
+      statementsOfTheHeads = progTestStatements;
+      progTestGenerate["progTestKeep", {Load[progTestGridVarlist, "In"]}];
+      statementsOfTheVarlist = progTestStatements;
+      {Length[statementsOfTheHeads], statementsOfTheHeads === statementsOfTheVarlist}
+    ],
+    {4, True},
+    TestID -> "Generate-Head-GivenTheHeadsOfAVarlist-TheStatementsOfTheVarlist"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given one head that is not in a list, a Load and a Store are each the node of that variable *)
+    ResetContext[];
+    progTestGenerate["progTestKeep", {Load[progTestU, "In"], Store[progTestV, "Temp"]}],
+    {
+      "grid In progTestU1", "grid In progTestU2", "grid In progTestU3",
+      "store Temp progTestV1", "store Temp progTestV2", "store Temp progTestV3"
+    },
+    TestID -> "Generate-Head-GivenOneHeadNotInAList-TheStatementsOfThatVariable"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Store of a head with a suffix name, the right-hand sides are those of the equation set under it: *)
+    (* a node by head takes the options of its kind *)
+    ResetContext[];
+    progTestGenerate["progTestKeep", {Store[progTestR, "Out", SuffixName -> "alt"]}];
+    {#["Component", "Name"], ToString[#["RHS"], InputForm]}& /@ progTestStatements,
+    {
+      {"progTestR1", "2*progTestV1"},
+      {"progTestR2", "2*progTestV2"},
+      {"progTestR3", "2*progTestV3"}
+    },
+    TestID -> "Generate-Head-GivenAStoreOfAHeadWithASuffixName-TheEquationSetUnderIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a list that mixes heads with a var spec, each element names its variable, *)
+    (* and each variable is loaded through the formatter of its own storage *)
+    ResetContext[];
+    Module[{varSpecOfTheTileVector = {progTestT[i]}},
+      progTestGenerate["progTestKeep", {Load[{progTestU, varSpecOfTheTileVector, progTestS}, "In"]}]
+    ],
+    {
+      "grid In progTestU1", "grid In progTestU2", "grid In progTestU3",
+      "tile In progTestT1", "tile In progTestT2", "tile In progTestT3",
+      "grid In progTestS"
+    },
+    TestID -> "Generate-Head-GivenHeadsMixedWithAVarSpec-EachElementNamesItsVariable"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a head that is declared and not bound, and a head nothing declared, each is a variable *)
+    (* that is not bound, reported with the position of its node; a bound head beside one is no problem *)
+    progTestProblems["progTestKeep",
+      {
+        Load[progTestD, "In"],
+        Load[{progTestU, progTestNotDeclared}, "In"],
+        Store[progTestNotDeclared, "Temp"]
+      }
+    ],
+    {
+      {"EUnbound", 1, progTestD},
+      {"EUnbound", 2, progTestNotDeclared},
+      {"EUnbound", 3, progTestNotDeclared}
+    },
+    TestID -> "Check-Head-GivenAHeadThatIsNotBound-EUnboundWithThePositionOfItsNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a program with a head that is not bound, the run stops at the check and nothing is written *)
+    ResetContext[];
+    {
+      progTestGenerate["progTestKeep", {Load[progTestU, "In"], Load[{progTestS, progTestNotDeclared}, "In"]}],
+      progTestStatements,
+      FileExistsQ[progTestFile]
+    },
+    {$Failed, {}, False},
+    {Generate::EUnbound, Generate::EProblems},
+    TestID -> "Generate-Head-GivenAHeadThatIsNotBound-StopsAndWritesNothing"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a head, its variable is checked like a variable of a varlist: the storage the mode is for, *)
+    (* the relation a formatter reads and the equation of a Store *)
+    progTestProblems["progTestKeep",
+      {
+        Load[progTestV, "In"],
+        Load[{progTestDS, progTestP}, "Derivs"],
+        Store[progTestS, "Out"]
+      }
+    ],
+    {
+      {"EStorage", 1, "progTestKeep", "Load", "In", progTestV, "Temp", "The mode is for \"Grid\", \"Tile\" storage."},
+      {"ERelation", 2, progTestP, "DerivativeOf", "Load", "Derivs", "progTestKeep"},
+      {"EEquation", 3, progTestS, ""}
+    },
+    TestID -> "Check-Head-GivenAHead-ItsVariableIsCheckedLikeOneOfAVarlist"
+  ]
+];
+
+(* ========================================= *)
 (* Test: the variables a module declared *)
 (* ========================================= *)
 
@@ -912,8 +1150,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a Load node of the script with the mode "In" loads where it stands: the component is in scope after it, *)
-    (* and no second load is placed. One component given alone is loaded alone *)
+    (* a Load node of the script with the mode "In", which the table marks with LoadsValue, loads where it *)
+    (* stands: the component is in scope after it, and no second load is placed. One component given alone *)
+    (* is loaded alone *)
     ResetContext[];
     progTestGenerate["progTestValue",
       {
@@ -934,6 +1173,47 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* given a load the table marks with LoadsValue under a mode other than "In", the component is in scope *)
+    (* after it like after an "In": the scalar progTestGA, loaded with "ValueAgain", gets no load placed before *)
+    (* the store that reads it, and the vector progTestGB, which no node loads, gets its own *)
+    ResetContext[];
+    progTestGenerate["progTestValueAgain",
+      {
+        Load[progTestValueScalarVarlist, "ValueAgain"],
+        Store[progTestGR[{1, testCart}], "Out"]
+      }
+    ],
+    {
+      "again ValueAgain progTestGA",
+      "value In progTestGB1", "store Out progTestGR1"
+    },
+    TestID -> "Generate-ValueLoad-GivenAMarkedLoadOfAnotherMode-NoLoadIsPlacedAfterIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a table whose "In" for a grid value is a formatter without the mark, the load of the script brings *)
+    (* nothing into scope: the load of progTestGA is placed a second time, before the store that reads it. The *)
+    (* tile value progTestGT, whose row keeps the mark, is loaded once *)
+    ResetContext[];
+    progTestGenerate["progTestValueNoMark",
+      {
+        Load[progTestValueScalarVarlist, "In"],
+        Load[progTestGT[{1, testCart}], "In"],
+        Store[progTestGW[{1, testCart}], "Temp"]
+      }
+    ],
+    {
+      "unmarked In progTestGA", "value In progTestGT1",
+      "unmarked In progTestGB1", "unmarked In progTestGA", "store Temp progTestGW1"
+    },
+    TestID -> "Generate-ValueLoad-GivenALoadWithoutTheMark-TheLoadIsPlacedAgain"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* statements that read no component of a value storage pass as they are: a Store gets no "Reads", and *)
     (* nothing is placed. With no value component bound, nothing is looked for *)
     ResetContext[];
@@ -947,8 +1227,8 @@ AppendTo[$AllTests,
         values = {#, First[#["Components"]]}& /@ {DeclaredVariable[progTestGB], DeclaredVariable[progTestGA]}
       },
       {
-        PlaceValueLoads[GetConfiguration[], values, statements] === statements,
-        PlaceValueLoads[GetConfiguration[], {}, statements] === statements
+        PlaceValueLoads[GetConfiguration[], ResolveBackend["progTestValue"], values, statements] === statements,
+        PlaceValueLoads[GetConfiguration[], ResolveBackend["progTestValue"], {}, statements] === statements
       }
     ],
     {True, True},
@@ -966,7 +1246,7 @@ AppendTo[$AllTests,
         store = StoreStatement[GetConfiguration[], <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>, DeclaredVariable[progTestGW], First[DeclaredVariable[progTestGW]["Components"]]],
         values = {#, First[#["Components"]]}& /@ {DeclaredVariable[progTestGA], DeclaredVariable[progTestGB]}
       },
-      With[{placed = PlaceValueLoads[GetConfiguration[], values, {store, store}]},
+      With[{placed = PlaceValueLoads[GetConfiguration[], ResolveBackend["progTestValue"], values, {store, store}]},
         {
           {#["Kind"], #["Mode"], #["Component", "Name"]}& /@ placed,
           #["Name"]& /@ placed[[3]]["Reads"],
@@ -982,6 +1262,35 @@ AppendTo[$AllTests,
       True
     },
     TestID -> "PlaceValueLoads-LoadsInTheOrderOfValuesAndOnce"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* PlaceValueLoads asks the table it is handed what a Load statement does, and reads no mode by its name: *)
+    (* given the same statements, the load of progTestGA written by hand with the mode "ValueAgain" brings it *)
+    (* into scope under the table that marks that mode, and under the table without the mode it does not *)
+    ResetContext[];
+    With[
+      {
+        loadOfTheScalarWithAModeOfItsOwn = LoadStatement[GetConfiguration[], "ValueAgain", DeclaredVariable[progTestGA], First[DeclaredVariable[progTestGA]["Components"]]],
+        storeThatReadsTheScalar = StoreStatement[GetConfiguration[], <|"Mode" -> "Temp", "Suffix" -> "", "Rules" -> {}|>, DeclaredVariable[progTestGW], First[DeclaredVariable[progTestGW]["Components"]]],
+        values = {{DeclaredVariable[progTestGA], First[DeclaredVariable[progTestGA]["Components"]]}}
+      },
+      <|
+        "the table marks the mode" ->
+          ({#["Kind"], #["Mode"], #["Component", "Name"]}& /@
+            PlaceValueLoads[GetConfiguration[], ResolveBackend["progTestValueAgain"], values, {loadOfTheScalarWithAModeOfItsOwn, storeThatReadsTheScalar}]),
+        "the table has no such mode" ->
+          ({#["Kind"], #["Mode"], #["Component", "Name"]}& /@
+            PlaceValueLoads[GetConfiguration[], ResolveBackend["progTestValue"], values, {loadOfTheScalarWithAModeOfItsOwn, storeThatReadsTheScalar}])
+      |>
+    ],
+    <|
+      "the table marks the mode" -> {{"Load", "ValueAgain", "progTestGA"}, {"Store", "Temp", "progTestGW1"}},
+      "the table has no such mode" -> {{"Load", "ValueAgain", "progTestGA"}, {"Load", "In", "progTestGA"}, {"Store", "Temp", "progTestGW1"}}
+    |>,
+    TestID -> "PlaceValueLoads-GivenTheTable-AsksItWhatALoadDoes"
   ]
 ];
 
@@ -1028,6 +1337,587 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
+(* Test: what the statements keep across their barriers *)
+(* ========================================= *)
+
+(*
+  The statements the walk reads, written by hand. A Load statement is the one a node of a field lowers to: of its
+  first component, or of the one "Component" numbers. A Store statement has what the walk reads of one, "Reads":
+  the records of every component of the fields it reads
+*)
+progTestLoadStatement[fields_Association] :=
+  With[{variable = DeclaredVariable[fields["Of"]]},
+    LoadStatement[GetConfiguration[], fields["Mode"], variable, variable["Components"][[Lookup[fields, "Component", 1]]]]
+  ];
+
+progTestStoreStatement[fields_Association] :=
+  <|"Kind" -> "Store", "Mode" -> "Temp", "Reads" -> Catenate[DeclaredVariable[#]["Components"]& /@ fields["Reads"]]|>;
+
+(* Under progTestBarrier, "In" and "ValueAgain" load a value and "Stencils" ends with a barrier *)
+progTestLoadOfF = progTestLoadStatement[<|"Of" -> progTestFieldF, "Mode" -> "In"|>];
+
+progTestLoadOfG = progTestLoadStatement[<|"Of" -> progTestFieldG, "Mode" -> "In"|>];
+
+progTestLoadOfFAgain = progTestLoadStatement[<|"Of" -> progTestFieldF, "Mode" -> "ValueAgain"|>];
+
+progTestLoadOfGAgain = progTestLoadStatement[<|"Of" -> progTestFieldG, "Mode" -> "ValueAgain"|>];
+
+progTestLoadOfV1 = progTestLoadStatement[<|"Of" -> progTestFieldV, "Component" -> 1, "Mode" -> "In"|>];
+
+progTestLoadOfV2 = progTestLoadStatement[<|"Of" -> progTestFieldV, "Component" -> 2, "Mode" -> "In"|>];
+
+progTestBarrierOfV1 = progTestLoadStatement[<|"Of" -> progTestFieldV, "Component" -> 1, "Mode" -> "Stencils"|>];
+
+progTestBarrierOfV2 = progTestLoadStatement[<|"Of" -> progTestFieldV, "Component" -> 2, "Mode" -> "Stencils"|>];
+
+progTestBarrierOfG = progTestLoadStatement[<|"Of" -> progTestFieldG, "Mode" -> "Stencils"|>];
+
+progTestStoreThatReadsF = progTestStoreStatement[<|"Reads" -> {progTestFieldF}|>];
+
+progTestStoreThatReadsG = progTestStoreStatement[<|"Reads" -> {progTestFieldG}|>];
+
+progTestStoreThatReadsV = progTestStoreStatement[<|"Reads" -> {progTestFieldV}|>];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given F and G loaded before a barrier of V and only F read after it, F is kept across the barriers of V *)
+    (* and G is not: a value is kept when it is loaded before a barrier and read after it. A line of text is *)
+    (* no event *)
+    KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+      {progTestLoadOfF, progTestLoadOfG, "// a line", progTestBarrierOfV1, progTestStoreThatReadsF}
+    ],
+    <|progTestFieldV -> {progTestFieldF}|>,
+    TestID -> "Kept-GivenAValueLoadedBeforeABarrierAndReadAfterIt-ItIsKept"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given F loaded again after the barrier, the value loaded before the barrier is kept only if a statement *)
+    (* reads F between the barrier and the second load *)
+    <|
+      "F is loaded again, then read" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+          {progTestLoadOfF, progTestBarrierOfV1, progTestLoadOfFAgain, progTestStoreThatReadsF}
+        ],
+      "F is read, then loaded again" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+          {progTestLoadOfF, progTestBarrierOfV1, progTestStoreThatReadsF, progTestLoadOfFAgain, progTestStoreThatReadsF}
+        ]
+    |>,
+    <|
+      "F is loaded again, then read" -> <|progTestFieldV -> {}|>,
+      "F is read, then loaded again" -> <|progTestFieldV -> {progTestFieldF}|>
+    |>,
+    TestID -> "Kept-GivenTheValueLoadedAgainAfterTheBarrier-ItIsKeptOnlyIfReadBeforeThat"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given F loaded and read on one side of the barrier only, the barrier keeps nothing, and it is still in *)
+    (* the answer: the script states what each barrier of the program keeps *)
+    <|
+      "F is first loaded after the barrier" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+          {progTestBarrierOfV1, progTestLoadOfF, progTestStoreThatReadsF}
+        ],
+      "F is last read before the barrier" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+          {progTestLoadOfF, progTestStoreThatReadsF, progTestBarrierOfV1}
+        ]
+    |>,
+    <|
+      "F is first loaded after the barrier" -> <|progTestFieldV -> {}|>,
+      "F is last read before the barrier" -> <|progTestFieldV -> {}|>
+    |>,
+    TestID -> "Kept-GivenAValueOnOneSideOfTheBarrierOnly-TheBarrierKeepsNothing"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given two barriers of V, of which the first keeps F and the second G, the answer has one list for V, in *)
+    (* the order the values are first loaded, G then F, and not in the order of the barriers that keep them *)
+    KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+      {
+        progTestLoadOfG, progTestLoadOfF,
+        progTestBarrierOfV1, progTestStoreThatReadsF,
+        progTestLoadOfGAgain,
+        progTestBarrierOfV2, progTestStoreThatReadsG
+      }
+    ],
+    <|progTestFieldV -> {progTestFieldG, progTestFieldF}|>,
+    TestID -> "Kept-GivenTwoBarriersOfOneVariable-OneListInTheOrderTheValuesAreFirstLoaded"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a barrier of V and then one of G, each variable has its list, in the order of the barriers. Two *)
+    (* components of V are kept across the first and V is named once, and G is kept across its own barrier *)
+    KeptAcrossBarriers[ResolveBackend["progTestBarrier"],
+      {
+        progTestLoadOfV1, progTestLoadOfV2, progTestLoadOfG,
+        progTestBarrierOfV1, progTestStoreThatReadsV,
+        progTestBarrierOfG, progTestStoreThatReadsG
+      }
+    ],
+    <|progTestFieldV -> {progTestFieldV, progTestFieldG}, progTestFieldG -> {progTestFieldG}|>,
+    TestID -> "Kept-GivenBarriersOfTwoVariables-EachHasItsListAndAVectorIsNamedOnce"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the walk asks the table it is handed what a Load statement does and names no mode: given the statements *)
+    (* that keep F under progTestBarrier, nothing ends with a barrier under progTestValueAgain, which has no *)
+    (* "Stencils", and under progTestBarrierWithoutAValueLoad the "In" of a grid value loads nothing, so the *)
+    (* barrier is there and keeps nothing. Statements without a barrier have none in the answer *)
+    <|
+      "the table marks \"Stencils\" with Barrier" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrier"], {progTestLoadOfF, progTestBarrierOfV1, progTestStoreThatReadsF}],
+      "the table has no \"Stencils\"" ->
+        KeptAcrossBarriers[ResolveBackend["progTestValueAgain"], {progTestLoadOfF, progTestBarrierOfV1, progTestStoreThatReadsF}],
+      "the table marks \"Stencils\" and not \"In\"" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrierWithoutAValueLoad"], {progTestLoadOfF, progTestBarrierOfV1, progTestStoreThatReadsF}],
+      "no statement is a barrier" ->
+        KeptAcrossBarriers[ResolveBackend["progTestBarrier"], {progTestLoadOfF, progTestStoreThatReadsF}]
+    |>,
+    <|
+      "the table marks \"Stencils\" with Barrier" -> <|progTestFieldV -> {progTestFieldF}|>,
+      "the table has no \"Stencils\"" -> <||>,
+      "the table marks \"Stencils\" and not \"In\"" -> <|progTestFieldV -> {}|>,
+      "no statement is a barrier" -> <||>
+    |>,
+    TestID -> "Kept-GivenTheTable-AsksItWhatALoadDoes"
+  ]
+];
+
+(*
+  Programs for Generate under progTestBarrier. No node of them loads a value: Generate places the load of a field
+  before the first Store that reads it, in the order the fields were bound, F before G
+*)
+progTestProgramThatKeepsF = {
+  Store[progTestReadsF[], "Temp"],
+  Load[progTestFieldV[{1, testCart}], "Stencils"],
+  Store[progTestReadsFAndG[], "Temp"]
+};
+
+progTestLinesOfTheProgramThatKeepsF = {
+  "value In progTestFieldF", "store Temp progTestReadsF",
+  "stencils Stencils progTestFieldV1",
+  "value In progTestFieldG", "store Temp progTestReadsFAndG"
+};
+
+progTestProgramThatKeepsNothing = {
+  Store[progTestReadsF[], "Temp"],
+  Load[progTestFieldV[{1, testCart}], "Stencils"],
+  Store[progTestReadsG[], "Temp"]
+};
+
+progTestProgramWithBarriersOfVAndG = {
+  Store[progTestReadsFAndG[], "Temp"],
+  Load[progTestFieldV[{1, testCart}], "Stencils"],
+  Store[progTestReadsF[], "Temp"],
+  Load[progTestFieldG[], "Stencils"],
+  Store[progTestReadsG[], "Temp"]
+};
+
+progTestProgramWithoutABarrier = {Store[progTestReadsF[], "Temp"]};
+
+(* The text of each message a Generate call issues before it stops, as the kernel fills the template of the message *)
+progTestMessageTexts[backend_String, program_, options___] :=
+  Cases[
+    EvaluationData[Catch[Generate[backend, progTestFile, program, options], GeneratoFailure]]["MessagesExpressions"],
+    Hold[Message[name_, arguments___]] :> ToString[StringForm[name, arguments]]
+  ];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the option is named once, with what a call without it states: nothing *)
+    Options[Generate],
+    {KeptAcrossBarriers -> <||>},
+    TestID -> "Generate-Kept-TheDefaultStatesNothing"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a program that keeps F across the barrier of V and a call that states it, the file is written. *)
+    (* The load of F is one Generate placed, and it counts like a load of the script: the walk reads the *)
+    (* statements after the value loads are placed. The option may be named by a string *)
+    ResetContext[];
+    <|
+      "the option by its symbol" ->
+        progTestGenerate["progTestBarrier", progTestProgramThatKeepsF, KeptAcrossBarriers -> <|progTestFieldV -> {progTestFieldF}|>],
+      "the option by a string" ->
+        progTestGenerate["progTestBarrier", progTestProgramThatKeepsF, "KeptAcrossBarriers" -> <|progTestFieldV -> {progTestFieldF}|>]
+    |>,
+    <|
+      "the option by its symbol" -> progTestLinesOfTheProgramThatKeepsF,
+      "the option by a string" -> progTestLinesOfTheProgramThatKeepsF
+    |>,
+    TestID -> "Generate-Kept-GivenTheTableOfWhatTheProgramKeeps-TheFileIsWritten"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given the same program and a call without the option, the run stops: a script that loses its table does *)
+    (* not generate as before. It stops before anything is rendered, so no formatter is handed a statement, *)
+    (* and nothing is written *)
+    ResetContext[];
+    {
+      progTestGenerate["progTestBarrier", progTestProgramThatKeepsF],
+      progTestStatements,
+      FileExistsQ[progTestFile]
+    },
+    {$Failed, {}, False},
+    {Generate::EKept},
+    TestID -> "Generate-Kept-GivenNoTable-AProgramThatKeepsAValueStopsBeforeItIsRendered"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the message names the variable of the barrier, what the program keeps and what the script states, each *)
+    (* as it would be written in the table, and "nothing" for none *)
+    ResetContext[];
+    <|
+      "no table is stated" ->
+        progTestMessageTexts["progTestBarrier", progTestProgramThatKeepsF],
+      "the table states G too" ->
+        progTestMessageTexts["progTestBarrier", progTestProgramThatKeepsF, KeptAcrossBarriers -> <|progTestFieldV -> {progTestFieldF, progTestFieldG}|>]
+    |>,
+    <|
+      "no table is stated" ->
+        {"Across the barriers of progTestFieldV the program keeps progTestFieldF, and the script states nothing."},
+      "the table states G too" ->
+        {"Across the barriers of progTestFieldV the program keeps progTestFieldF, and the script states progTestFieldF, progTestFieldG."}
+    |>,
+    {Generate::EKept, Generate::EKept},
+    TestID -> "Generate-Kept-TheMessageNamesTheBarrierWhatIsKeptAndWhatIsStated"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a program whose barriers of V and of G both keep what no table states, the one message has both, *)
+    (* in the order of the barriers: it is the table to write. What is kept is in the order it was loaded *)
+    ResetContext[];
+    progTestMessageTexts["progTestBarrier", progTestProgramWithBarriersOfVAndG],
+    {
+      "Across the barriers of progTestFieldV the program keeps progTestFieldF, progTestFieldG, and the script states nothing"
+      <> "; across the barriers of progTestFieldG the program keeps progTestFieldG, and the script states nothing."
+    },
+    {Generate::EKept},
+    TestID -> "Generate-Kept-GivenTwoBarriersThatDiffer-OneMessageHasBoth"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what is kept is compared as a set: given the two variables kept across the barriers of V in the other *)
+    (* order, and the table in the other order of its barriers, the file is written *)
+    ResetContext[];
+    progTestGenerate["progTestBarrier", progTestProgramWithBarriersOfVAndG,
+      KeptAcrossBarriers -> <|progTestFieldG -> {progTestFieldG}, progTestFieldV -> {progTestFieldG, progTestFieldF}|>
+    ],
+    {
+      "value In progTestFieldF", "value In progTestFieldG", "store Temp progTestReadsFAndG",
+      "stencils Stencils progTestFieldV1",
+      "store Temp progTestReadsF",
+      "stencils Stencils progTestFieldG",
+      "store Temp progTestReadsG"
+    },
+    TestID -> "Generate-Kept-GivenTheTableInAnotherOrder-TheFileIsWritten"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a barrier the table does not name is stated to keep nothing: given a program whose barrier keeps *)
+    (* nothing, the file is written without the option, and with a table that says so *)
+    ResetContext[];
+    With[
+      {
+        linesOfTheProgramThatKeepsNothing = {
+          "value In progTestFieldF", "store Temp progTestReadsF",
+          "stencils Stencils progTestFieldV1",
+          "value In progTestFieldG", "store Temp progTestReadsG"
+        }
+      },
+      {
+        progTestGenerate["progTestBarrier", progTestProgramThatKeepsNothing] === linesOfTheProgramThatKeepsNothing,
+        progTestGenerate["progTestBarrier", progTestProgramThatKeepsNothing, KeptAcrossBarriers -> <|progTestFieldV -> {}|>] === linesOfTheProgramThatKeepsNothing
+      }
+    ],
+    {True, True},
+    TestID -> "Generate-Kept-GivenABarrierThatKeepsNothing-NoTableIsNeeded"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a table that names a barrier the program does not have, the run stops if the table states that the *)
+    (* barrier keeps a value: the program keeps nothing there. A table that states it keeps nothing is in order *)
+    ResetContext[];
+    <|
+      "the table states that the barriers of V keep F" ->
+        progTestMessageTexts["progTestBarrier", progTestProgramWithoutABarrier, KeptAcrossBarriers -> <|progTestFieldV -> {progTestFieldF}|>],
+      "the table states that the barriers of V keep nothing" ->
+        progTestGenerate["progTestBarrier", progTestProgramWithoutABarrier, KeptAcrossBarriers -> <|progTestFieldV -> {}|>]
+    |>,
+    <|
+      "the table states that the barriers of V keep F" ->
+        {"Across the barriers of progTestFieldV the program keeps nothing, and the script states progTestFieldF."},
+      "the table states that the barriers of V keep nothing" ->
+        {"value In progTestFieldF", "store Temp progTestReadsF"}
+    |>,
+    {Generate::EKept},
+    TestID -> "Generate-Kept-GivenATableThatNamesABarrierTheProgramDoesNotHave-Stops"
+  ]
+];
+
+(* ========================================= *)
+(* Test: a Field node is the loads of one component of a field *)
+(* ========================================= *)
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* Field has no definition, like Load and Store: a node evaluates to itself, and a script cannot define it *)
+    Module[{field = Field[progTestVectorField[{2, testCart}], {"// at the point"}]},
+      {
+        Head[field], List @@ field === {progTestVectorField[{2, testCart}], {"// at the point"}},
+        DownValues[Field], UpValues[Field], SubValues[Field],
+        MemberQ[Attributes[Field], Protected]
+      }
+    ],
+    {Field, True, {}, {}, {}, True},
+    TestID -> "Field-IsInertAndProtected"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given component 2 of a vector with a first and a second derivative and a dissipation, the nodes are: the *)
+    (* stencils with the second mode, the nodes the Field was handed, the three first derivatives of the component *)
+    (* by direction, its six second derivatives by pair of directions, and its dissipation. The first derivatives *)
+    (* stand before the second ones and the dissipation last, though they were bound the other way round *)
+    ExpandField[
+      ResolveBackend["progTestField"],
+      Field[progTestVectorField[{2, testCart}], {Load[progTestScalarField[], "In"], "// at the point"}]
+    ],
+    {
+      Load[progTestVectorField[{2, testCart}], "StencilsSecond"],
+      Load[progTestScalarField[], "In"],
+      "// at the point",
+      Load[progTestDVectorField[{1, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDVectorField[{2, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDVectorField[{3, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDDVectorField[{1, -testCart}, {1, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDDVectorField[{1, -testCart}, {2, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDDVectorField[{1, -testCart}, {3, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDDVectorField[{2, -testCart}, {2, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDDVectorField[{2, -testCart}, {3, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDDVectorField[{3, -testCart}, {3, -testCart}, {2, testCart}], "FromStencils"],
+      Load[progTestDissVectorField[{2, testCart}], "Dissipation"]
+    },
+    TestID -> "Field-GivenAComponentWithBothDerivativesAndADissipation-StencilsThenTheNodesItWasHandedThenDerivativesByOrderThenDissipation"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a scalar whose second derivative is not bound, the stencils are taken with the first mode, *)
+    (* and a Field of the component alone is handed no node *)
+    ExpandField[ResolveBackend["progTestField"], Field[progTestScalarField[]]],
+    {
+      Load[progTestScalarField[], "StencilsFirst"],
+      Load[progTestDScalarField[{1, -testCart}], "FromStencils"],
+      Load[progTestDScalarField[{2, -testCart}], "FromStencils"],
+      Load[progTestDScalarField[{3, -testCart}], "FromStencils"],
+      Load[progTestDissScalarField[], "Dissipation"]
+    },
+    TestID -> "Field-GivenNoSecondDerivativeBound-StencilsWithTheFirstMode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a field nothing declares a relation to, the node is the load of its stencils and what it was handed *)
+    ExpandField[ResolveBackend["progTestField"], Field[progTestBareField[], {"// at the point"}]],
+    {Load[progTestBareField[], "StencilsFirst"], "// at the point"},
+    TestID -> "Field-GivenAFieldWithNothingRelated-OnlyTheStencils"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given component 23 of a symmetric field, the derivatives are those of that component alone, one per direction *)
+    ExpandField[ResolveBackend["progTestField"], Field[progTestSymmetricField[{2, -testCart}, {3, -testCart}]]],
+    {
+      Load[progTestSymmetricField[{2, -testCart}, {3, -testCart}], "StencilsFirst"],
+      Load[progTestDSymmetricField[{1, -testCart}, {2, -testCart}, {3, -testCart}], "FromStencils"],
+      Load[progTestDSymmetricField[{2, -testCart}, {2, -testCart}, {3, -testCart}], "FromStencils"],
+      Load[progTestDSymmetricField[{3, -testCart}, {2, -testCart}, {3, -testCart}], "FromStencils"]
+    },
+    TestID -> "Field-GivenOneComponentOfASymmetricField-TheDerivativesOfThatComponent"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Field among the nodes a Field is handed, its loads stand where it stood *)
+    ExpandField[ResolveBackend["progTestField"], Field[progTestBareField[], {Field[progTestScalarField[]]}]],
+    {
+      Load[progTestBareField[], "StencilsFirst"],
+      Load[progTestScalarField[], "StencilsFirst"],
+      Load[progTestDScalarField[{1, -testCart}], "FromStencils"],
+      Load[progTestDScalarField[{2, -testCart}], "FromStencils"],
+      Load[progTestDScalarField[{3, -testCart}], "FromStencils"],
+      Load[progTestDissScalarField[], "Dissipation"]
+    },
+    TestID -> "Field-GivenAFieldAmongTheNodesItIsHanded-ItsLoadsStandThere"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what is no Field node is passed on as it is, each as a list of one: a line, a Load, a Store, and what is no node *)
+    ExpandField[ResolveBackend["progTestField"], #]& /@
+      {"// a line", Load[progTestScalarField[], "In"], Store[progTestTempVarlist, "Temp"], progTestNotANode},
+    {{"// a line"}, {Load[progTestScalarField[], "In"]}, {Store[progTestTempVarlist, "Temp"]}, {progTestNotANode}},
+    TestID -> "Field-GivenWhatIsNoFieldNode-PassedOnAsItIs"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a backend that has the four loads and states no "Field", the node stands for nothing: it is passed on *)
+    (* and reported, with its position, the backend and the node *)
+    {
+      ExpandField[ResolveBackend["progTestFieldLoadsWithoutField"], Field[progTestScalarField[]]],
+      progTestProblemsWithFieldsExpanded["progTestFieldLoadsWithoutField", {"// 1", Field[progTestScalarField[]]}]
+    },
+    {
+      {Field[progTestScalarField[]]},
+      {{"EField", 2, "progTestFieldLoadsWithoutField", "Field[progTestScalarField[]]"}}
+    },
+    TestID -> "Field-GivenABackendWithoutField-TheNodeIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the run stops there, and the message says what the backend lacks *)
+    ResetContext[];
+    progTestMessageTexts["progTestFieldLoadsWithoutField", {Field[progTestScalarField[]]}],
+    {
+      "Node 1: backend \"progTestFieldLoadsWithoutField\" states no loads for a field, so Field[progTestScalarField[]] stands for no node. A backend that reads what a field has at the point from its stencils states \"Field\" in its table: \"Stencils\", the two Load modes of the stencils of a component, without and with its second derivatives, and \"Derivative\" and \"Dissipation\", the Load modes of what is read from them.",
+      "1 problem in the program, nothing was generated."
+    },
+    {Generate::EField, Generate::EProblems},
+    TestID -> "Generate-Field-GivenABackendWithoutField-StopsAndSaysWhatTheBackendLacks"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Field of another shape is no node, where the backend states "Field": of no component, of a head, *)
+    (* of a varlist, and of a component with what is no list of nodes *)
+    progTestProblemsWithFieldsExpanded["progTestField",
+      {
+        Field[],
+        Field[progTestScalarField],
+        Field[progTestFieldNodeVarlist],
+        Field[progTestScalarField[], "In"]
+      }
+    ][[All, 1 ;; 2]],
+    {{"ENode", 1}, {"ENode", 2}, {"ENode", 3}, {"ENode", 4}},
+    TestID -> "Field-GivenAFieldOfAnotherShape-IsNoNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a component that is none of a bound variable has its stencils load alone, and the check reports that load: *)
+    (* the variable is declared and not bound, or the component is the mirror of an independent one *)
+    {
+      ExpandField[ResolveBackend["progTestField"], Field[progTestD[{1, testCart}]]],
+      progTestProblemsWithFieldsExpanded["progTestField",
+        {
+          Field[progTestD[{1, testCart}]],
+          Field[progTestSymmetricField[{2, -testCart}, {1, -testCart}]]
+        }
+      ][[All, 1 ;; 2]]
+    },
+    {
+      {Load[progTestD[{1, testCart}], "StencilsFirst"]},
+      {{"EUnbound", 1}, {"EComponent", 2}}
+    },
+    TestID -> "Field-GivenAComponentOfNoBoundVariable-TheStencilsLoadIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the position of a problem counts the loads a Field node stands for and not the Field node: the scalar *)
+    (* field is five loads, so the node after it is the sixth *)
+    progTestProblemsWithFieldsExpanded["progTestField", {Field[progTestScalarField[]], progTestNotANode}],
+    {{"ENode", 6, "progTestNotANode"}},
+    TestID -> "Field-GivenANodeAfterAField-ItsPositionCountsTheLoadsOfTheField"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a load of a Field node is checked like one a script writes: with a backend whose "Dissipation" is a mode *)
+    (* that has no formatter for a temporary, the dissipation is a problem of its load, the fifth *)
+    DefineBackend["progTestFieldDissipationForGridOnly", <|
+      "Extends" -> "progTestField",
+      "Field" -> <|"Dissipation" -> "In"|>
+    |>];
+    progTestProblemsWithFieldsExpanded["progTestFieldDissipationForGridOnly", {Field[progTestScalarField[]]}][[All, 1 ;; 2]],
+    {{"EStorage", 5}},
+    TestID -> "Field-GivenAModeWithoutAFormatterForTheVariable-ItsLoadIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* Generate writes the lines of the loads, where the Field node stands in the program *)
+    ResetContext[];
+    progTestGenerate["progTestField", {"// before", Field[progTestScalarField[], {"// at the point"}], "// after"}],
+    {
+      "// before",
+      "stencils StencilsFirst progTestScalarField",
+      "// at the point",
+      "derivative FromStencils progTestDScalarField1",
+      "derivative FromStencils progTestDScalarField2",
+      "derivative FromStencils progTestDScalarField3",
+      "dissipation Dissipation progTestDissScalarField",
+      "// after"
+    },
+    TestID -> "Generate-Field-GivenAFieldNode-TheLinesOfItsLoadsWhereItStands"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the formatter of the dissipation is handed the record of the field, as a formatter that reads a relation is *)
+    ResetContext[];
+    progTestGenerate["progTestField", {Field[progTestVectorField[{3, testCart}]]}];
+    With[{dissipation = Last[progTestStatements]},
+      {dissipation["Mode"], dissipation["Component", "Name"], dissipation["Base"] === DeclaredVariable[progTestVectorField]}
+    ],
+    {"Dissipation", "progTestDissVectorField3", True},
+    TestID -> "Generate-Field-TheDissipationIsHandedTheRecordOfItsField"
+  ]
+];
+
+(* ========================================= *)
 (* Test: the check reports every problem with its position *)
 (* ========================================= *)
 
@@ -1048,12 +1938,12 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* what is neither a line of text nor a node, and a node of another shape: the position is the place *)
-    (* in the flattened program, counted from 1 *)
+    (* in the flattened program, counted from 1. The name of a variable as a string is not its head *)
     progTestProblems["progTestKeep",
       {
         "// 1",
         {7, {Load[progTestGridVarlist]}},
-        Load[progTestU, "In"],
+        Load["progTestU", "In"],
         Load[progTestGridVarlist, "In", SuffixName -> "alt"],
         Store[progTestOutVarlist, "Out", SuffixName -> 5],
         Store[progTestOutVarlist, "Out", ExtraReplaceRules -> progTestNotAList],
@@ -1073,11 +1963,11 @@ AppendTo[$AllTests,
     {
       {
         {"EMode", 2, "progTestKeep", "Load", "MoreInOut", "It accepts \"In\", \"Derivs\"."},
-        {"EMode", 3, "progTestKeep", "Store", "NoSuchStore", "It accepts \"Out\", \"AddTo\", \"Temp\"."}
+        {"EMode", 3, "progTestKeep", "Store", "NoSuchStore", "It accepts \"Out\", \"AddTo\", \"Begin\", \"Temp\"."}
       },
       {
         {"EMode", 2, "progTestPlain", "Load", "MoreInOut", "It has no Load mode."},
-        {"EMode", 3, "progTestPlain", "Store", "NoSuchStore", "It accepts \"Out\", \"AddTo\", \"Temp\"."}
+        {"EMode", 3, "progTestPlain", "Store", "NoSuchStore", "It accepts \"Out\", \"AddTo\", \"Begin\", \"Temp\"."}
       }
     },
     TestID -> "Check-UnknownMode"
@@ -1114,17 +2004,17 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* what is not a var spec, a variable that is not declared, one that is declared and not bound, *)
-    (* and one whose relation names a variable that is not bound *)
+    (* what is neither a var spec nor a head: a tensor that is not in a list of its own. Then a variable *)
+    (* that is not declared, one that is declared and not bound, and one whose relation names a variable that is not bound *)
     progTestProblems["progTestKeep",
       {
-        Load[{progTestU, {progTestNotDeclared[i]}}, "In"],
+        Load[{progTestU[i], {progTestNotDeclared[i]}}, "In"],
         Load[progTestDeclaredVarlist, "In"],
         Load[progTestDDVarlist, "Derivs"]
       }
     ],
     {
-      {"EVar", 1, "progTestU", "Var progTestU must be a list of one tensor, at most one symmetry, at most one PrintAs and at most one of DerivativeOf and TimeDerivativeOf."},
+      {"EVar", 1, "progTestU[i]", "Var progTestU[i] must be a list of one tensor, at most one symmetry, at most one PrintAs and at most one of DerivativeOf, TimeDerivativeOf, DissipationOf and SumOf."},
       {"EUnbound", 1, progTestNotDeclared},
       {"EUnbound", 2, progTestD},
       {"EBase", 3, progTestDD, "DerivativeOf", progTestD, "Load", "Derivs", "progTestKeep"}
@@ -1702,6 +2592,50 @@ AppendTo[$AllTests,
   ]
 ];
 
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a rule after the program whose name is no option of Generate, the call stops like any call of *)
+    (* another shape, and so does a second program *)
+    ResetContext[];
+    <|
+      "an option Generate does not have" ->
+        Catch[Generate["progTestKeep", progTestFile, {"// a line"}, progTestNoSuchOption -> True]; "NoThrow", GeneratoFailure],
+      "a second program" ->
+        Catch[Generate["progTestKeep", progTestFile, {"// a line"}, {"// another"}]; "NoThrow", GeneratoFailure],
+      "a file was written" -> FileExistsQ[progTestFile]
+    |>,
+    <|
+      "an option Generate does not have" -> $Failed,
+      "a second program" -> $Failed,
+      "a file was written" -> False
+    |>,
+    {Generate::EArguments, Generate::EArguments},
+    TestID -> "Generate-GivenWhatIsNoOption-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a KeptAcrossBarriers that is not an association from the head of a variable to a list of heads, *)
+    (* the call stops: left to run, a table of another shape would be compared as if it stated nothing *)
+    ResetContext[];
+    <|
+      "a list of rules" ->
+        Catch[Generate["progTestKeep", progTestFile, {"// a line"}, KeptAcrossBarriers -> {progTestFieldV -> {progTestFieldF}}]; "NoThrow", GeneratoFailure],
+      "a variable that is kept, not in a list" ->
+        Catch[Generate["progTestKeep", progTestFile, {"// a line"}, KeptAcrossBarriers -> <|progTestFieldV -> progTestFieldF|>]; "NoThrow", GeneratoFailure],
+      "a file was written" -> FileExistsQ[progTestFile]
+    |>,
+    <|
+      "a list of rules" -> $Failed,
+      "a variable that is kept, not in a list" -> $Failed,
+      "a file was written" -> False
+    |>,
+    {Generate::EArguments, Generate::EArguments},
+    TestID -> "Generate-GivenATableOfAnotherShape-Stops"
+  ]
+];
+
 (* ========================================= *)
 (* Test: the names of the old surface stop the run *)
 (* ========================================= *)
@@ -1788,6 +2722,477 @@ AppendTo[$AllTests,
       "SetUseLetterForTensorComponet was removed. Call SetLetterIndices in its place. See README, \"Porting a script\"."
     },
     TestID -> "OldSurface-RenamedSetter-MessageNamesTheNewSetter"
+  ]
+];
+
+(* ========================================= *)
+(* Test: Contribution, one part of an equation that is set in parts *)
+(* ========================================= *)
+
+(*
+  What the equations that are stored in parts read: a scalar that is first readable at each of three stages, and a
+  vector at the first and at the last. Then the variables the equations are of:
+  - a scalar and a vector on the grid, each with a bound temporary that declares SumOf of it
+  - a temporary scalar nothing declares SumOf of
+  - a scalar on the grid with two bound temporaries that declare SumOf of it
+  - a scalar that is declared and not bound
+  The tests before these reset the configuration, and a component has the point index of where it is bound
+*)
+SetGridPointIndex["[[ijk]]"];
+
+progTestPartReadVarlist =
+  GridTensors[
+    {progTestPartEarly[]}, {progTestPartMiddle[]}, {progTestPartLate[]},
+    {progTestPartEarlyVector[i]}, {progTestPartLateVector[i]}
+  ];
+
+progTestPartStages = <|
+  "early" -> {progTestPartEarly, progTestPartEarlyVector},
+  "middle" -> {progTestPartMiddle},
+  "late" -> {progTestPartLate, progTestPartLateVector}
+|>;
+
+progTestPartOutVarlist = GridTensors[{progTestPartSummed[]}, {progTestPartSummedVector[i]}, {progTestPartSummedTwice[]}];
+
+progTestPartSumVarlist = TempTensors[{progTestPartSum[], SumOf -> progTestPartSummed}, {progTestPartSumVector[i], SumOf -> progTestPartSummedVector}];
+
+progTestPartTwoSumsVarlist = TempTensors[{progTestPartFirstSum[], SumOf -> progTestPartSummedTwice}, {progTestPartSecondSum[], SumOf -> progTestPartSummedTwice}];
+
+progTestPartInItselfVarlist = TempTensors[{progTestPartInItself[]}];
+
+(* A variable of a grid that no variable declares SumOf of *)
+progTestPartOnGridVarlist = GridTensors[{progTestPartOnGrid[]}];
+
+progTestPartNotBoundVarlist = DefTensors[{progTestPartNotBound[]}];
+
+(* A backend that keeps the statement of each of the three stores a part is given: "Out" is kept by progTestKeep *)
+DefineBackend["progTestParts", <|
+  "Extends" -> "progTestKeep",
+  "Store" -> <|"Begin" -> <|"Temp" -> progTestKeepAs["store"]|>, "AddTo" -> <|All -> progTestKeepAs["store"]|>|>
+|>];
+
+(*
+  The parts last as long as the kernel, and Generate holds every program to every equation that is set in parts. So
+  a test that sets one keeps the parts to itself: the store is empty where the test starts and is what it was
+  after it, and the tests after it are not asked for the parts of this one
+*)
+SetAttributes[progTestWithPartsOfItsOwn, HoldAll];
+
+progTestWithPartsOfItsOwn[body_] :=
+  Block[{Generato`Equation`Private`$Parts = <||>}, body];
+
+(* What each statement of the last run assigns: its mode, the component it assigns to and its right-hand side as text *)
+progTestAssignments[] :=
+  <|"Mode" -> #["Mode"], "To" -> #["Component", "Name"], "RHS" -> ToString[#["RHS"], InputForm]|>& /@ progTestStatements;
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Contribution has no definition: the node evaluates to itself, a value with the arguments it was given *)
+    Module[{part = Contribution[progTestPartSummed, "early", SuffixName -> "alt"]},
+      {Head[part], List @@ part === {progTestPartSummed, "early", SuffixName -> "alt"}, DownValues[Contribution], UpValues[Contribution], SubValues[Contribution]}
+    ],
+    {Contribution, True, {}, {}, {}},
+    TestID -> "Part-Node-EvaluatesToItself"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given an equation with parts at three stages and a temporary that declares SumOf of its variable: the first *)
+    (* part declares the sum, the one between adds to it, and the last is written to the variable with the sum *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 2 progTestPartEarly[] + 3 progTestPartMiddle[] + 5 progTestPartLate[]];
+      progTestGenerate["progTestParts",
+        {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "middle"], Contribution[progTestPartSummed, "late"]}
+      ];
+      progTestAssignments[]
+    ],
+    {
+      <|"Mode" -> "Begin", "To" -> "progTestPartSum", "RHS" -> "2*progTestPartEarly[[ijk]]"|>,
+      <|"Mode" -> "AddTo", "To" -> "progTestPartSum", "RHS" -> "3*progTestPartMiddle[[ijk]]"|>,
+      <|"Mode" -> "Out", "To" -> "progTestPartSummed", "RHS" -> "progTestPartSum + 5*progTestPartLate[[ijk]]"|>
+    },
+    TestID -> "Part-GivenThreeStagesAndASumVariable-TheSumIsBegunAddedToAndWrittenWithTheLastPart"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given the same three stages and no variable that declares SumOf: the equation is summed in its own variable, *)
+    (* which the first part declares and every other part adds to, and no part carries anything *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartInItself[], 2 progTestPartEarly[] + 3 progTestPartMiddle[] + 5 progTestPartLate[]];
+      progTestGenerate["progTestParts",
+        {Contribution[progTestPartInItself, "early"], Contribution[progTestPartInItself, "middle"], Contribution[progTestPartInItself, "late"]}
+      ];
+      progTestAssignments[]
+    ],
+    {
+      <|"Mode" -> "Begin", "To" -> "progTestPartInItself", "RHS" -> "2*progTestPartEarly[[ijk]]"|>,
+      <|"Mode" -> "AddTo", "To" -> "progTestPartInItself", "RHS" -> "3*progTestPartMiddle[[ijk]]"|>,
+      <|"Mode" -> "AddTo", "To" -> "progTestPartInItself", "RHS" -> "5*progTestPartLate[[ijk]]"|>
+    },
+    TestID -> "Part-GivenThreeStagesAndNoSumVariable-TheVariableIsBegunAndAddedTo"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given parts at two stages and a sum variable, no part is between: the first declares the sum and the last *)
+    (* is written with it *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
+      progTestGenerate["progTestParts", {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "late"]}];
+      progTestAssignments[]
+    ],
+    {
+      <|"Mode" -> "Begin", "To" -> "progTestPartSum", "RHS" -> "2*progTestPartEarly[[ijk]]"|>,
+      <|"Mode" -> "Out", "To" -> "progTestPartSummed", "RHS" -> "progTestPartSum + 5*progTestPartLate[[ijk]]"|>
+    },
+    TestID -> "Part-GivenTwoStagesAndASumVariable-TheSumIsBegunAndWrittenWithTheLastPart"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given an equation with one part: with a sum variable the part is written to the variable and the sum is not *)
+    (* read, and without one the part declares the variable *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 3 progTestPartMiddle[]];
+      SetEQN[{Stages -> progTestPartStages}, progTestPartInItself[], 7 progTestPartMiddle[]];
+      progTestGenerate["progTestParts", {Contribution[progTestPartSummed, "middle"], Contribution[progTestPartInItself, "middle"]}];
+      progTestAssignments[]
+    ],
+    {
+      <|"Mode" -> "Out", "To" -> "progTestPartSummed", "RHS" -> "3*progTestPartMiddle[[ijk]]"|>,
+      <|"Mode" -> "Begin", "To" -> "progTestPartInItself", "RHS" -> "7*progTestPartMiddle[[ijk]]"|>
+    },
+    TestID -> "Part-GivenOneStage-WithASumVariableItIsWrittenAndWithoutItDeclaresTheVariable"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a variable of a grid and no variable that declares SumOf of it: its first part would declare a grid *)
+    (* function, which is no C code. "Begin" is for a temporary, so the node of the first part has no formatter, *)
+    (* and that is the one problem: a part that adds to the variable has one *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartOnGrid[], 2 progTestPartEarly[] + 3 progTestPartMiddle[] + 5 progTestPartLate[]];
+      Take[#, 7]& /@
+        progTestProblems["progTestParts",
+          {Contribution[progTestPartOnGrid, "early"], Contribution[progTestPartOnGrid, "middle"], Contribution[progTestPartOnGrid, "late"]}
+        ]
+    ],
+    {{"EStorage", 1, "progTestParts", "Store", "Begin", progTestPartOnGrid, "Grid"}},
+    TestID -> "Part-GivenAVariableOfAGridAndNoSumVariable-TheFirstPartHasNoFormatter"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a node of a variable is the parts of its components, in component order, and the component of the sum is *)
+    (* the one of the component of the equation *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummedVector[i_], 2 progTestPartEarlyVector[i] + 5 progTestPartLateVector[i]];
+      {
+        progTestGenerate["progTestParts", {Contribution[progTestPartSummedVector, "early"], Contribution[progTestPartSummedVector, "late"]}],
+        ToString[#["RHS"], InputForm]& /@ progTestStatements
+      }
+    ],
+    {
+      {
+        "store Begin progTestPartSumVector1", "store Begin progTestPartSumVector2", "store Begin progTestPartSumVector3",
+        "store Out progTestPartSummedVector1", "store Out progTestPartSummedVector2", "store Out progTestPartSummedVector3"
+      },
+      {
+        "2*progTestPartEarlyVector1[[ijk]]", "2*progTestPartEarlyVector2[[ijk]]", "2*progTestPartEarlyVector3[[ijk]]",
+        "progTestPartSumVector1 + 5*progTestPartLateVector1[[ijk]]",
+        "progTestPartSumVector2 + 5*progTestPartLateVector2[[ijk]]",
+        "progTestPartSumVector3 + 5*progTestPartLateVector3[[ijk]]"
+      }
+    },
+    TestID -> "Part-GivenAVector-EachComponentIsSummedInTheComponentOfTheSumThatIsOfIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a node of one component is the part of that component, and the parts of different components stand in any *)
+    (* order among each other: here the second component first, and its last part after the first of the third *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummedVector[i_], 2 progTestPartEarlyVector[i] + 5 progTestPartLateVector[i]];
+      progTestGenerate["progTestParts",
+        {
+          Contribution[progTestPartSummedVector[{2, testCart}], "early"],
+          Contribution[progTestPartSummedVector[{1, testCart}], "early"],
+          Contribution[progTestPartSummedVector[{1, testCart}], "late"],
+          Contribution[progTestPartSummedVector[{3, testCart}], "early"],
+          Contribution[progTestPartSummedVector[{2, testCart}], "late"],
+          Contribution[progTestPartSummedVector[{3, testCart}], "late"]
+        }
+      ]
+    ],
+    {
+      "store Begin progTestPartSumVector2",
+      "store Begin progTestPartSumVector1",
+      "store Out progTestPartSummedVector1",
+      "store Begin progTestPartSumVector3",
+      "store Out progTestPartSummedVector2",
+      "store Out progTestPartSummedVector3"
+    },
+    TestID -> "Part-GivenNodesOfSingleComponentsInterleaved-EachComponentIsStoredInItsOwnOrder"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation that is set in parts under a suffix name is stored by nodes that name it: a node without the *)
+    (* suffix name finds no equation in parts *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages, SuffixName -> "alt"}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
+      {
+        progTestGenerate["progTestParts",
+          {Contribution[progTestPartSummed, "early", SuffixName -> "alt"], Contribution[progTestPartSummed, "late", SuffixName -> "alt"]}
+        ],
+        progTestProblems["progTestParts", {Contribution[progTestPartSummed, "early"]}]
+      }
+    ],
+    {
+      {"store Begin progTestPartSum", "store Out progTestPartSummed"},
+      {{"EStaged", 1, progTestPartSummed, ""}}
+    },
+    TestID -> "Part-GivenAnEquationSetInPartsUnderASuffixName-TheNodesNameIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* with RealCoefficients set, a rational coefficient of a part is its machine real, as that of a Store is *)
+    ResetContext[];
+    SetRealCoefficients[True];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartInItself[], 1/3 progTestPartEarly[]];
+      progTestGenerate["progTestParts", {Contribution[progTestPartInItself, "early"]}];
+      progTestAssignments[]
+    ],
+    {<|"Mode" -> "Begin", "To" -> "progTestPartInItself", "RHS" -> "0.3333333333333333*progTestPartEarly[[ijk]]"|>},
+    TestID -> "Part-RealCoefficients-ARationalCoefficientOfAPartIsAMachineReal"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a part goes through the guard of every Store: one that reads a variable that is declared and not bound has *)
+    (* no value for it, and the run stops where the right-hand side is evaluated and writes nothing *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      With[{stagesWithAVariableThatIsNotBound = <|"early" -> {progTestPartEarly, progTestPartNotBound}|>},
+        SetEQN[{Stages -> stagesWithAVariableThatIsNotBound}, progTestPartInItself[], progTestPartEarly[] progTestPartNotBound[]]
+      ];
+      {
+        progTestProblems["progTestParts", {Contribution[progTestPartInItself, "early"]}],
+        progTestGenerate["progTestParts", {Contribution[progTestPartInItself, "early"]}],
+        FileExistsQ[progTestFile]
+      }
+    ],
+    {{}, $Failed, False},
+    {Generate::EUnboundRead},
+    TestID -> "Part-GivenAPartThatReadsAVariableThatIsNotBound-StopsAtTheGuardOfAStore"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the statement of a part is a Store statement of the target of its node, with the mode of the node: of the *)
+    (* component of the target that is of the component of the equation, and its right-hand side is the part plus *)
+    (* that component of what the node carries. Here the second component, of the first part and of the last *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummedVector[i_], 2 progTestPartEarlyVector[i] + 5 progTestPartLateVector[i]];
+      With[{variable = DeclaredVariable[progTestPartSummedVector], sum = DeclaredVariable[progTestPartSumVector]},
+        With[
+          {
+            secondComponent = variable["Components"][[2]],
+            nodeOfTheFirstPart = <|"Mode" -> "Begin", "Suffix" -> "", "Stage" -> "early", "Target" -> sum, "Carried" -> None|>,
+            nodeOfTheLastPart = <|"Mode" -> "Out", "Suffix" -> "", "Stage" -> "late", "Target" -> variable, "Carried" -> sum|>
+          },
+          Function[statement,
+            <|
+              "Kind" -> statement["Kind"],
+              "Mode" -> statement["Mode"],
+              "Variable" -> statement["Variable", "Head"],
+              "Component" -> statement["Component", "Name"],
+              "Base" -> Replace[statement["Base"], record_Association :> record["Head"]],
+              "RHS" -> ToString[statement["RHS"], InputForm]
+            |>
+          ] /@ {
+            PartStatement[GetConfiguration[], nodeOfTheFirstPart, variable, secondComponent],
+            PartStatement[GetConfiguration[], nodeOfTheLastPart, variable, secondComponent]
+          }
+        ]
+      ]
+    ],
+    {
+      <|
+        "Kind" -> "Store", "Mode" -> "Begin", "Variable" -> progTestPartSumVector, "Component" -> "progTestPartSumVector2",
+        "Base" -> progTestPartSummedVector, "RHS" -> "2*progTestPartEarlyVector2[[ijk]]"
+      |>,
+      <|
+        "Kind" -> "Store", "Mode" -> "Out", "Variable" -> progTestPartSummedVector, "Component" -> "progTestPartSummedVector2",
+        "Base" -> None, "RHS" -> "progTestPartSumVector2 + 5*progTestPartLateVector2[[ijk]]"
+      |>
+    },
+    TestID -> "PartStatement-GivenTheNodesOfTheFirstAndTheLastPart-AStoreStatementOfTheTargetWithWhatIsCarried"
+  ]
+];
+
+(* The equation of the scalar that is summed, with a part at each of the three stages *)
+progTestSetThreePartsOfSummed[] :=
+  SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 2 progTestPartEarly[] + 3 progTestPartMiddle[] + 5 progTestPartLate[]];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a program without the part at the middle stage: nothing is generated, and the message names the *)
+    (* component, the stages of its equation and the stages the program stores *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      {
+        progTestMessageTexts["progTestParts", {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "late"]}],
+        FileExistsQ[progTestFile]
+      }
+    ],
+    {
+      {
+        "The parts of progTestPartSummed[] are at the stages \"early\", \"middle\", \"late\", and the program stores \"early\", \"late\".",
+        "1 problem in the program, nothing was generated."
+      },
+      False
+    },
+    {Generate::EParts, Generate::EProblems},
+    TestID -> "Part-GivenAPartLeftOut-NothingIsGeneratedAndTheMessageNamesTheStagesStored"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a program with the part at the middle stage twice: the message has the stage twice *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      progTestMessageTexts["progTestParts",
+        {
+          Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "middle"],
+          Contribution[progTestPartSummed, "middle"], Contribution[progTestPartSummed, "late"]
+        }
+      ]
+    ],
+    {
+      "The parts of progTestPartSummed[] are at the stages \"early\", \"middle\", \"late\", and the program stores \"early\", \"middle\", \"middle\", \"late\".",
+      "1 problem in the program, nothing was generated."
+    },
+    {Generate::EParts, Generate::EProblems},
+    TestID -> "Part-GivenAPartStoredTwice-TheMessageHasItsStageTwice"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a program with each part once and the part at the middle stage after the last: the message has the *)
+    (* stages in the order of the program *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      progTestMessageTexts["progTestParts",
+        {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "late"], Contribution[progTestPartSummed, "middle"]}
+      ]
+    ],
+    {
+      "The parts of progTestPartSummed[] are at the stages \"early\", \"middle\", \"late\", and the program stores \"early\", \"late\", \"middle\".",
+      "1 problem in the program, nothing was generated."
+    },
+    {Generate::EParts, Generate::EProblems},
+    TestID -> "Part-GivenAPartAfterTheLastOne-TheMessageHasTheStagesInTheOrderOfTheProgram"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* every equation that is set in parts is stored whole: a program with no part of one, of a bound variable or *)
+    (* of one that is not bound, is not generated. A problem is of a component, or of the variable that has none *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummedVector[i_], 2 progTestPartEarlyVector[i]];
+      SetEQN[{Stages -> progTestPartStages, SuffixName -> "alt"}, progTestPartNotBound[], 2 progTestPartEarly[]];
+      progTestMessageTexts["progTestParts", {"// a program without a part"}]
+    ],
+    {
+      "The parts of progTestPartSummedVector[{1, testCart}] are at the stages \"early\", and the program stores none.",
+      "The parts of progTestPartSummedVector[{2, testCart}] are at the stages \"early\", and the program stores none.",
+      "The parts of progTestPartSummedVector[{3, testCart}] are at the stages \"early\", and the program stores none.",
+      "The parts of progTestPartNotBound with SuffixName \"alt\" are at the stages \"early\", and the program stores none.",
+      "4 problems in the program, nothing was generated."
+    },
+    {Generate::EParts, Generate::EParts, Generate::EParts, Generate::EParts, Generate::EProblems},
+    TestID -> "Part-GivenEquationsSetInPartsAndAProgramWithoutAPart-EachComponentIsAProblem"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the node is checked like any other, with its position: a stage the equation has no part at, a variable *)
+    (* without an equation in parts, one that is not bound, one that two bound temporaries declare SumOf of, and *)
+    (* the mirror of no independent component *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummedTwice[], 2 progTestPartEarly[]];
+      SetEQN[{Stages -> progTestPartStages}, progTestPartNotBound[], 2 progTestPartEarly[]];
+      progTestProblems["progTestParts",
+        {
+          Contribution[progTestPartSummed, "middle"],
+          Contribution[progTestPartInItself, "early"],
+          Contribution[progTestPartNotBound, "early"],
+          Contribution[progTestPartSummedTwice, "early"],
+          Contribution[progTestM[{3, -testCart}, {2, -testCart}], "early"]
+        }
+      ]
+    ],
+    {
+      {"EStage", 1, progTestPartSummed, "", "middle", "\"early\", \"late\""},
+      {"EStaged", 2, progTestPartInItself, ""},
+      {"EUnbound", 3, progTestPartNotBound},
+      {"ESum", 4, progTestPartSummedTwice, "progTestPartFirstSum, progTestPartSecondSum"},
+      {"EComponent", 5, "progTestM[{3, -testCart}, {2, -testCart}]", progTestM}
+    },
+    TestID -> "Part-Check-EachProblemOfANodeWithItsPosition"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Contribution is of one variable, named by its head, or of one component, and of a stage, a string; it takes *)
+    (* SuffixName, a string, and no other option *)
+    ResetContext[];
+    progTestProblems["progTestParts",
+      {
+        Contribution[progTestPartOutVarlist, "early"],
+        Contribution[progTestPartSummed, progTestStageThatIsASymbol],
+        Contribution[progTestPartSummed],
+        Contribution[progTestPartSummed, "early", ExtraReplaceRules -> {}],
+        Contribution[progTestPartSummed, "early", SuffixName -> progTestSuffixThatIsASymbol]
+      }
+    ][[All, 1 ;; 2]],
+    {{"ENode", 1}, {"ENode", 2}, {"ENode", 3}, {"ENode", 4}, {"ENode", 5}},
+    TestID -> "Part-Check-NotANode"
   ]
 ];
 

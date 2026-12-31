@@ -71,6 +71,10 @@ SetEQN[dtbeta[i_], beta[k] dbeta[-k, i]];
     before dlnW1, beta1 before dtW, after the temporaries, and dbeta21 after
     dtW is stored. gamt is read by no statement and is not loaded.
 
+    A node names a variable by its head: W alone is one of the three
+    variables of EvolVarlist, and {dlnW, divbeta} are the two temporaries in
+    the order they are stored in.
+
     A right-hand side is written with the bare names, in the order it has
     when it reads the grid functions: 3*dlnW1*beta1 is 3*dlnW1*beta1[ijk]
     without the index, where the two bare symbols would be written
@@ -90,9 +94,9 @@ Generate["CarpetXGPU", "testValues.hxx", {
   "const int ijk = layout2.linear(p.i, p.j, p.k);",
   "const int ijk5 = layout5.linear(p.i, p.j, p.k);",
   "",
-  Load[Take[EvolVarlist, 1], "In"],
+  Load[W, "In"],
   "",
-  Store[TempVarlist, "Temp"],
+  Store[{dlnW, divbeta}, "Temp"],
   "",
   Store[dtEvolVarlist, "Out"],
   "",

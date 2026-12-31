@@ -9,7 +9,9 @@
   - It owns the output path before the run. A file an earlier run generated
     is removed before the script starts, and Emit in Emit.wl writes the new
     one only after its last line is built. So a run that fails leaves
-    no file, and no failure path has to delete one.
+    no file, and no failure path has to delete one. Under Generato --check
+    no file is removed: Emit compares the file that is there with what the
+    run would write, and writes nothing.
   - It sets the exit status. wolframscript exits 0 when a script ends in an
     uncaught throw or is aborted, so the driver catches every such ending
     and exits 1. Nothing else in src/ ends the kernel.
@@ -78,10 +80,16 @@ ReportEnding[script_, value_] :=
   - an abort, by CheckAbort;
   - a syntax error, after which Get returns as if the file had ended there,
     by Check.
+  The wrapper sets GENERATO_CHECK to 1 for a run that compares: the file an
+  earlier run generated is then what the run is compared with, and it stays.
+  The variable is read here because no other file of src/ is loaded yet; the
+  key "CheckOnly" in Context.wl reads the same variable for Emit.
 *)
 RunScript[script_String] :=
   Module[{ending},
-    ClearStaleOutput[script];
+    If[Environment["GENERATO_CHECK"] =!= "1",
+      ClearStaleOutput[script]
+    ];
     ending =
       Catch[
         returned[

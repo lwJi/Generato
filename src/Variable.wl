@@ -40,6 +40,10 @@ DerivativeOf::usage = "DerivativeOf -> head, a rule of a var spec, declares the 
 
 TimeDerivativeOf::usage = "TimeDerivativeOf -> head, a rule of a var spec, declares the variable as the time derivative of the declared variable head. Its indices are those of head, and its symmetry follows from the relation and is left out of the spec.";
 
+DissipationOf::usage = "DissipationOf -> head, a rule of a var spec, declares the variable as the dissipation of the declared variable head, a field: the term that is added to the time derivative of the field. Its indices are those of head, and its symmetry follows from the relation and may be left out of the spec.";
+
+SumOf::usage = "SumOf -> head, a rule of a var spec, declares the variable as the temporary the declared variable head is summed in: where the equation of head is stored in parts, each part but the last is added to this variable, and the last is written to head with the sum. Its indices are those of head, and its symmetry follows from the relation and may be left out of the spec.";
+
 DefineTensor::usage = "DefineTensor[var] declares the variable of a var spec: it defines the xAct tensor of the record ParseVar builds of var, stores the record and returns it. It stops the run where ParseVar does, or if the head is a tensor already.";
 
 DefTensors::usage = "DefTensors[var1, var2, ...] declares tensors without binding them to storage, and returns the var specs. It stops the run at a head that is a tensor already.";
@@ -48,7 +52,9 @@ DeclaredVariable::usage = "DeclaredVariable[head] returns the record of a declar
 
 BoundQ::usage = "BoundQ[variable] returns True if variable is the record of a bound variable: what DeclaredVariable returns for a head once a binding has given it \"Storage\". It is False for the record of a variable that is declared and not bound, and for what DeclaredVariable returns for a head that is not declared.";
 
-BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf or by TimeDerivativeOf, or None if it declares none or the variable it names is not bound.";
+BaseRecord::usage = "BaseRecord[variable] returns the record of the bound variable that a variable record declares a relation to, by DerivativeOf, by TimeDerivativeOf, by DissipationOf or by SumOf, or None if it declares none or the variable it names is not bound.";
+
+RelatedVariables::usage = "RelatedVariables[head, relation] returns the records of the bound variables that declare a relation to the variable head, in the order they were bound. relation is the name of the relation, \"DerivativeOf\", \"TimeDerivativeOf\", \"DissipationOf\" or \"SumOf\": RelatedVariables[gamt, \"DerivativeOf\"] are the records of the bound derivatives of gamt, of any order, and RelatedVariables[dtgamt, \"SumOf\"] the record of the temporary dtgamt is summed in. It is {} where no bound variable declares the relation to head.";
 
 Is3DAbstractIndex::usage = "Is3DAbstractIndex[index] returns True if the abstract index represents a 3D spatial index (first letter >= 'i').";
 
@@ -89,7 +95,8 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
     the tensor with its slots     dgamt[-k, -i, -j]
     at most one symmetry          Symmetric[{-i, -j}]
     at most one print name        PrintAs -> "dgamt"
-    at most one relation          DerivativeOf -> gamt, or TimeDerivativeOf -> gamt
+    at most one relation          DerivativeOf -> gamt, TimeDerivativeOf -> gamt,
+                                  DissipationOf -> gamt or SumOf -> dtgamt
 
   ParseVar turns it into the variable record. It is the one function that
   builds a record, so a record has one shape wherever it is read:
@@ -107,26 +114,34 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   "Pairs" is the symmetry, in the one form it is kept in:
   {first slot, second slot, 1 symmetric | -1 antisymmetric}. The enumeration
   of components reads it, and xAct is given the generating set it spells.
-  "Relation" is the relation the spec states, "DerivativeOf" or
-  "TimeDerivativeOf", and "Base" is the head of the variable it names, the
-  one this variable is a derivative of. A record has one of each, so a
-  variable names at most one other. Nothing else says what a variable
-  differentiates: its name carries no meaning. A field the spec does not
+  "Relation" is the relation the spec states, "DerivativeOf",
+  "TimeDerivativeOf", "DissipationOf" or "SumOf", and "Base" is the head of
+  the variable it names: the one this variable is a derivative of, the
+  dissipation of, or the sum of. A record has one of each, so a variable
+  names at most one other. Nothing else says what a variable
+  differentiates, which field it is the dissipation of, or which variable
+  is summed in it: its name carries no meaning. A field the spec does not
   state is None.
 
   A relation fixes the shape of the variable that declares it. A spatial
   derivative has one or two derivative slots, which commute, and after them
-  the slots of its variable with their symmetry; a time derivative has the
-  slots and the symmetry of its variable. So the components of a derivative
-  are its derivative indices times the components of its variable, in that
-  order, and the binding reads that product off their list (ComponentSplits
-  in Component.wl): a component record keeps its direction and the component
-  it differentiates, which an index layout and a stencil call read.
+  the slots of its variable with their symmetry; a time derivative, a
+  dissipation and a sum have the slots and the symmetry of their variable.
+  So the
+  components of a derivative are its derivative indices times the
+  components of its variable, in that order, and the binding reads that
+  product off their list (ComponentSplits in Component.wl): a component
+  record keeps its direction and the component it differentiates, which an
+  index layout and a stencil call read. The component of a dissipation
+  keeps the component of the field it is the dissipation of in the same
+  way, with no direction, and the component of a sum the component that is
+  summed in it.
   The spec of such a variable leaves the symmetry out, and ParseVar writes
   the record with the "Pairs" and the "Order" the relation gives
   (RelationShape below):
       "Pairs" -> {{2, 3, 1}}          gamt is symmetric
-      "Order" -> 1                    one derivative slot; a time derivative has 0
+      "Order" -> 1                    one derivative slot; a time derivative,
+                                      a dissipation and a sum have 0
   A symmetry that is stated must be that one. A record that declares no
   relation has the "Pairs" its spec states and no "Order".
   The shape is read off the record of the variable the relation names, so
@@ -168,6 +183,14 @@ Protect[GetDefaultManifold, GetDefaultChart, GetDim];
   so a variable is printed without the one its relation names wherever that
   one is not read.
 
+  A relation points from the variable that declares it to the one it names,
+  and is stated once, there. RelatedVariables is the question from the
+  other end: the bound variables that declare a relation to a given one,
+  say the derivatives of a field and its dissipation, or the temporary a
+  variable is summed in. It reads across the
+  bound records, in the order they were bound, and nothing is written on
+  the record a relation names.
+
   BoundValues reads across the bound records: the "Expr" of every component
   of every bound variable. These are the values an evaluated right-hand side
   may hold, each put there by ToValues in the place of a component, so the
@@ -202,7 +225,10 @@ Protect[BaseRecord];
 BoundVariables[] :=
   Select[Values[$Variables], BoundQ];
 
-Protect[BoundVariables];
+RelatedVariables[head_Symbol, relation_String] :=
+  Select[BoundVariables[], #["Relation"] === relation && #["Base"] === head&];
+
+Protect[BoundVariables, RelatedVariables];
 
 BoundValues[] :=
   AssociationMap[True&, Catenate[Lookup[#["Components"], "Expr"]& /@ BoundVariables[]]];
@@ -294,7 +320,8 @@ SlotKind[slot_] :=
 (*
   DerivativePairs - the symmetry a relation gives, as pairs of slots.
   The derivative slots lead and commute, and the slots after them are those
-  of the variable, with its symmetry. A time derivative is the order 0.
+  of the variable, with its symmetry. A time derivative is the order 0,
+  and so are a dissipation and a sum.
     order 0 of gamt, {{1, 2, 1}}   ->  {{1, 2, 1}}
     order 1 of gamt                ->  {{2, 3, 1}}
     order 2 of gamt                ->  {{1, 2, 1}, {3, 4, 1}}
@@ -311,14 +338,14 @@ DerivativePairs[order_Integer, basepairs_List] :=
   The variable a relation names must be declared already, and the order, the
   number of slots the var has more, must be one the relation takes: a spatial
   derivative has one or two slots more than the variable it differentiates,
-  a time derivative as many. The slots after the derivative slots must be
-  those of that variable, up or down and spatial or not as there, under any
-  letters. The symmetry is then DerivativePairs: a spec that leaves it out
-  gets it, and one that states another stops the run. The order goes into
-  the record as "Order", so a later stage reads it and does not count slots
-  again.
+  a time derivative, a dissipation and a sum as many. The slots after the
+  derivative slots must be those of that variable, up or down and spatial
+  or not as there, under any letters. The symmetry is then DerivativePairs:
+  a spec that leaves it out gets it, and one that states another stops the
+  run. The order goes into the record as "Order", so a later stage reads it
+  and does not count slots again.
 *)
-$RelationOrders = <|"DerivativeOf" -> {1, 2}, "TimeDerivativeOf" -> {0}|>;
+$RelationOrders = <|"DerivativeOf" -> {1, 2}, "TimeDerivativeOf" -> {0}, "SumOf" -> {0}, "DissipationOf" -> {0}|>;
 
 RelationShape[head_Symbol, slots_List, stated_List, None, None] :=
   {stated, None};
@@ -356,8 +383,10 @@ RelationShape[head_Symbol, slots_List, stated_List, relation_String, basehead_Sy
   of a spec, and its two readers differ in what they do with that answer:
   VarFeatures stops at it, and VarProblem hands it on.
 *)
-(* A rule is told apart by its key: the print name, or one of the two relations *)
-$VarRule = (PrintAs -> _String) | ((DerivativeOf | TimeDerivativeOf) -> _Symbol);
+(* A rule is told apart by its key: the print name, or a relation. $RelationKey is the keys of the relations, each the name of its row of $RelationOrders *)
+$RelationKey = DerivativeOf | TimeDerivativeOf | SumOf | DissipationOf;
+
+$VarRule = (PrintAs -> _String) | ($RelationKey -> _Symbol);
 
 NotAVarSpec[problem__] :=
   Missing["NotAVarSpec", {problem}];
@@ -372,7 +401,7 @@ ReadVar[var_List] :=
         !MatchQ[rules, {$VarRule...}],
           NotAVarSpec["EKey", First[DeleteCases[rules, $VarRule]], var]
         ,
-        Count[kinds, "Tensor"] =!= 1 || Count[kinds, "Symmetry"] > 1 || Count[rules, PrintAs -> _] > 1 || Count[rules, (DerivativeOf | TimeDerivativeOf) -> _] > 1,
+        Count[kinds, "Tensor"] =!= 1 || Count[kinds, "Symmetry"] > 1 || Count[rules, PrintAs -> _] > 1 || Count[rules, $RelationKey -> _] > 1,
           NotAVarSpec["EShape", var]
         ,
         True,
@@ -398,7 +427,7 @@ ReadFeatures[tensor_, symmetry_, rules_List] :=
         Join[
           {tensor, stated, FirstCase[rules, (PrintAs -> printas_) :> printas, None]},
           (* the one relation the spec states, as its name and the variable it names *)
-          FirstCase[rules, ((kind : DerivativeOf | TimeDerivativeOf) -> base_) :> {SymbolName[kind], base}, {None, None}]
+          FirstCase[rules, ((kind : $RelationKey) -> base_) :> {SymbolName[kind], base}, {None, None}]
         ]
     ]
   ];
@@ -448,9 +477,9 @@ ParseVar[var_] :=
 
 ParseVar::EVar = "Var feature `1` in `2` unsupported yet!";
 
-ParseVar::EKey = "Rule `1` in var `2` is not understood. The rules a var takes are PrintAs -> \"name\", DerivativeOf -> variable and TimeDerivativeOf -> variable.";
+ParseVar::EKey = "Rule `1` in var `2` is not understood. The rules a var takes are PrintAs -> \"name\", DerivativeOf -> variable, TimeDerivativeOf -> variable, DissipationOf -> variable and SumOf -> variable.";
 
-ParseVar::EShape = "Var `1` must be a list of one tensor, at most one symmetry, at most one PrintAs and at most one of DerivativeOf and TimeDerivativeOf.";
+ParseVar::EShape = "Var `1` must be a list of one tensor, at most one symmetry, at most one PrintAs and at most one of DerivativeOf, TimeDerivativeOf, DissipationOf and SumOf.";
 
 ParseVar::ERank = "Tensor `1` has `2` indices. A tensor with more than 4 is unsupported yet!";
 
@@ -462,11 +491,15 @@ ParseVar::EDerivativeOf = "`1` declares DerivativeOf -> `2`, but `1` has `3` ind
 
 ParseVar::ETimeDerivativeOf = "`1` declares TimeDerivativeOf -> `2`, but `1` has `3` indices and `2` has `4`. A time derivative has as many indices as the variable it is the time derivative of.";
 
+ParseVar::EDissipationOf = "`1` declares DissipationOf -> `2`, but `1` has `3` indices and `2` has `4`. A dissipation has as many indices as the field it is the dissipation of.";
+
+ParseVar::ESumOf = "`1` declares SumOf -> `2`, but `1` has `3` indices and `2` has `4`. A sum has as many indices as the variable that is summed in it.";
+
 ParseVar::ESlots = "`1` declares `2` -> `3`, but its indices `4` are not the indices `5` of `3`. Each must be up or down, and spatial or not, as it is in `3`.";
 
 ParseVar::ESymmetry = "`1` declares `2` -> `3` and states a symmetry the relation does not give it. Leave the symmetry out: derivative indices commute, and the indices after them have the symmetry of `3`.";
 
-Protect[ParseVar, DerivativeOf, TimeDerivativeOf];
+Protect[ParseVar, DerivativeOf, TimeDerivativeOf, DissipationOf, SumOf];
 
 (*
   DefineTensor - declares the variable of a var: builds its record, gives

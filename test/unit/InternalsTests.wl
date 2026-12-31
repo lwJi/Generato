@@ -2,6 +2,8 @@
 
 (* InternalsTests.wl *)
 (* What each file of src/, codes/ and module/ reads is what the file states, or the row of its directory in tool/Internals.wl, and agent_docs/generato-internals.md is what the tool writes *)
+(* A cell of a backend table is a formatter with one mark or none, and a mark of a load is refused on a store *)
+(* The "Field" of a table names modes of "Load", of the table or of the one it extends, and has no row *)
 
 If[Environment["QUIET"] =!= "1", Print["Loading InternalsTests.wl..."]];
 
@@ -126,5 +128,149 @@ AppendTo[$AllTests,
       "src/Generato.wl reads Failure, Context, Variable, Component, Equation, Backend, Emit, Program and Stencil, and the packages of src/ are Backend, Component, Context, Equation, Failure, Program, Stencil and Variable. The loader reads each once."
     },
     TestID -> "Internals-RefusesANameWithNoContextBeforeItsFileIsLoaded"
+  ]
+];
+
+(* ========================================= *)
+(* Test: what a cell of a backend table may be *)
+(* ========================================= *)
+
+(*
+  The tool reads a table held, so a formatter is a symbol with no definition
+  and a mark is one too: the names below stand for those of a file of codes/,
+  and are found by name whatever their context.
+*)
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a load marked with LoadsValue or Barrier, its row says what the load does, as the row of a formatter *)
+    (* marked with Requires says the relation: {kind, mode, storage, formatter, relation, what the load does} *)
+    GeneratoInternals`Private`TableRows[<|
+      "Extends" -> "internalsTestBase",
+      "Load" -> <|
+        "In" -> <|"GridValue" -> LoadsValue[internalsTestValueLoad], "Grid" -> internalsTestGridLoad|>,
+        "Second" -> <|"GridValue" -> Barrier[internalsTestStencils]|>,
+        "Derivs" -> <|"Temp" -> Requires["DerivativeOf", internalsTestDerivLoad]|>
+      |>,
+      "Store" -> <|"Out" -> <|All -> internalsTestStore|>|>
+    |>],
+    {
+      {"Load", "In", "GridValue", "internalsTestValueLoad", "", "loads the value"},
+      {"Load", "In", "Grid", "internalsTestGridLoad", "", ""},
+      {"Load", "Second", "GridValue", "internalsTestStencils", "", "ends with a barrier"},
+      {"Load", "Derivs", "Temp", "internalsTestDerivLoad", "DerivativeOf", ""},
+      {"Store", "Out", "any", "internalsTestStore", "", ""}
+    },
+    TestID -> "Internals-GivenAMarkedLoad-ItsRowSaysWhatTheLoadDoes"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a mark says what a load does, so a store marked with one is no table the tool reads, and neither is a *)
+    (* cell with two marks or with a mark the tool does not know *)
+    <|
+      "a store marked with LoadsValue" ->
+        GeneratoInternals`Private`TableRows[<|"Store" -> <|"Out" -> <|All -> LoadsValue[internalsTestStore]|>|>|>],
+      "a store marked with Barrier" ->
+        GeneratoInternals`Private`TableRows[<|"Store" -> <|"Out" -> <|All -> Barrier[internalsTestStore]|>|>|>],
+      "a load with two marks" ->
+        GeneratoInternals`Private`TableRows[<|"Load" -> <|"In" -> <|"GridValue" -> LoadsValue[Barrier[internalsTestValueLoad]]|>|>|>],
+      "a load with a mark that is none" ->
+        GeneratoInternals`Private`TableRows[<|"Load" -> <|"In" -> <|"GridValue" -> internalsTestNoMark[internalsTestValueLoad]|>|>|>]
+    |>,
+    <|
+      "a store marked with LoadsValue" -> $Failed,
+      "a store marked with Barrier" -> $Failed,
+      "a load with two marks" -> $Failed,
+      "a load with a mark that is none" -> $Failed
+    |>,
+    TestID -> "Internals-GivenAMarkThatIsOfNoLoad-TheTableIsRefused"
+  ]
+];
+
+(* ========================================= *)
+(* Test: the "Field" of a backend table *)
+(* ========================================= *)
+
+(*
+  The tables of two backends of codes/, by name, as the tool has them: a
+  base with the load "In", and one that extends it with the loads of a
+  field. A test hands the check these with another "Field" for the second.
+*)
+internalsTestBaseTable = <|"Load" -> <|"In" -> <|"GridValue" -> LoadsValue[internalsTestValueLoad]|>|>|>;
+
+internalsTestFieldLoads = <|
+  "First" -> <|"GridValue" -> internalsTestStencils|>,
+  "Second" -> <|"GridValue" -> Barrier[internalsTestStencils]|>,
+  "Stencil" -> <|"Temp" -> Requires["DerivativeOf", internalsTestDerivLoad]|>,
+  "Dissipation" -> <|"Temp" -> Requires["DissipationOf", internalsTestDissLoad]|>
+|>;
+
+internalsTestFieldProblems[field_] :=
+  GeneratoInternals`Private`FieldProblems[
+    <|
+      "internalsTestBase" -> internalsTestBaseTable,
+      "internalsTestBlocks" -> <|"Extends" -> "internalsTestBase", "Load" -> internalsTestFieldLoads, "Field" -> field|>
+    |>,
+    "internalsTestBlocks",
+    "codes/internalsTestBlocks.wl"
+  ];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a table that states "Field", the key has no row: under it is no formatter, and the rows are those of the loads *)
+    GeneratoInternals`Private`TableRows[<|
+      "Load" -> <|"First" -> <|"GridValue" -> internalsTestStencils|>|>,
+      "Field" -> <|"Stencils" -> {"First", "First"}|>
+    |>],
+    {{"Load", "First", "GridValue", "internalsTestStencils", "", ""}},
+    TestID -> "Internals-GivenATableWithField-TheKeyHasNoRow"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a "Field" whose modes are loads of the table, or of the backend it extends, the check finds nothing; *)
+    (* a table states what differs from the one it extends, so one role alone is a "Field" too *)
+    <|
+      "the three roles, each a load of the table" ->
+        internalsTestFieldProblems[<|"Stencils" -> {"First", "Second"}, "Derivative" -> "Stencil", "Dissipation" -> "Dissipation"|>],
+      "one role, a load of the backend it extends" ->
+        internalsTestFieldProblems[<|"Dissipation" -> "In"|>]
+    |>,
+    <|
+      "the three roles, each a load of the table" -> {},
+      "one role, a load of the backend it extends" -> {}
+    |>,
+    TestID -> "Internals-GivenAFieldOfLoadModes-NoProblem"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a "Field" that names a mode the backend has no load of, the check names the mode *)
+    internalsTestFieldProblems[<|"Stencils" -> {"First", "Second"}, "Derivative" -> "Stencil", "Dissipation" -> "Diss"|>],
+    {"codes/internalsTestBlocks.wl: \"Field\" names the mode \"Diss\", and the backend has no \"Load\" mode of that name, in its table or in one it extends."},
+    TestID -> "Internals-GivenAFieldThatNamesNoLoadMode-TheModeIsRefused"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a "Field" of another shape, the check says the shape: one mode for the stencils, a role that is none, *)
+    (* and what is no association *)
+    <|
+      "one mode for the stencils" -> internalsTestFieldProblems[<|"Stencils" -> "First"|>],
+      "a role that is none" -> internalsTestFieldProblems[<|"TimeDerivative" -> "Stencil"|>],
+      "a list of modes" -> internalsTestFieldProblems[{"First", "Second"}]
+    |>,
+    With[{theShape = {"codes/internalsTestBlocks.wl: \"Field\" is not written out as role -> mode, where a role is \"Stencils\", with a list of two modes, or \"Derivative\" or \"Dissipation\", with one mode."}},
+      <|
+        "one mode for the stencils" -> theShape,
+        "a role that is none" -> theShape,
+        "a list of modes" -> theShape
+      |>
+    ],
+    TestID -> "Internals-GivenAFieldOfAnotherShape-TheShapeIsRefused"
   ]
 ];

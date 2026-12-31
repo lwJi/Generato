@@ -19,6 +19,7 @@ contextTestKeys = {
   {"DeclareOnly", GetDeclareOnly, SetDeclareOnly, False, True, "invalid"},
   {"Verbose", GetVerbose, SetVerbose, False, True, 1},
   {"QuietMode", GetQuietMode, SetQuietMode, Environment["QUIET"] === "1", Environment["QUIET"] =!= "1", "1"},
+  {"CheckOnly", GetCheckOnly, SetCheckOnly, Environment["GENERATO_CHECK"] === "1", Environment["GENERATO_CHECK"] =!= "1", "1"},
   {"PrintDate", GetPrintDate, SetPrintDate, True, False, "no"},
   {"HeaderGuard", GetHeaderGuard, SetHeaderGuard, True, False, None},
   {"GridPointIndex", GetGridPointIndex, SetGridPointIndex, "", "[[ijk]]", 123},
