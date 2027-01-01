@@ -1080,6 +1080,16 @@ backendTestLoadEffects[name_String] :=
 
 AppendTo[$AllTests,
   VerificationTest[
+    With[{table = ResolveBackend["CarpetXGPUBlocks"]},
+      ValueLoadRole[table, #, "GridValue"]& /@ {"In", "InAgain", "Again", "Second", "Unknown"}
+    ],
+    {None, "Mutable", "Reload", None, None},
+    TestID -> "ValueLoadRole-OnlyMutableDeclarationsAndReloadsHaveRoles"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* the keys of a table are the loads the backend accepts: a mode, and under it a storage *)
     (* CarpetXGPUBlocks has every load of CarpetXGPU, and six of its own *)
     Map[Keys, ResolveBackend[#]["Load"]]& /@ {"CarpetXGPU", "CarpetXGPUBlocks", "AMReX", "Nmesh"},

@@ -1,0 +1,2 @@
+Generate::EReload: Node 2, in the stage "later", reloads W[] without a preceding load that declares a mutable local for it.
+Generate::EProblems: 1 problem in the program, nothing was generated.

@@ -148,6 +148,8 @@ AppendTo[$AllTests,
       "Extends" -> "internalsTestBase",
       "Load" -> <|
         "In" -> <|"GridValue" -> LoadsValue[internalsTestValueLoad], "Grid" -> internalsTestGridLoad|>,
+        "Start" -> <|"GridValue" -> LoadsValue[internalsTestStart, "Mutable"]|>,
+        "Refresh" -> <|"GridValue" -> LoadsValue[internalsTestRefresh, "Reload"]|>,
         "Second" -> <|"GridValue" -> Barrier[internalsTestStencils]|>,
         "Derivs" -> <|"Temp" -> Requires["DerivativeOf", internalsTestDerivLoad]|>
       |>,
@@ -156,6 +158,8 @@ AppendTo[$AllTests,
     {
       {"Load", "In", "GridValue", "internalsTestValueLoad", "", "loads the value"},
       {"Load", "In", "Grid", "internalsTestGridLoad", "", ""},
+      {"Load", "Start", "GridValue", "internalsTestStart", "", "loads into a new mutable local"},
+      {"Load", "Refresh", "GridValue", "internalsTestRefresh", "", "reloads a mutable local"},
       {"Load", "Second", "GridValue", "internalsTestStencils", "", "ends with a barrier"},
       {"Load", "Derivs", "Temp", "internalsTestDerivLoad", "DerivativeOf", ""},
       {"Store", "Out", "any", "internalsTestStore", "", ""}

@@ -54,6 +54,10 @@ CarpetXGPUBlocks:testOrderB:.hxx
 CarpetXGPUBlocks:failOrder:.hxx:fails
 # A failure where the program is built, before an equation is set in parts: the same script with the stores of dtW in a stage of their own, whose name the list order misspells. OrderedStages holds the order to the stages, and its one message has the name that no stage has and the stage that is left out, where KeyTake would leave the stage out and the file would never store dtW
 CarpetXGPUBlocks:failOrderName:.hxx:fails
+# A stage that supplies one component of a temporary cannot schedule a term that reads the full tensor
+CarpetXGPUBlocks:failPartialTensor:.hxx:fails
+# The order places a reload before the mutable declaration of the same component
+CarpetXGPUBlocks:failReloadOrder:.hxx:fails
 # A failure where an equation is set in parts: it reads a tensor that is in no stage of its stage table, since the rule that was to replace the tensor is left out
 CarpetXGPUBlocks:failNoStage:.hxx:fails
 # A failure before a right-hand side is evaluated: the program of testBlocks without one part of the equation that is stored in parts

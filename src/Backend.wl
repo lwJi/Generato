@@ -28,7 +28,9 @@ Render::usage = "Render[table, statements] returns the lines of a list of statem
 
 Requires::usage = "Requires[relation, formatter] is a formatter in a backend table that reads a relation the variable declares: relation is \"DerivativeOf\", \"TimeDerivativeOf\", \"DissipationOf\" or \"SumOf\". Render hands formatter a statement only if its variable declares the relation and the statement has the record of the variable the relation names as \"Base\", and stops the run at one that does not. A formatter that is not marked is handed the statement without \"Base\", so it cannot read it.";
 
-LoadsValue::usage = "LoadsValue[formatter] is a formatter in a backend table, at a key of \"Load\", that reads the value of a component of a value storage into the local of its name: the component is in scope after the statement, so Generate places no load of it after one. Render applies formatter as it applies one that is not marked.";
+LoadsValue::usage = "LoadsValue[formatter] is a formatter in a backend table, at a key of \"Load\", that reads the value of a component of a value storage into the local of its name: the component is in scope after the statement, so Generate places no load of it after one. LoadsValue[formatter, \"Mutable\"] declares a mutable local and LoadsValue[formatter, \"Reload\"] requires one for the same component. Both load the value.";
+
+ValueLoadRole::usage = "ValueLoadRole[table, mode, storage] returns the local role of a value load, \"Mutable\" or \"Reload\", or None where the formatter states neither.";
 
 Barrier::usage = "Barrier[formatter] is a formatter in a backend table, at a key of \"Load\", whose lines end with a barrier, a place where the threads of a kernel wait for each other: a value that was loaded before it and is read after it is kept across it. Render applies formatter as it applies one that is not marked.";
 
@@ -391,22 +393,27 @@ Protect[Requires, FormatterProblem];
   read later is kept. Both are facts of the text the formatter writes, so
   the table states them on the row, and core names no mode for either: it
   asks LoadEffect of a statement's mode and the storage of its variable.
+  A value load can also say whether it declares a mutable local or
+  assigns to one. Either counts as a load for placement and barriers.
   A formatter has one mark or none, and a mark other than Requires asks
   nothing of a variable: FormatterProblem above answers None for it.
 *)
 LoadEffect[table_Association, mode_, storage_] :=
   Replace[
     FindFormatter[table, "Load", mode, storage],
-    {LoadsValue[_] -> "Value", Barrier[_] -> "Barrier", _ -> None}
+    {LoadsValue[_] | LoadsValue[_, "Mutable" | "Reload"] -> "Value", Barrier[_] -> "Barrier", _ -> None}
   ];
 
-Protect[LoadsValue, Barrier, LoadEffect];
+ValueLoadRole[table_Association, mode_, storage_] :=
+  Replace[FindFormatter[table, "Load", mode, storage], {LoadsValue[_, role : "Mutable" | "Reload"] :> role, _ -> None}];
+
+Protect[LoadsValue, Barrier, LoadEffect, ValueLoadRole];
 
 (* A formatter marked with Requires is handed the statement, and any other the statement without "Base": its other marks say what it does, and it is applied as one without *)
 ApplyFormatter[Requires[_, formatter_], statement_Association] :=
   formatter[statement];
 
-ApplyFormatter[(LoadsValue | Barrier)[formatter_], statement_Association] :=
+ApplyFormatter[LoadsValue[formatter_, "Mutable" | "Reload"] | (LoadsValue | Barrier)[formatter_], statement_Association] :=
   formatter[KeyDrop[statement, "Base"]];
 
 ApplyFormatter[formatter_, statement_Association] :=

@@ -3328,14 +3328,14 @@ DefineBackend["progTestStages", <|
   "Store" -> <|"Begin" -> <|"Temp" -> progTestKeepAs["store"]|>, "AddTo" -> <|All -> progTestKeepAs["store"]|>|>
 |>];
 
-(* What Generate takes a program apart into, before a node is bound: its nodes, the stage of each and the stages *)
-progTestExpandProgram[backend_String, program_List] :=
-  Generato`Program`Private`ExpandProgram[ResolveBackend[backend], program];
+(* The blocks before contributions are expanded, with None for an unlabelled element *)
+progTestBlocks[backend_String, program_List] :=
+  Generato`Program`Private`ProgramBlocks[ResolveBackend[backend], program];
 
 (* The problems of the nodes of a program with stages: the nodes are those Generate binds, with the nodes of each stage in its place *)
 progTestProblemsWithStagesExpanded[backend_String, program_List] :=
   With[{table = ResolveBackend[backend]},
-    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, progTestExpandProgram[backend, program]["Nodes"]]
+    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, Catenate[Last /@ progTestBlocks[backend, program]]]
   ];
 
 (* What the three parts of the scalar that is summed assign, as progTestSetThreePartsOfSummed sets them: the sum is begun, added to and written *)
@@ -3349,18 +3349,18 @@ AppendTo[$AllTests,
   VerificationTest[
     (* given a block between two lines: its nodes stand where it stands, a Field node among them as its loads and a *)
     (* nested list as its elements, each with the name of the block, and a node outside it has no stage *)
-    progTestExpandProgram["progTestField",
+    progTestBlocks["progTestField",
       {
         "// before the stage",
         "theStage" -> {Field[progTestBareField[]], {"// nested in the stage"}},
         "// after the stage"
       }
     ],
-    <|
-      "Nodes" -> {"// before the stage", Load[progTestBareField[], "StencilsFirst"], "// nested in the stage", "// after the stage"},
-      "StageOf" -> {None, "theStage", "theStage", None},
-      "Stages" -> {"theStage"}
-    |>,
+    {
+      {None, {"// before the stage"}},
+      {"theStage", {Load[progTestBareField[], "StencilsFirst"], "// nested in the stage"}},
+      {None, {"// after the stage"}}
+    },
     TestID -> "Stage-GivenABlockAmongNodes-ItsNodesStandWhereItStandsEachWithTheNameOfTheBlock"
   ]
 ];
@@ -3395,12 +3395,8 @@ progTestStagesByName = <|"first" -> {"// of first"}, "second" -> {"// of second"
 AppendTo[$AllTests,
   VerificationTest[
     (* an association of stages is its rules, in the order it has them *)
-    progTestExpandProgram["progTestKeep", {"// before the stages", progTestStagesByName}],
-    <|
-      "Nodes" -> {"// before the stages", "// of first", "// of second", "// of third"},
-      "StageOf" -> {None, "first", "second", "third"},
-      "Stages" -> {"first", "second", "third"}
-    |>,
+    progTestBlocks["progTestKeep", {"// before the stages", progTestStagesByName}],
+    {{None, {"// before the stages"}}, {"first", {"// of first"}}, {"second", {"// of second"}}, {"third", {"// of third"}}},
     TestID -> "Stage-GivenAnAssociationOfStages-ItsRulesInOrder"
   ]
 ];
@@ -3409,12 +3405,8 @@ AppendTo[$AllTests,
   VerificationTest[
     (* KeyTake of the association is an association: the stages that are named, in the order they are asked for. *)
     (* It leaves out a name the association lacks, so a script hands over OrderedStages, as below *)
-    progTestExpandProgram["progTestKeep", {KeyTake[progTestStagesByName, {"third", "first"}]}],
-    <|
-      "Nodes" -> {"// of third", "// of first"},
-      "StageOf" -> {"third", "first"},
-      "Stages" -> {"third", "first"}
-    |>,
+    progTestBlocks["progTestKeep", {KeyTake[progTestStagesByName, {"third", "first"}]}],
+    {{"third", {"// of third"}}, {"first", {"// of first"}}},
     TestID -> "Stage-GivenKeyTakeOfAnAssociation-TheStagesTakenInTheOrderAsked"
   ]
 ];
@@ -3433,15 +3425,11 @@ AppendTo[$AllTests,
     (* the stages a script keeps by name, in the order it states: the one list it changes to try another order. *)
     (* The answer is the association of the stages in that order, which a program takes as its rules *)
     With[{ordered = OrderedStages[progTestStagesByName, {"third", "first", "second"}]},
-      {ordered, progTestExpandProgram["progTestKeep", {"// before the stages", ordered}]}
+      {ordered, progTestBlocks["progTestKeep", {"// before the stages", ordered}]}
     ],
     {
       <|"third" -> {"// of third"}, "first" -> {"// of first"}, "second" -> {"// of second"}|>,
-      <|
-        "Nodes" -> {"// before the stages", "// of third", "// of first", "// of second"},
-        "StageOf" -> {None, "third", "first", "second"},
-        "Stages" -> {"third", "first", "second"}
-      |>
+      {{None, {"// before the stages"}}, {"third", {"// of third"}}, {"first", {"// of first"}}, {"second", {"// of second"}}}
     },
     TestID -> "OrderedStages-GivenAnOrderThatNamesEveryStageOnce-TheStagesInThatOrder"
   ]
@@ -3548,12 +3536,8 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* a block without a node is a stage of the program all the same: it is named among the stages *)
-    progTestExpandProgram["progTestKeep", {"stageWithoutANode" -> {}, "// after the stage"}],
-    <|
-      "Nodes" -> {"// after the stage"},
-      "StageOf" -> {None},
-      "Stages" -> {"stageWithoutANode"}
-    |>,
+    progTestBlocks["progTestKeep", {"stageWithoutANode" -> {}, "// after the stage"}],
+    {{"stageWithoutANode", {}}, {None, {"// after the stage"}}},
     TestID -> "Stage-GivenABlockWithoutANode-ItIsNamedAmongTheStages"
   ]
 ];
@@ -3623,7 +3607,7 @@ AppendTo[$AllTests,
   VerificationTest[
     (* the Contribution nodes of the block "early", as they are bound: one without a stage gets the name of the *)
     (* block, before its options, one that names the stage "late" keeps it, and Contribution[All] is left as it is *)
-    progTestExpandProgram["progTestParts",
+    Catenate[Last /@ progTestBlocks["progTestParts",
       {
         "early" -> {
           Contribution[progTestPartSummed],
@@ -3632,7 +3616,7 @@ AppendTo[$AllTests,
           Contribution[All]
         }
       }
-    ]["Nodes"],
+    ]],
     {
       Contribution[progTestPartSummed, "early"],
       Contribution[progTestPartSummed, "early", SuffixName -> "alt"],
@@ -3740,16 +3724,12 @@ AppendTo[$AllTests,
     (* stages before and after it are taken apart *)
     With[{stagesWithARuleToNoList = <|"first" -> {"// of first"}, "stageToNoList" -> 5, "third" -> {"// of third"}|>},
       {
-        progTestExpandProgram["progTestKeep", {stagesWithARuleToNoList}],
+        progTestBlocks["progTestKeep", {stagesWithARuleToNoList}],
         progTestProblemsWithStagesExpanded["progTestKeep", {stagesWithARuleToNoList}]
       }
     ],
     {
-      <|
-        "Nodes" -> {"// of first", "stageToNoList" -> 5, "// of third"},
-        "StageOf" -> {"first", None, "third"},
-        "Stages" -> {"first", "third"}
-      |>,
+      {{"first", {"// of first"}}, {None, {"stageToNoList" -> 5}}, {"third", {"// of third"}}},
       {{"ENode", 2, "\"stageToNoList\" -> 5"}}
     },
     TestID -> "Stage-Check-GivenAnAssociationWithARuleToNoList-ThatRuleIsNoNodeAndTheOthersAreStages"
@@ -4176,14 +4156,17 @@ AppendTo[$AllTests,
 (* Test: Contribution[All] is the Contribution nodes of the parts at its stage that the block does not store by name *)
 (* ========================================= *)
 
-(* The nodes Generate binds: those ExpandProgram takes a program apart into, with each Contribution[All] of a stage as the nodes it stands for *)
+(* Expand the remaining contributions independently in each block. *)
 progTestExpandParts[backend_String, program_List] :=
-  Generato`Program`Private`ExpandParts[progTestExpandProgram[backend, program]];
+  Generato`Program`Private`ExpandParts /@ progTestBlocks[backend, program];
+
+progTestPartNodes[backend_String, program_List] :=
+  Catenate[Last /@ progTestExpandParts[backend, program]];
 
 (* The problems of those nodes, each with its position among them *)
 progTestProblemsWithPartsExpanded[backend_String, program_List] :=
   With[{table = ResolveBackend[backend]},
-    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, progTestExpandParts[backend, program]["Nodes"]]
+    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, progTestPartNodes[backend, program]]
   ];
 
 (* The equation of the vector that is summed, with a part at the first and at the last of the three stages *)
@@ -4213,20 +4196,20 @@ AppendTo[$AllTests,
       progTestSetThreePartsOfInItself[];
       progTestExpandParts["progTestParts", progTestProgramOfThreeBlocksOfContributionAll]
     ],
-    <|
-      "Nodes" -> {
-        "// before the stages",
+    {
+      {None, {"// before the stages"}},
+      {"early", {
         "// of early",
         Contribution[progTestPartSummedVector, "early", SuffixName -> ""],
-        Contribution[progTestPartInItself, "early", SuffixName -> ""],
-        Contribution[progTestPartInItself, "middle", SuffixName -> ""],
+        Contribution[progTestPartInItself, "early", SuffixName -> ""]
+      }},
+      {"middle", {Contribution[progTestPartInItself, "middle", SuffixName -> ""]}},
+      {"late", {
         Contribution[progTestPartSummedVector, "late", SuffixName -> ""],
         Contribution[progTestPartInItself, "late", SuffixName -> ""],
         "// after the parts of late"
-      },
-      "StageOf" -> {None, "early", "early", "early", "middle", "late", "late", "late"},
-      "Stages" -> {"early", "middle", "late"}
-    |>,
+      }}
+    },
     TestID -> "Stage-All-GivenTwoEquationsSetInParts-ItIsANodePerEquationWithAPartAtTheStageInTheOrderSet"
   ]
 ];
@@ -4266,7 +4249,7 @@ AppendTo[$AllTests,
         progTestWithPartsOfItsOwn[
           SetEQN[{Stages -> progTestPartStages, SuffixName -> "alt"}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
           {
-            progTestExpandParts["progTestParts", {"early" -> {Contribution[All]}, "late" -> {Contribution[All]}}]["Nodes"],
+            progTestPartNodes["progTestParts", {"early" -> {Contribution[All]}, "late" -> {Contribution[All]}}],
             progTestGenerate["progTestParts", {"early" -> {Contribution[All]}, "late" -> {Contribution[All]}}]
           }
         ],
@@ -4274,7 +4257,7 @@ AppendTo[$AllTests,
         progTestWithPartsOfItsOwn[
           SetEQN[{Stages -> progTestPartStages, SuffixName -> "alt"}, progTestPartSummed[], 2 progTestPartEarly[]];
           SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 3 progTestPartEarly[]];
-          progTestExpandParts["progTestParts", {"early" -> {Contribution[progTestPartSummed], Contribution[All]}}]["Nodes"]
+          progTestPartNodes["progTestParts", {"early" -> {Contribution[progTestPartSummed], Contribution[All]}}]
         ]
     |>,
     <|
@@ -4299,19 +4282,19 @@ AppendTo[$AllTests,
       progTestSetTwoPartsOfSummedVector[];
       <|
         "the named component stands before Contribution[All]" ->
-          progTestExpandParts["progTestParts",
+          progTestPartNodes["progTestParts",
             {
               "early" -> {Contribution[progTestPartSummedVector[{2, testCart}]], "// between", Contribution[All]},
               "late" -> {Contribution[All]}
             }
-          ]["Nodes"],
+          ],
         "the named component stands after Contribution[All]" ->
-          progTestExpandParts["progTestParts",
+          progTestPartNodes["progTestParts",
             {
               "early" -> {Contribution[All], "// between", Contribution[progTestPartSummedVector[{2, testCart}]]},
               "late" -> {Contribution[All]}
             }
-          ]["Nodes"]
+          ]
       |>
     ],
     <|
@@ -4378,7 +4361,7 @@ AppendTo[$AllTests,
           }
         },
         {
-          progTestExpandParts["progTestParts", programWithNothingLeftAtThreeOfItsFourStages]["Nodes"],
+          progTestPartNodes["progTestParts", programWithNothingLeftAtThreeOfItsFourStages],
           progTestGenerate["progTestParts", programWithNothingLeftAtThreeOfItsFourStages];
           progTestAssignments[]
         }
@@ -4405,7 +4388,7 @@ AppendTo[$AllTests,
       SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
       With[{programOfOneBlockThatNamesThePartOfAnotherStage = {"late" -> {Contribution[progTestPartSummed, "early"], Contribution[All]}}},
         {
-          progTestExpandParts["progTestParts", programOfOneBlockThatNamesThePartOfAnotherStage]["Nodes"],
+          progTestPartNodes["progTestParts", programOfOneBlockThatNamesThePartOfAnotherStage],
           progTestGenerate["progTestParts", programOfOneBlockThatNamesThePartOfAnotherStage]
         }
       ]
@@ -4587,10 +4570,90 @@ SetEQN[progTestReadsSum[], 7 progTestPartSum[]];
 
 SetEQN[progTestReadsInItself[], 7 progTestPartInItself[]];
 
+AppendTo[$AllTests,
+  VerificationTest[
+    (* Repeating a component cannot make up for one that is missing. *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestStoredVector}|>,
+      With[{
+        first = Store[progTestStoredVector[{1, testCart}], "Temp"],
+        second = Store[progTestStoredVector[{2, testCart}], "Temp"],
+        third = Store[progTestStoredVector[{3, testCart}], "Temp"]
+      },
+        {
+          StageTable["progTestKeep", {"a" -> {first}, "b" -> {first, third}}],
+          StageTable["progTestKeep", {"a" -> {first, third}, "b" -> {second}}]
+        }
+      ]
+    ],
+    {<|"a" -> {}, "b" -> {}|>, <|"a" -> {}, "b" -> {progTestStoredVector}|>},
+    TestID -> "StageTable-AStoredTensorNeedsAllIndependentComponents"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestStoredTemp}|>,
+      StageTable["progTestKeep", {Store[progTestStoredTemp[], "Temp"], "empty" -> {}, "later" -> {"// later"}}]
+    ],
+    <|"empty" -> {progTestStoredTemp}, "later" -> {}|>,
+    TestID -> "StageTable-AStoreBeforeAnEmptyBlockIsAvailableThere"
+  ]
+];
+
 (* The second sentence of Generate::ERead, which every message of a read that is too early ends with *)
 progTestRuleOfTheReads = "What a node of the program stores or loads is read after the node, and a sum after its last part.";
 
 progTestOneProblemAndNothingGenerated = "1 problem in the program, nothing was generated.";
+
+(* The two roles work under any mode names. A regular load does not declare a mutable local. *)
+DefineBackend["progTestReload", <|
+  "Extends" -> "progTestValue",
+  "Load" -> <|
+    "Start" -> <|"GridValue" -> LoadsValue[progTestKeepAs["declare"], "Mutable"]|>,
+    "Refresh" -> <|"GridValue" -> LoadsValue[progTestKeepAs["reload"], "Reload"]|>
+  |>
+|>];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    ResetContext[];
+    With[{stages = <|
+      "initial" -> {Load[progTestFieldF[], "Start"]},
+      "later" -> {Load[progTestFieldF[], "Refresh"], Load[progTestFieldF[], "Refresh"]}
+    |>},
+      {
+        progTestGenerate["progTestReload", {OrderedStages[stages, {"initial", "later"}]}],
+        progTestMessageTexts["progTestReload", {OrderedStages[stages, {"later", "initial"}]}],
+        FileExistsQ[progTestFile]
+      }
+    ],
+    {
+      {"declare Start progTestFieldF", "reload Refresh progTestFieldF", "reload Refresh progTestFieldF"},
+      {
+        "Node 1, in the stage \"later\", reloads progTestFieldF[] without a preceding load that declares a mutable local for it.",
+        "Node 2, in the stage \"later\", reloads progTestFieldF[] without a preceding load that declares a mutable local for it.",
+        "2 problems in the program, nothing was generated."
+      },
+      False
+    },
+    {Generate::EReload, Generate::EReload, Generate::EProblems},
+    TestID -> "Reload-MovingReloadsBeforeTheDeclarationStopsBeforeWriting"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    ResetContext[];
+    progTestGenerate["progTestReload", {
+      Load[progTestFieldV[{1, testCart}], "Start"],
+      Load[progTestFieldV[{2, testCart}], "In"],
+      Load[progTestFieldV[{2, testCart}], "Refresh"]
+    }],
+    $Failed,
+    {Generate::EReload, Generate::EProblems},
+    TestID -> "Reload-RequiresAMutableLocalOfTheSameComponent"
+  ]
+];
 
 AppendTo[$AllTests,
   VerificationTest[

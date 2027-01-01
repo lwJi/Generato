@@ -148,7 +148,7 @@ The file this backend writes is the body of a loop over points and has no loop o
 | `Load[W[], "Again"]` | `W = p_W[ijk];` |
 | `Store[dtW[], "Out"]` | `if (store)` before the assignment |
 
-`"Second"` has the second derivatives too, `dd11` to `dd33`, and ends with a barrier. A field whose value is loaded again says so on its first load, `"InAgain"`, since the local of `"In"` is `const`.
+`"Second"` has the second derivatives too, `dd11` to `dd33`, and ends with a barrier. The first load of a field that will be reloaded uses `"InAgain"` because `"In"` declares a `const` local. The backend marks `"InAgain"` with `LoadsValue[formatter, "Mutable"]` and `"Again"` with `LoadsValue[formatter, "Reload"]`. A reload without an earlier mutable declaration of the same component stops generation with `Generate::EReload`.
 
 A script does not write the first three rows. One `Field` node is the loads of one component of a field, and `Generate` finds what is read from the stencils by the declarations: the bound variables that declare `DerivativeOf` or `DissipationOf` the field.
 
@@ -288,7 +288,8 @@ The program is defined before the equations that are set in parts: its nodes are
 | the last `Contribution` that names a head no bound variable declares `SumOf` of | that head, whole: it is summed in itself |
 | none: a value that no node loads | the value, at the first stage, since `Generate` loads it where it is first read |
 
-- A node outside a block counts for the next block. What comes into scope after the last block is in no stage, and neither is a variable of a grid that is stored, nor the temporary an equation is summed in.
+- A node outside a block counts for the next block, even an empty one. What comes into scope after the last block is in no stage.
+- The table omits partially computed temporaries, grid outputs and the separate temporary used to accumulate a sum. A tensor needs all its independent components before a staged equation can read it.
 - `Dropped -> {ddW}` names the heads that are in scope and that the kernel does not keep: each is contracted right after its stencils are taken. They are left out of the table, so an equation that still reads one stops where it is set. A head `Dropped` names that is at no stage stops the run with `StageTable::EDropped`, which is what a misspelt name gets.
 - A head that no node brings into scope is the script's to add. A metric is a number at every stage: `AppendTo[readable[First[order]], euclid]`.
 - The table follows `order`, and the parts follow the table: with the stages in another order, a term is at the first stage that now has everything it reads.
