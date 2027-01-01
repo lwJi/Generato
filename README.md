@@ -136,7 +136,7 @@ A formatter of a load says in the table what the load does to a value at the poi
 
 #### CarpetXGPUBlocks
 
-The file this backend writes is the body of a loop over points and has no loop of its own. Handwritten code pastes it where the loop is, and supplies `ijk`, the index of the point, `p`, the point, `store`, whether this thread stores what it computes, and `stencils`, which gives the derivatives and the dissipation of one component of a field at the point. A field is bound with `GridValues` and its derivatives and its dissipation with `TempTensors`, and the stencils read the pointer `p_<component>` that the `"Pointer"` load of CarpetXGPU declares.
+The file this backend writes is the body of a loop over points and has no loop of its own: its statements are the body of the lambda that a thorn hands to `Blocks::loop` of FiniteDiffX's `finitediffx_blocks.hxx`. The comment at the head of `codes/CarpetXGPUBlocks.wl` has the names the statements read and the one branch the backend writes. A field is bound with `GridValues` and its derivatives and its dissipation with `TempTensors`, and the stencils read the pointer `p_<component>` that the `"Pointer"` load of CarpetXGPU declares.
 
 | Node | Line in the file |
 |------|------------------|

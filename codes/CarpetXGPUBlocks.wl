@@ -11,9 +11,13 @@
 
     The backend is CarpetXGPU, and what the body of such a kernel has that no
     other has. The file it writes is the body of a loop over points, with no
-    loop of its own: handwritten code pastes it where the loop is, and takes
-    the derivatives of a field, which are stored nowhere. What the body finds
-    in the function it is pasted into:
+    loop of its own. Its statements are the body of the lambda that a thorn
+    hands to Blocks::loop, of the header finitediffx_blocks.hxx of the thorn
+    FiniteDiffX, and the thorn includes the file there. The header has the
+    loop and the stencils, which take the derivatives of a field and store
+    them nowhere, and it says what stands behind each name. The names the
+    statements read, of which the first four are the arguments of the
+    lambda:
 
       ijk             the index of the point in a grid function
       p               the point, for its coordinates
@@ -53,6 +57,12 @@
       storeIf          a store to the grid is under `store`: on a device a
                        thread of a tile that reaches past the box computes a
                        point that another tile stores
+
+    `if (store)` is the one branch the backend writes, and it guards a store
+    and nothing else. That is the header's rule about barriers: on a device
+    every thread of a block makes the same calls of stencils.second, so no
+    branch stands around one. The header states the rule and nothing checks
+    it, here or there.
 
     The two value loads bring the value into scope, so they are registered
     with LoadsValue. Every other store is the one of CarpetXGPU or of the
