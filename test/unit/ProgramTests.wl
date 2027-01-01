@@ -3444,6 +3444,44 @@ AppendTo[$AllTests,
   ]
 ];
 
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the stages as a script writes them, a list of rules: the answer is the rules in the order stated, which *)
+    (* a program takes where they stand, and no stage and an empty order is every stage once *)
+    With[{ordered = OrderedStages[Normal[progTestStagesByName], {"third", "first", "second"}]},
+      {ordered, progTestBlocks["progTestKeep", {"// before the stages", ordered}], OrderedStages[{}, {}]}
+    ],
+    {
+      {"third" -> {"// of third"}, "first" -> {"// of first"}, "second" -> {"// of second"}},
+      {{None, {"// before the stages"}}, {"third", {"// of third"}}, {"first", {"// of first"}}, {"second", {"// of second"}}},
+      {}
+    },
+    TestID -> "OrderedStages-GivenAListOfRules-TheRulesInTheOrderStated"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* two stages of one name in a list stop the call, and the message names the name, whatever the order says. *)
+    (* An association of the same rules keeps the later block of the name and no other, so nothing can stop at *)
+    (* it: the first block is gone before the call, which is why a script writes the list *)
+    With[{stagesWithFirstTwice = {"first" -> {"// of first"}, "second" -> {"// of second"}, "first" -> {"// of a block added later"}}},
+      <|
+        "a list of rules" -> progTestMessageTextsOfTheCall[OrderedStages[stagesWithFirstTwice, {"first", "second"}]],
+        "the same rules and an order that is wrong too" -> progTestMessageTextsOfTheCall[OrderedStages[stagesWithFirstTwice, {"secnod"}]],
+        "an association of the same rules" -> OrderedStages[Association[stagesWithFirstTwice], {"first", "second"}]
+      |>
+    ],
+    <|
+      "a list of rules" -> {"The stages have the name \"first\" more than once. A stage is one block of nodes."},
+      "the same rules and an order that is wrong too" -> {"The stages have the name \"first\" more than once. A stage is one block of nodes."},
+      "an association of the same rules" -> <|"first" -> {"// of a block added later"}, "second" -> {"// of second"}|>
+    |>,
+    {OrderedStages::EStageTwice, OrderedStages::EStageTwice},
+    TestID -> "OrderedStages-GivenAListWithTwoStagesOfOneName-StopsAndTheMessageNamesTheName"
+  ]
+];
+
 (* The kernel stops printing a message at its third in one evaluation, so a test below has two stops at most *)
 AppendTo[$AllTests,
   VerificationTest[
@@ -3500,13 +3538,13 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a call of another shape stops: stages that are a list of rules, and a stage whose name is no string *)
+    (* a call of another shape stops: stages that are one rule, and a stage whose name is no string *)
     <|
-      "stages that are a list of rules" -> Catch[OrderedStages[{"first" -> {"// of first"}}, {"first"}], GeneratoFailure],
+      "stages that are one rule" -> Catch[OrderedStages["first" -> {"// of first"}, {"first"}], GeneratoFailure],
       "a stage whose name is no string" -> Catch[OrderedStages[<|progTestStageNameThatIsASymbol -> {"// a line"}|>, {"first"}], GeneratoFailure]
     |>,
     <|
-      "stages that are a list of rules" -> $Failed,
+      "stages that are one rule" -> $Failed,
       "a stage whose name is no string" -> $Failed
     |>,
     {OrderedStages::EArguments, OrderedStages::EArguments},
@@ -3525,7 +3563,7 @@ AppendTo[$AllTests,
     {
       $Failed,
       {
-        "OrderedStages takes the stages of a kernel, an association from the name of each stage, a string, to its nodes, and their order, a list of names: OrderedStages[stages, order]. It was given the arguments {<|\"first\" -> {\"// of first\"}, \"second\" -> {\"// of second\"}, \"third\" -> {\"// of third\"}|>, \"first\"}."
+        "OrderedStages takes the stages of a kernel, a list of rules from the name of each stage, a string, to its nodes, or an association of them, and their order, a list of names: OrderedStages[stages, order]. It was given the arguments {<|\"first\" -> {\"// of first\"}, \"second\" -> {\"// of second\"}, \"third\" -> {\"// of third\"}|>, \"first\"}."
       }
     },
     {OrderedStages::EArguments, OrderedStages::EArguments},
@@ -4381,6 +4419,33 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
+    (* where no equation that is set in parts has a part at any stage that has Contribution[All], the nodes store *)
+    (* nothing at all, which is what a script gets that set its equation without Stages: it is set whole and no *)
+    (* node names it. Nothing is generated, and the message names the stages that have the node: two of them, *)
+    (* and one *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      {
+        progTestMessageTexts["progTestParts", {"early" -> {Contribution[All]}, "// between", "late" -> {"// of late", Contribution[All]}}],
+        FileExistsQ[progTestFile],
+        First[progTestMessageTexts["progTestParts", {"early" -> {Contribution[All]}, "late" -> {"// of late"}}]]
+      }
+    ],
+    {
+      {
+        "Contribution[All] stands in the stages \"early\", \"late\", and no equation that is set in parts has a part there, so it stores nothing. An equation is set in parts with SetEQN[{Stages -> table}, var, rhs].",
+        "1 problem in the program, nothing was generated."
+      },
+      False,
+      "Contribution[All] stands in the stage \"early\", and no equation that is set in parts has a part there, so it stores nothing. An equation is set in parts with SetEQN[{Stages -> table}, var, rhs]."
+    },
+    {Generate::EAll, Generate::EProblems, Generate::EAll, Generate::EProblems},
+    TestID -> "Stage-All-GivenNoEquationWithAPartAtAnyOfItsStages-NothingIsGeneratedAndTheMessageNamesTheStages"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
     (* what a block stores by name is the parts at its own stage: given the one block "late" with a Contribution *)
     (* that names the stage "early", the part at "late" is left to Contribution[All], and the two are the equation *)
     ResetContext[];
@@ -4838,6 +4903,99 @@ AppendTo[$AllTests,
     progTestGenerate["progTestValueNoMark", {Store[progTestReadsF[], "Temp"], Load[progTestFieldF[], "In"]}],
     {"unmarked In progTestFieldF", "store Temp progTestReadsF", "unmarked In progTestFieldF"},
     TestID -> "Read-GivenALoadOfAValueTheTableDoesNotMark-ItIsNoLoadOfTheValueAndNothingIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a line of text may close the scope of the read, and the Load after it is then the load of another scope, *)
+    (* which Generate places none for: the file is written, with the load Generate placed and the one of the *)
+    (* script. A blank line closes no scope, so the read is held to the Load across it. A temporary is held to *)
+    (* the node that stores it across any line: what is read too early there may compile and give other numbers *)
+    ResetContext[];
+    <|
+      "a line of text stands between the read of the value and its load" ->
+        progTestGenerate["progTestValue", {Store[progTestReadsF[], "Temp"], "}); // the loop of the read", Load[progTestFieldF[], "In"]}],
+      "a blank line stands between them" ->
+        progTestMessageTexts["progTestValue", {Store[progTestReadsF[], "Temp"], "", "  ", Load[progTestFieldF[], "In"]}],
+      "a line of text stands between the read of a temporary and its store" ->
+        progTestMessageTexts["progTestKeep", {Store[progTestReadsStoredTemp[], "Temp"], "}); // a line", Store[progTestStoredTemp[], "Temp"]}]
+    |>,
+    <|
+      "a line of text stands between the read of the value and its load" ->
+        {"value In progTestFieldF", "store Temp progTestReadsF", "}); // the loop of the read", "value In progTestFieldF"},
+      "a blank line stands between them" ->
+        {
+          "Node 1 reads progTestFieldF, and node 4 loads it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "a line of text stands between the read of a temporary and its store" ->
+        {
+          "Node 1 reads progTestStoredTemp, and node 3 stores it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        }
+    |>,
+    {Generate::ERead, Generate::EProblems, Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenALineOfTextBetweenAReadOfAValueAndItsLoad-TheLoadIsThatOfAnotherScopeAndTheFileIsWritten"
+  ]
+];
+
+(* A backend with a load of a temporary that only declares it, which the table says with the mark Declares, and one without a mark *)
+DefineBackend["progTestDeclare", <|
+  "Extends" -> "progTestKeep",
+  "Load" -> <|
+    "Declare" -> <|"Temp" -> Declares[progTestKeepAs["declare"]]|>,
+    "Unmarked" -> <|"Temp" -> progTestKeepAs["load"]|>
+  |>
+|>];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a load that the table marks with Declares gives the temporary no value: the temporary is at the block *)
+    (* of the Store that assigns it. A load of a temporary without the mark reads its value, so it is at the *)
+    (* block of that load *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestStoredTemp}|>,
+      <|
+        "the load is marked with Declares" ->
+          StageTable["progTestDeclare", {"first" -> {Load[progTestStoredTemp[], "Declare"]}, "second" -> {Store[progTestStoredTemp[], "Temp"]}}],
+        "the load has no mark" ->
+          StageTable["progTestDeclare", {"first" -> {Load[progTestStoredTemp[], "Unmarked"]}, "second" -> {Store[progTestStoredTemp[], "Temp"]}}]
+      |>
+    ],
+    <|
+      "the load is marked with Declares" -> <|"first" -> {}, "second" -> {progTestStoredTemp}|>,
+      "the load has no mark" -> <|"first" -> {progTestStoredTemp}, "second" -> {}|>
+    |>,
+    TestID -> "StageTable-GivenALoadThatOnlyDeclaresATemporary-TheTemporaryIsAtTheBlockOfItsStore"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a read is held to the Store that assigns a temporary, and not to the load that only declares it: between *)
+    (* the two the run stops and names the Store, and after the Store the file is written *)
+    ResetContext[];
+    <|
+      "the read stands between the declaration and the store" ->
+        progTestMessageTexts["progTestDeclare",
+          {Load[progTestStoredTemp[], "Declare"], Store[progTestReadsStoredTemp[], "Temp"], Store[progTestStoredTemp[], "Temp"]}
+        ],
+      "the read stands after the store" ->
+        progTestGenerate["progTestDeclare",
+          {Load[progTestStoredTemp[], "Declare"], Store[progTestStoredTemp[], "Temp"], Store[progTestReadsStoredTemp[], "Temp"]}
+        ]
+    |>,
+    <|
+      "the read stands between the declaration and the store" ->
+        {
+          "Node 2 reads progTestStoredTemp, and node 3 stores it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "the read stands after the store" ->
+        {"declare Declare progTestStoredTemp", "store Temp progTestStoredTemp", "store Temp progTestReadsStoredTemp"}
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenALoadThatOnlyDeclaresATemporary-TheReadIsHeldToTheStoreThatAssignsIt"
   ]
 ];
 

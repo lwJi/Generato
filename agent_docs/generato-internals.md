@@ -21,7 +21,7 @@ flowchart TB
     failure["Failure.wl"]
   end
   xact["xAct"]
-  codes -- "CText, RHSText, DefineBackend, Requires, LoadsValue, Barrier, DeclareAssign, IndexSuffix, BaseComponent" --> backend
+  codes -- "CText, RHSText, DefineBackend, Requires, LoadsValue, Declares, Barrier, DeclareAssign, IndexSuffix, BaseComponent" --> backend
   module -- "DefTensors" --> variable
   driver -- "GeneratoFailure" --> failure
   stencil -- "GetQuietMode" --> context
@@ -110,7 +110,7 @@ New code goes in the file that owns what it works on. Under a file are the state
   - keeps `$Parts`, written by `SetParts` and read by `EquationStages`, `StagedEquations` and `ComputePartValue`
   - gives xAct the rules of an equation, on the symbol the store keeps for it: `IndexSet`, called by `SetParts` and `SetEQN`
   - gives xAct the rules of an equation whose right-hand side is held, on the symbol the store keeps for it: `IndexSetDelayed`, called by `SetEQNDelayed`
-- `Backend.wl`: what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the marks a table puts on one (`Requires`, `LoadsValue`, `Barrier`) with what is asked of them (`FormatterProblem`, `LoadEffect`, `ValueLoadRole`), the formatters, the text of a right-hand side (`RHSText`) and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.
+- `Backend.wl`: what a backend is: the registry (`DefineBackend`, `ResolveBackend`), the lookup of a formatter, the marks a table puts on one (`Requires`, `LoadsValue`, `Barrier`, `Declares`) with what is asked of them (`FormatterProblem`, `LoadEffect`, `ValueLoadRole`), the formatters, the text of a right-hand side (`RHSText`) and the layout rule (`IndexSuffix`) that backends share, and `Render`, which turns statements into lines. It is the one place that says where `codes/` is, and it names no backend.
   - keeps `$Backends`, written by `DefineBackend` and read by `RegisteredTable` and `ResolveBackend`
   - keeps `$ReadingBackendFile`, written by `RegisteredTable` and read by `DefineBackend`
 - `Emit.wl`: the one write: the text of a file is whole (`FileText`: its header, the lines `Emit` is given and its footer, from the configuration `Emit` is handed) before the file is opened, and a file that cannot be opened stops the run. The second line of the header is how `Driver.wl` knows a generated file. Under `"CheckOnly"` nothing is written where the file goes: the file that is there is held to the bytes a write of the text gives (`CompareFile`), and one that differs, or is not there, stops the run.
@@ -174,15 +174,15 @@ New code goes in the file that owns what it works on. Under a file are the state
 | "CarpetXGPU" | Load | "Pointer" | GridValue | `gridPointer` |  |  |
 | "CarpetXGPU" | Load | "Pointer" | TileValue | `tilePointer` |  |  |
 | "CarpetXGPU" | Load | "Derivs" | Temp | `derivLoad` | DerivativeOf |  |
-| "CarpetXGPU" | Load | "Temp" | Temp | `declare` |  |  |
+| "CarpetXGPU" | Load | "Temp" | Temp | `declare` |  | declares, assigns nothing |
 | "CarpetXGPU" | Store | "Temp" | any | `DeclareAssign` |  |  |
 | "Nmesh" | Load | "In" | Grid | `inLoad` |  |  |
 | "Nmesh" | Load | "Out" | Grid | `outLoad` | TimeDerivativeOf |  |
 | "Nmesh" | Load | "MoreInOut" | Grid | `moreInOutLoad` |  |  |
-| "Nmesh" | Load | "Temp" | Temp | `declare` |  |  |
+| "Nmesh" | Load | "Temp" | Temp | `declare` |  | declares, assigns nothing |
 
 - a row is a formatter as the file of the backend states it, at kind, mode and storage. The keys of a table are what the backend accepts, and a node whose mode or storage has no key is a problem of the check
 - a table is merged over the one it builds on, key by key down to the storage: the backend its `"Extends"` names, or `$BackendDefaults`. "CarpetXGPUBlocks" extends "CarpetXGPU"
 - a formatter marked with `Requires` reads a relation the variable declares, and only such a formatter is handed the record of the variable the relation names
-- a load marked with `LoadsValue` reads the value of a component of a value storage into its local, so `Generate` puts no load of the component after it. `ValueLoadRole` distinguishes a mutable declaration from a reload. A load marked with `Barrier` ends with a barrier, and the variables whose value a program keeps across the barriers of a variable are those the script states with `KeptAcrossBarriers`. `LoadEffect` is how `src/` asks, and it names no mode for either
+- a load marked with `LoadsValue` reads the value of a component of a value storage into its local, so `Generate` puts no load of the component after it. `ValueLoadRole` distinguishes a mutable declaration from a reload. A load marked with `Barrier` ends with a barrier, and the variables whose value a program keeps across the barriers of a variable are those the script states with `KeptAcrossBarriers`. A load marked with `Declares` declares the local of a temporary and assigns nothing, so the temporary is in scope where a `Store` assigns it. `LoadEffect` is how `src/` asks, and it names no mode for any of them
 - a table may state `"Field"`, which names modes of `"Load"` and no formatter: the two modes of the stencils of a component of a field, without and with its second derivatives, and the modes of a derivative and of the dissipation that are read from them. `ExpandField` puts the loads of a `Field` node in its place with these modes, so `src/` names none of them. "CarpetXGPUBlocks" states `"Stencils" -> {"First", "Second"}`, `"Derivative" -> "Stencil"` and `"Dissipation" -> "Dissipation"`

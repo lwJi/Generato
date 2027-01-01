@@ -94,7 +94,7 @@ SetEQN[dtW[], dissW[] + euclid[k, l] dW[-k] dW[-l] - alpha[] W[] Theta[] + lapWi
     dtW reads it. So invW stands before W in every order that works, and
     Theta may stand anywhere.
 *)
-stages = <|
+stages = {
   "Theta" -> {
     Field[Theta[]],
     Contribution[All],
@@ -116,7 +116,7 @@ stages = <|
     Contribution[All],
     ""
   }
-|>;
+};
 
 (*
     The order of the stages: the one line a trial changes. The program, the

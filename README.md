@@ -130,9 +130,10 @@ A formatter of a load says in the table what the load does to a value at the poi
 ```wolfram
 "In"     -> <|"GridValue" -> LoadsValue[valueLoad]|>      (* reads the value of a component into its local *)
 "Second" -> <|"GridValue" -> Barrier[stencilsSecond]|>    (* ends with a barrier, where the threads of a kernel wait *)
+"Temp"   -> <|"Temp" -> Declares[declare]|>               (* declares the local of a temporary and assigns nothing *)
 ```
 
-`Generate` puts no load of a component after a load marked with `LoadsValue`. A backend that states a formatter of its own for `"In"` on `GridValues` or `TileValues` marks it too: without the mark the load is put a second time. A value that is loaded before a load marked with `Barrier` and read after it is kept across the barrier, and a script states what its program keeps with `KeptAcrossBarriers`, an option of `Generate`.
+`Generate` puts no load of a component after a load marked with `LoadsValue`. A backend that states a formatter of its own for `"In"` on `GridValues` or `TileValues` marks it too: without the mark the load is put a second time. A value that is loaded before a load marked with `Barrier` and read after it is kept across the barrier, and a script states what its program keeps with `KeptAcrossBarriers`, an option of `Generate`. A load of a temporary marked with `Declares` gives the temporary no value: a statement reads it after the `Store` that assigns it, and `StageTable` has it at the block of that `Store`. Without the mark a load of a temporary is taken to read its value, as a derivative is read from its stencils.
 
 #### CarpetXGPUBlocks
 
@@ -229,21 +230,21 @@ A var spec is a list: the tensor with its indices, and optionally a symmetry, `P
 | `Contribution[head, stage]`, `Contribution[component, stage]` | The same node with its stage named, in a stage or outside one |
 | `Contribution[All]` | A node of a stage: the `Contribution` nodes of every part at that stage that no other `Contribution` of the stage stores. No option. See "An equation stored in parts" below |
 | `Field[component]`, `Field[component, nodes]` | A node: the loads of one component of a field, of its derivatives and of its dissipation, for a backend that states `"Field"`. See CarpetXGPUBlocks above |
-| `OrderedStages[stages, order]` | The stages a script keeps by name, an association, in the order it states, a list of names: an element of a program. Stops unless the order names every stage once |
+| `OrderedStages[stages, order]` | The stages a script keeps by name, a list of rules, in the order it states, a list of names: an element of a program. Stops unless the order names every stage once, and at two stages of one name |
 | `StageTable[backend, program]` | The stage table of a program, read from its stages: the association `Stages` of `SetEQN` takes. Option: `Dropped`. See "An equation stored in parts" below |
 
 - The program is a list of strings, nodes and lists of these, nested to any depth. Anything that returns nodes may build it: `Table`, `If`, a function of your own. `Do` returns nothing, so a loop over nodes is a `Table`.
-- An element of the program may also be a stage of the kernel, `name -> nodes`: a string, and a list of strings, nodes and lists of these, which stand where the stage stands. An association of stages is its rules, in order. A script that keeps its stages by name and their order as a list hands over `OrderedStages[stages, order]`, the stages in that order. It stops with `OrderedStages::EOrder` unless the order names every stage once, and the one message has each name that no stage has, each stage that is left out and each name that is there more than once. `KeyTake[stages, order]` returns such an order without those, so the program would generate without a stage. A script that takes some of its stages on purpose hands over their rules. A stage holds no stage, and two stages of one name stop the run with `Generate::EStageTwice`.
+- An element of the program may also be a stage of the kernel, `name -> nodes`: a string, and a list of strings, nodes and lists of these, which stand where the stage stands. An association of stages is its rules, in order. A script that keeps its stages by name, as a list of rules, and their order as a list hands over `OrderedStages[stages, order]`, the stages in that order. It stops with `OrderedStages::EOrder` unless the order names every stage once, and the one message has each name that no stage has, each stage that is left out and each name that is there more than once. `KeyTake[stages, order]` returns such an order without those, so the program would generate without a stage. Two stages of one name in the list stop with `OrderedStages::EStageTwice`. `OrderedStages` takes an association too, but an association keeps one block per name: of two stages of one name it has the later, nothing says the other is gone, and the program generates without its nodes. So a script writes the list. A script that takes some of its stages on purpose hands over their rules. A stage holds no stage, and two stages of one name stop the run with `Generate::EStageTwice`.
 - A node takes a head, or a list of heads, where it takes a varlist: `Store[invgamt, "Temp"]`, `Load[{gamt, exKh, exAt}, "In"]`. A head names its bound variable, the statements are in the order the node names the heads in, and a list may mix heads with var specs. So a script names some of the variables of a list it bound and takes no part of the list by position, as `Take[EvolVarlist, {2}]` does: a variable added to the list or taken out of it moves no node that does not name it. A head that is not bound is reported with the position of its node.
 - A node takes one component in place of a varlist, written in xAct's notation: `Store[dg[{3, -cart}, {0, -cart}, {1, -cart}], "Out"]`.
 - `Generate` checks every node before anything is computed and reports every problem with the position of its node: a mode the backend lacks, a variable that is not bound, a storage the mode is not for, a missing relation, a `Store` without an equation, a `Contribution` at a stage its equation has no part at. The parts of the equations that are set in parts are checked with the nodes, and a problem of them names its component.
-- Once the right-hand sides are evaluated, and before it places a load, `Generate` checks what the statements read: what a node of the program stores or loads is read after that node. A `Store` that reads a temporary, a derivative or a dissipation before the first node that stores or loads it stops the run, and so does one that reads a value at the point before the first `Load` of the script that reads that value, or the temporary an equation is summed in, or a variable that is summed in itself, before its last part. Nothing is written, and the message names both nodes, each with its stage where it stands in one. A variable has one message, of the first node that reads it too early:
+- Once the right-hand sides are evaluated, and before it places a load, `Generate` checks what the statements read: what a node of the program stores or loads is read after that node. A `Store` that reads a temporary, a derivative or a dissipation before the first node that stores or loads it stops the run, and so does one that reads a value at the point before the first `Load` of the script that reads that value, with no line of text but a blank one between the two, or the temporary an equation is summed in, or a variable that is summed in itself, before its last part. Nothing is written, and the message names both nodes, each with its stage where it stands in one. A variable has one message, of the first node that reads it too early:
 
   ```text
   Generate::ERead: Node 16, in the stage "W", reads invW, and node 27, in the stage "invW", stores it after that. What a node of the program stores or loads is read after the node, and a sum after its last part.
   ```
 
-  A value that no node loads is held to nothing, since `Generate` loads it where it is first read, and neither is a name that no node of the program stores or loads: it may come from around the body.
+  A value that no node loads is held to nothing, since `Generate` loads it where it is first read, and neither is a name that no node of the program stores or loads: it may come from around the body. A line of text between a read of a value and its `Load` may close the scope of the read, as the end of a loop does, and the `Load` is then the one the next scope needs, so that read is held to nothing either: `Generate` loads the value before the read, and the script loads it again after the line.
 - `KeptAcrossBarriers -> <|W -> {gamt, alpha}|>` states the variables whose value at the point the program keeps across the barriers of a variable, for a backend that marks a load with `Barrier`. It is compared once the right-hand sides are evaluated, since what a statement reads is known then, and a program that keeps anything else stops with `Generate::EKept`. `KeptAcrossBarriers -> Automatic` states nothing and compares nothing, for a kernel that is not timed yet: the file is written whatever the program keeps, and `Generate` prints what it keeps as the option, on one line, which is the line to state once the kernel is timed. See CarpetXGPUBlocks above.
 
 ### Equation Setting
@@ -262,11 +263,11 @@ Options: `SuffixName`, `CheckRHS` (SetEQN only), `Stages` (SetEQN only)
 A kernel that takes the derivatives of a field where it first reads them cannot keep them, so it adds each term of an equation to a sum at the first stage that has everything the term reads. The script writes each stage as a block of the program, a rule from its name to its nodes, and states the order of the stages once, as a list of names. `StageTable` reads from the blocks what `SetEQN` is told: the name of each stage, in the order of the program, and the heads of the tensors a statement can first read there.
 
 ```wolfram
-stages = <|
+stages = {
   "Theta" -> {Field[Theta[]], Contribution[dtTheta]},
   "invW"  -> {Store[invW[], "Temp"], Contribution[dtTheta]},
   "W"     -> {Field[W[]], Store[lapW[], "Temp"], Contribution[dtTheta]}
-|>;
+};
 order = {"Theta", "invW", "W"};
 
 program = {Load[dtEvolVarlist, "Out"], Load[EvolVarlist, "Pointer"], OrderedStages[stages, order]};
@@ -283,7 +284,7 @@ The program is defined before the equations that are set in parts: its nodes are
 | Node | Brings into scope |
 |------|-------------------|
 | the first `Load` of a value at the point, one the backend marks with `LoadsValue` | the value |
-| a `Load` of a temporary, which a `Field` node has for a derivative and for a dissipation | the derivative, the dissipation |
+| a `Load` of a temporary, which a `Field` node has for a derivative and for a dissipation, unless the backend marks it with `Declares` | the derivative, the dissipation |
 | a `Store` of a temporary | the temporary |
 | the last `Contribution` that names a head no bound variable declares `SumOf` of | that head, whole: it is summed in itself |
 | none: a value that no node loads | the value, at the first stage, since `Generate` loads it where it is first read |
@@ -336,17 +337,17 @@ Generate::EParts: The parts of dtTheta[] are at the stages "Theta", "invW", "W",
 `Contribution[All]` stores every part at the stage of its block that no other `Contribution` of the block stores. Which equations have a part at a stage follows the stage table, and the table the order of the stages, so a block with this node is moved without an edit:
 
 ```wolfram
-stages = <|
+stages = {
   "Theta" -> {Field[Theta[]], Contribution[All]},
   "invW"  -> {Store[invW[], "Temp"], Contribution[All]},
   "W"     -> {Field[W[]], Store[lapW[], "Temp"], Contribution[All]}
-|>;
+};
 order = {"invW", "Theta", "W"};                   (* the one line a trial changes *)
 ```
 
 - The parts are those of the equations in the order they were set, each with the suffix name it was set with, and of the components of each in the order of its variable.
 - A block that names one component, `Contribution[dtexAt[{1, -cart}, {2, -cart}]]`, leaves the others to `Contribution[All]`, and a block that names a head leaves none of it. What a block names counts wherever it stands in the block.
-- A stage where no part is left gets no statement and no message.
+- A stage where no part is left gets no statement and no message. A program in which no equation that is set in parts has a part at any stage with `Contribution[All]` stops with `Generate::EAll`: its nodes would store nothing, which is what an equation set without `Stages` leaves.
 - It takes no option and stands in a stage: with an option, or outside a stage, it is no node. Two of them in one stage store each part twice, which stops with `Generate::EParts`.
 - `StageTable` reads no equation, so a head that is summed in itself is in no stage where `Contribution[All]` stores its parts. An equation that reads such a head stops where it is set, and the stages then store its parts by name.
 

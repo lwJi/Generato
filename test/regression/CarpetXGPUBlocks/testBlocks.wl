@@ -95,13 +95,15 @@ SetEQN[dtW[], dissW[] + euclid[k, l] dW[-k] dW[-l] - alpha[] W[] Theta[]];
     Theta, and puts no second load of W or alpha.
 
     A stage of the kernel is a block of nodes, kept here under its name.
+    The stages are a list of rules, which keeps two stages of one name
+    for OrderedStages to stop at, where an association would keep one.
     A Contribution node in it stores one part of dtTheta, and names no
     stage and no mode: the stage is the block's, so a block that is
     renamed or moved changes no node in it. dtTheta is summed in sumTheta,
     which declares SumOf of it: the first part declares the sum, the next
     adds to it, and the last writes its terms and the sum to the grid.
 *)
-stages = <|
+stages = {
   "Theta" -> {
     Field[Theta[], {Load[W[], "InAgain"], Load[alpha[], "In"]}],
     Contribution[dtTheta],
@@ -121,7 +123,7 @@ stages = <|
     Store[dtW[], "Out"],
     Contribution[dtTheta]
   }
-|>;
+};
 
 (* The order of the stages, stated once: the program has the blocks in it, and the stage table follows the program *)
 order = {"Theta", "invW", "W"};

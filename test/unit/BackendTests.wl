@@ -936,20 +936,22 @@ AppendTo[$AllTests,
 ];
 
 (* ========================================= *)
-(* Test: LoadsValue and Barrier, the marks of a load, and LoadEffect *)
+(* Test: LoadsValue, Barrier and Declares, the marks of a load, and LoadEffect *)
 (* ========================================= *)
 
 (*
   A table whose loads are marked each way, at modes named for what the mark
-  says: one that loads a value, one that ends with a barrier, one without a
-  mark, and one that loads a value of any storage. Its one store is marked
-  too, which says nothing: a mark is of a load.
+  says: one that loads a value, one that ends with a barrier, one that
+  declares a temporary and assigns nothing, one without a mark, and one
+  that loads a value of any storage. Its one store is marked too, which
+  says nothing: a mark is of a load.
 *)
 backendTestMarked = <|
   "Name" -> "backendTestLiteral",
   "Load" -> <|
     "LoadsTheValue" -> <|"GridValue" -> LoadsValue[backendTestMark["value"]], "Grid" -> backendTestMark["pointer"]|>,
     "EndsWithABarrier" -> <|"GridValue" -> Barrier[backendTestMark["barrier"]]|>,
+    "DeclaresOnly" -> <|"Temp" -> Declares[backendTestMark["declare"]]|>,
     "NoMark" -> <|"GridValue" -> backendTestMark["plain"]|>,
     "LoadsTheValueOfAny" -> <|All -> LoadsValue[backendTestMark["any"]]|>
   |>,
@@ -962,9 +964,10 @@ AppendTo[$AllTests,
     <|
       "LoadsValue" -> LoadEffect[backendTestMarked, "LoadsTheValue", "GridValue"],
       "Barrier" -> LoadEffect[backendTestMarked, "EndsWithABarrier", "GridValue"],
+      "Declares" -> LoadEffect[backendTestMarked, "DeclaresOnly", "Temp"],
       "no mark" -> LoadEffect[backendTestMarked, "NoMark", "GridValue"]
     |>,
-    <|"LoadsValue" -> "Value", "Barrier" -> "Barrier", "no mark" -> None|>,
+    <|"LoadsValue" -> "Value", "Barrier" -> "Barrier", "Declares" -> "Declaration", "no mark" -> None|>,
     TestID -> "LoadEffect-GivenTheMarkOfARow-SaysWhatTheLoadDoes"
   ]
 ];
@@ -1022,27 +1025,33 @@ AppendTo[$AllTests,
   VerificationTest[
     (* a marked load is rendered by its formatter, as one without a mark is: it gives the lines of the formatter, *)
     (* which is handed the statement without "Base", and the mark asks nothing of the variable *)
-    Module[{handed = {}, keep, loadsTheValue, endsWithABarrier, table},
+    Module[{handed = {}, keep, loadsTheValue, endsWithABarrier, declaresOnly, table},
       keep = Function[given, AppendTo[handed, given]; {"kept " <> given["Mode"] <> " " <> given["Component", "Name"]}];
       loadsTheValue = backendTestLoad["LoadsTheValue", "GridValue", backendTestMatrix, backendTestMatrixComponent, backendTestMatrix];
       endsWithABarrier = backendTestLoad["EndsWithABarrier", "GridValue", backendTestMatrix, backendTestMatrixComponent, None];
+      declaresOnly = backendTestLoad["DeclaresOnly", "GridValue", backendTestMatrix, backendTestMatrixComponent, None];
       table = <|
         "Name" -> "backendTestLiteral",
-        "Load" -> <|"LoadsTheValue" -> <|"GridValue" -> LoadsValue[keep]|>, "EndsWithABarrier" -> <|"GridValue" -> Barrier[keep]|>|>
+        "Load" -> <|
+          "LoadsTheValue" -> <|"GridValue" -> LoadsValue[keep]|>,
+          "EndsWithABarrier" -> <|"GridValue" -> Barrier[keep]|>,
+          "DeclaresOnly" -> <|"GridValue" -> Declares[keep]|>
+        |>
       |>;
       <|
-        "lines" -> Render[table, {loadsTheValue, endsWithABarrier}],
-        "handed without Base" -> (handed === {KeyDrop[loadsTheValue, "Base"], KeyDrop[endsWithABarrier, "Base"]}),
+        "lines" -> Render[table, {loadsTheValue, endsWithABarrier, declaresOnly}],
+        "handed without Base" -> (handed === {KeyDrop[loadsTheValue, "Base"], KeyDrop[endsWithABarrier, "Base"], KeyDrop[declaresOnly, "Base"]}),
         "problems" -> {
           FormatterProblem[table, "Load", "LoadsTheValue", loadsTheValue["Variable"], None],
-          FormatterProblem[table, "Load", "EndsWithABarrier", endsWithABarrier["Variable"], None]
+          FormatterProblem[table, "Load", "EndsWithABarrier", endsWithABarrier["Variable"], None],
+          FormatterProblem[table, "Load", "DeclaresOnly", declaresOnly["Variable"], None]
         }
       |>
     ],
     <|
-      "lines" -> {"kept LoadsTheValue backendTestG23", "kept EndsWithABarrier backendTestG23"},
+      "lines" -> {"kept LoadsTheValue backendTestG23", "kept EndsWithABarrier backendTestG23", "kept DeclaresOnly backendTestG23"},
       "handed without Base" -> True,
-      "problems" -> {None, None}
+      "problems" -> {None, None, None}
     |>,
     TestID -> "Render-GivenAMarkedLoad-AppliesItsFormatterWithoutBase"
   ]
@@ -1111,19 +1120,20 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the loads that bring a value into scope, and the one that ends with a barrier, say so where they are *)
-    (* registered: the value loads of CarpetXGPU, which CarpetXGPUBlocks inherits with their mark, and three of its own *)
+    (* the loads that bring a value into scope, the one that ends with a barrier and the ones that declare a *)
+    (* temporary and assign nothing say so where they are registered: the value loads and the declaration of *)
+    (* CarpetXGPU, which CarpetXGPUBlocks inherits with their mark, three of its own, and the declaration of Nmesh *)
     AssociationMap[backendTestLoadEffects, {"CarpetXGPU", "CarpetXGPUBlocks", "AMReX", "Nmesh"}],
     <|
-      "CarpetXGPU" -> <|{"In", "GridValue"} -> "Value", {"In", "TileValue"} -> "Value"|>,
+      "CarpetXGPU" -> <|{"In", "GridValue"} -> "Value", {"In", "TileValue"} -> "Value", {"Temp", "Temp"} -> "Declaration"|>,
       "CarpetXGPUBlocks" -> <|
-        {"In", "GridValue"} -> "Value", {"In", "TileValue"} -> "Value",
+        {"In", "GridValue"} -> "Value", {"In", "TileValue"} -> "Value", {"Temp", "Temp"} -> "Declaration",
         {"Second", "GridValue"} -> "Barrier",
         {"InAgain", "GridValue"} -> "Value",
         {"Again", "GridValue"} -> "Value"
       |>,
       "AMReX" -> <||>,
-      "Nmesh" -> <||>
+      "Nmesh" -> <|{"Temp", "Temp"} -> "Declaration"|>
     |>,
     TestID -> "Backends-WhatALoadDoes"
   ]
