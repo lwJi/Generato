@@ -52,6 +52,8 @@ CarpetXGPUBlocks:testOrderA:.hxx
 CarpetXGPUBlocks:testOrderB:.hxx
 # A failure after the right-hand sides are evaluated, before a load is placed: the same script with the order W, Theta, invW, so the stage W reads a temporary the stage invW stores after it, and the one message names both stages
 CarpetXGPUBlocks:failOrder:.hxx:fails
+# A failure before a right-hand side is evaluated: the same script with the stores of dtW in a stage of their own, whose name the list order misspells. Lookup gives the name no nodes, so it is no stage and the one message names it, where KeyTake would leave the stage out and the file would never store dtW
+CarpetXGPUBlocks:failOrderName:.hxx:fails
 # A failure where an equation is set in parts: it reads a tensor that is in no stage of its stage table, since the rule that was to replace the tensor is left out
 CarpetXGPUBlocks:failNoStage:.hxx:fails
 # A failure before a right-hand side is evaluated: the program of testBlocks without one part of the equation that is stored in parts

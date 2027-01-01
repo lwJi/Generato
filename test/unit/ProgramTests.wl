@@ -3407,8 +3407,8 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* KeyTake of the association is the stages that are named, in the order they are asked for: the one list a *)
-    (* script changes to try another order *)
+    (* KeyTake of the association is an association: the stages that are named, in the order they are asked for. *)
+    (* It leaves out a name the association lacks, so a script hands over Lookup of each name, as below *)
     progTestExpandProgram["progTestKeep", {KeyTake[progTestStagesByName, {"third", "first"}]}],
     <|
       "Nodes" -> {"// of third", "// of first"},
@@ -3416,6 +3416,36 @@ AppendTo[$AllTests,
       "Stages" -> {"third", "first"}
     |>,
     TestID -> "Stage-GivenKeyTakeOfAnAssociation-TheStagesTakenInTheOrderAsked"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* each name of an order with its block, as a script hands them over: the one list it changes to try another *)
+    (* order. A name that is there twice is two blocks of one name, which Generate stops at *)
+    With[{order = {"third", "first", "third"}},
+      progTestExpandProgram["progTestKeep", {Thread[order -> Lookup[progTestStagesByName, order]]}]
+    ],
+    <|
+      "Nodes" -> {"// of third", "// of first", "// of third"},
+      "StageOf" -> {"third", "first", "third"},
+      "Stages" -> {"third", "first", "third"}
+    |>,
+    TestID -> "Stage-GivenTheNamesOfAnOrderEachWithItsBlock-TheStagesInThatOrderAndARepeatedNameTwice"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a name of the order that no block has gets no list from Lookup, so its rule is no stage and is no node: *)
+    (* the run stops at a misspelt name, where KeyTake would leave the stage out *)
+    With[{order = {"first", "thrid"}},
+      progTestProblemsWithStagesExpanded["progTestParts", {Thread[order -> Lookup[progTestStagesByName, order]]}]
+    ],
+    {
+      {"ENode", 2, "\"thrid\" -> Missing[\"KeyAbsent\", \"thrid\"]"}
+    },
+    TestID -> "Stage-Check-GivenANameOfTheOrderThatNoBlockHas-ItsRuleIsNoNode"
   ]
 ];
 

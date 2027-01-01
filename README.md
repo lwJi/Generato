@@ -232,7 +232,7 @@ A var spec is a list: the tensor with its indices, and optionally a symmetry, `P
 | `StageTable[backend, program]` | The stage table of a program, read from its stages: the association `Stages` of `SetEQN` takes. Option: `Dropped`. See "An equation stored in parts" below |
 
 - The program is a list of strings, nodes and lists of these, nested to any depth. Anything that returns nodes may build it: `Table`, `If`, a function of your own. `Do` returns nothing, so a loop over nodes is a `Table`.
-- An element of the program may also be a stage of the kernel, `name -> nodes`: a string, and a list of strings, nodes and lists of these, which stand where the stage stands. An association of stages is its rules, in order, so `KeyTake[stages, {"Theta", "invW", "W"}]` is the stages that are named, in that order. A stage holds no stage, and two stages of one name stop the run with `Generate::EStageTwice`.
+- An element of the program may also be a stage of the kernel, `name -> nodes`: a string, and a list of strings, nodes and lists of these, which stand where the stage stands. An association of stages is its rules, in order. A script that keeps its stages by name and their order as a list hands over each name with its block, `Thread[order -> Lookup[stages, order]]`: a name that no block has is then a rule to no list, which is no stage, and the run stops at it with `Generate::ENode`. `KeyTake[stages, order]` leaves such a name out, and a name that is there twice once, so the program would generate without that stage. A stage holds no stage, and two stages of one name stop the run with `Generate::EStageTwice`.
 - A node takes a head, or a list of heads, where it takes a varlist: `Store[invgamt, "Temp"]`, `Load[{gamt, exKh, exAt}, "In"]`. A head names its bound variable, the statements are in the order the node names the heads in, and a list may mix heads with var specs. So a script names some of the variables of a list it bound and takes no part of the list by position, as `Take[EvolVarlist, {2}]` does: a variable added to the list or taken out of it moves no node that does not name it. A head that is not bound is reported with the position of its node.
 - A node takes one component in place of a varlist, written in xAct's notation: `Store[dg[{3, -cart}, {0, -cart}, {1, -cart}], "Out"]`.
 - `Generate` checks every node before anything is computed and reports every problem with the position of its node: a mode the backend lacks, a variable that is not bound, a storage the mode is not for, a missing relation, a `Store` without an equation, a `Contribution` at a stage its equation has no part at. The parts of the equations that are set in parts are checked with the nodes, and a problem of them names its component.
@@ -268,7 +268,7 @@ stages = <|
 |>;
 order = {"Theta", "invW", "W"};
 
-program = {Load[dtEvolVarlist, "Out"], Load[EvolVarlist, "Pointer"], KeyTake[stages, order]};
+program = {Load[dtEvolVarlist, "Out"], Load[EvolVarlist, "Pointer"], Thread[order -> Lookup[stages, order]]};
 
 readable = StageTable["CarpetXGPUBlocks", program, Dropped -> {ddW}];
 (* <|"Theta" -> {W, Theta, alpha, dTheta, dissTheta}, "invW" -> {invW}, "W" -> {dW, dissW, lapW}|> *)
@@ -363,11 +363,11 @@ A trial is an edit of `order`: the stage table, the parts and the loads follow i
 KeptAcrossBarriers -> <|W -> {W, Theta, alpha}|>
 ```
 
-An order in which a stage stands before what it reads stops with `Generate::ERead`, which names the two stages. `failOrder.wl` is the same script with `W` first, whose `lapWinvW` reads the `invW` of a later stage: its message is the one under Code Generation above.
+An order in which a stage stands before what it reads stops with `Generate::ERead`, which names the two stages. `failOrder.wl` is the same script with `W` first, whose `lapWinvW` reads the `invW` of a later stage: its message is the one under Code Generation above. A name in `order` that no stage has stops too, since `Lookup` gives it no nodes: `failOrderName.wl` misspells the stage that stores `dtW`, which no other stage reads, and stops with `Generate::ENode` where `KeyTake` would write a file that never stores `dtW`.
 
 For the order that wins, the script names the parts and the loads whose place was timed and states that line in the place of `Automatic`. The order of the statements is then the script's: `Contribution[All]` has the equations in the order they were set, which need not be the order that was timed.
 
-`test/regression/CarpetXGPUBlocks/testBlocks.wl` is a complete example of pinned stages, and `testOrderA.wl` and `testOrderB.wl` beside it are one exploring script in two orders: they differ in `order` alone, and `failOrder.wl` is its third order, which stops.
+`test/regression/CarpetXGPUBlocks/testBlocks.wl` is a complete example of pinned stages, and `testOrderA.wl` and `testOrderB.wl` beside it are one exploring script in two orders: they differ in `order` alone, and `failOrder.wl` is its third order, which stops. `failOrderName.wl` is the script with a name in `order` that no stage has.
 
 ### Configuration
 

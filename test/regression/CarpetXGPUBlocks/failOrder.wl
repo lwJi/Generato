@@ -131,7 +131,9 @@ program = {
   Load[dtEvolVarlist, "Out"],
   Load[EvolVarlist, "Pointer"],
   "",
-  KeyTake[stages, order]
+  (* each name of order with its block. Lookup gives a name that no block has no nodes, so that name is no *)
+  (* stage and Generate stops at it, where KeyTake would leave it out (failOrderName.wl) *)
+  Thread[order -> Lookup[stages, order]]
 };
 
 (*
