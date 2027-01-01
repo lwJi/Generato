@@ -3390,24 +3390,32 @@ AppendTo[$AllTests,
 ];
 
 (* Three stages kept by name, as a script keeps them, each with one line that says which it is *)
-progTestStagesByName = <|"first" -> {"// of first"}, "second" -> {"// of second"}, "third" -> {"// of third"}|>;
+progTestStagesByName = {"first" -> {"// of first"}, "second" -> {"// of second"}, "third" -> {"// of third"}};
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* an association of stages is its rules, in the order it has them *)
+    (* a list of stages is its rules, in the order it has them *)
     progTestBlocks["progTestKeep", {"// before the stages", progTestStagesByName}],
     {{None, {"// before the stages"}}, {"first", {"// of first"}}, {"second", {"// of second"}}, {"third", {"// of third"}}},
-    TestID -> "Stage-GivenAnAssociationOfStages-ItsRulesInOrder"
+    TestID -> "Stage-GivenAListOfStages-ItsRulesInOrder"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* KeyTake of the association is an association: the stages that are named, in the order they are asked for. *)
-    (* It leaves out a name the association lacks, so a script hands over OrderedStages, as below *)
-    progTestBlocks["progTestKeep", {KeyTake[progTestStagesByName, {"third", "first"}]}],
-    {{"third", {"// of third"}}, {"first", {"// of first"}}},
-    TestID -> "Stage-GivenKeyTakeOfAnAssociation-TheStagesTakenInTheOrderAsked"
+    (* an association of stages is no stage: it keeps one block per name, so of two stages of one name it would *)
+    (* have the later and the program would generate without the other. It stays whole, and is no node *)
+    With[{stagesAsAnAssociation = Association[progTestStagesByName]},
+      {
+        progTestBlocks["progTestKeep", {"// before the stages", stagesAsAnAssociation}],
+        progTestProblemsWithStagesExpanded["progTestKeep", {"// before the stages", stagesAsAnAssociation}]
+      }
+    ],
+    {
+      {{None, {"// before the stages"}}, {None, {<|"first" -> {"// of first"}, "second" -> {"// of second"}, "third" -> {"// of third"}|>}}},
+      {{"ENode", 2, "<|\"first\" -> {\"// of first\"}, \"second\" -> {\"// of second\"}, \"third\" -> {\"// of third\"}|>"}}
+    },
+    TestID -> "Stage-Check-GivenAnAssociationOfStages-IsNoNode"
   ]
 ];
 
@@ -3422,33 +3430,10 @@ progTestMessageTextsOfTheCall[call_] :=
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* the stages a script keeps by name, in the order it states: the one list it changes to try another order. *)
-    (* The answer is the association of the stages in that order, which a program takes as its rules *)
+    (* the stages a script keeps by name, a list of rules, in the order it states: the one list it changes to *)
+    (* try another order. The answer is the rules in the order stated, which a program takes where they stand, *)
+    (* and no stage and an empty order is every stage once *)
     With[{ordered = OrderedStages[progTestStagesByName, {"third", "first", "second"}]},
-      {ordered, progTestBlocks["progTestKeep", {"// before the stages", ordered}]}
-    ],
-    {
-      <|"third" -> {"// of third"}, "first" -> {"// of first"}, "second" -> {"// of second"}|>,
-      {{None, {"// before the stages"}}, {"third", {"// of third"}}, {"first", {"// of first"}}, {"second", {"// of second"}}}
-    },
-    TestID -> "OrderedStages-GivenAnOrderThatNamesEveryStageOnce-TheStagesInThatOrder"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* no stage and an empty order is every stage once *)
-    OrderedStages[<||>, {}],
-    <||>,
-    TestID -> "OrderedStages-GivenNoStageAndAnEmptyOrder-NoStage"
-  ]
-];
-
-AppendTo[$AllTests,
-  VerificationTest[
-    (* the stages as a script writes them, a list of rules: the answer is the rules in the order stated, which *)
-    (* a program takes where they stand, and no stage and an empty order is every stage once *)
-    With[{ordered = OrderedStages[Normal[progTestStagesByName], {"third", "first", "second"}]},
       {ordered, progTestBlocks["progTestKeep", {"// before the stages", ordered}], OrderedStages[{}, {}]}
     ],
     {
@@ -3462,20 +3447,16 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* two stages of one name in a list stop the call, and the message names the name, whatever the order says. *)
-    (* An association of the same rules keeps the later block of the name and no other, so nothing can stop at *)
-    (* it: the first block is gone before the call, which is why a script writes the list *)
+    (* two stages of one name stop the call, and the message names the name, whatever the order says *)
     With[{stagesWithFirstTwice = {"first" -> {"// of first"}, "second" -> {"// of second"}, "first" -> {"// of a block added later"}}},
       <|
         "a list of rules" -> progTestMessageTextsOfTheCall[OrderedStages[stagesWithFirstTwice, {"first", "second"}]],
-        "the same rules and an order that is wrong too" -> progTestMessageTextsOfTheCall[OrderedStages[stagesWithFirstTwice, {"secnod"}]],
-        "an association of the same rules" -> OrderedStages[Association[stagesWithFirstTwice], {"first", "second"}]
+        "the same rules and an order that is wrong too" -> progTestMessageTextsOfTheCall[OrderedStages[stagesWithFirstTwice, {"secnod"}]]
       |>
     ],
     <|
       "a list of rules" -> {"The stages have the name \"first\" more than once. A stage is one block of nodes."},
-      "the same rules and an order that is wrong too" -> {"The stages have the name \"first\" more than once. A stage is one block of nodes."},
-      "an association of the same rules" -> <|"first" -> {"// of a block added later"}, "second" -> {"// of second"}|>
+      "the same rules and an order that is wrong too" -> {"The stages have the name \"first\" more than once. A stage is one block of nodes."}
     |>,
     {OrderedStages::EStageTwice, OrderedStages::EStageTwice},
     TestID -> "OrderedStages-GivenAListWithTwoStagesOfOneName-StopsAndTheMessageNamesTheName"
@@ -3541,14 +3522,35 @@ AppendTo[$AllTests,
     (* a call of another shape stops: stages that are one rule, and a stage whose name is no string *)
     <|
       "stages that are one rule" -> Catch[OrderedStages["first" -> {"// of first"}, {"first"}], GeneratoFailure],
-      "a stage whose name is no string" -> Catch[OrderedStages[<|progTestStageNameThatIsASymbol -> {"// a line"}|>, {"first"}], GeneratoFailure]
+      "a stage whose name is no string" -> Catch[OrderedStages[{progTestStageNameThatIsASymbol -> {"// a line"}}, {"first"}], GeneratoFailure]
     |>,
     <|
       "stages that are one rule" -> $Failed,
       "a stage whose name is no string" -> $Failed
     |>,
     {OrderedStages::EArguments, OrderedStages::EArguments},
-    TestID -> "OrderedStages-GivenStagesThatAreNoAssociationOfNames-Stops"
+    TestID -> "OrderedStages-GivenStagesThatAreNoListOfRulesFromNames-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an association of stages stops the call, whatever the order: it keeps one block per name, so the earlier *)
+    (* of two stages of one name is gone before the call and nothing could stop at it. The message says so *)
+    With[{stagesAsAnAssociation = <|"only" -> {"// of only"}|>},
+      {
+        Catch[OrderedStages[stagesAsAnAssociation, {"only"}], GeneratoFailure],
+        progTestMessageTextsOfTheCall[OrderedStages[stagesAsAnAssociation, {"only"}]]
+      }
+    ],
+    {
+      $Failed,
+      {
+        "OrderedStages takes the stages of a kernel, a list of rules from the name of each stage, a string, to its nodes, and their order, a list of names: OrderedStages[stages, order]. An association of stages is not taken: it keeps one block per name. It was given the arguments {<|\"only\" -> {\"// of only\"}|>, {\"only\"}}."
+      }
+    },
+    {OrderedStages::EArguments, OrderedStages::EArguments},
+    TestID -> "OrderedStages-GivenAnAssociationOfStages-StopsAndTheMessageSaysItIsNotTaken"
   ]
 ];
 
@@ -3563,7 +3565,7 @@ AppendTo[$AllTests,
     {
       $Failed,
       {
-        "OrderedStages takes the stages of a kernel, a list of rules from the name of each stage, a string, to its nodes, or an association of them, and their order, a list of names: OrderedStages[stages, order]. It was given the arguments {<|\"first\" -> {\"// of first\"}, \"second\" -> {\"// of second\"}, \"third\" -> {\"// of third\"}|>, \"first\"}."
+        "OrderedStages takes the stages of a kernel, a list of rules from the name of each stage, a string, to its nodes, and their order, a list of names: OrderedStages[stages, order]. An association of stages is not taken: it keeps one block per name. It was given the arguments {{\"first\" -> {\"// of first\"}, \"second\" -> {\"// of second\"}, \"third\" -> {\"// of third\"}}, \"first\"}."
       }
     },
     {OrderedStages::EArguments, OrderedStages::EArguments},
@@ -3758,9 +3760,9 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a rule of an association that is no stage stays as that rule, where it stands among the stages, and the *)
+    (* a rule of a list of stages that is no stage stays as that rule, where it stands among the stages, and the *)
     (* stages before and after it are taken apart *)
-    With[{stagesWithARuleToNoList = <|"first" -> {"// of first"}, "stageToNoList" -> 5, "third" -> {"// of third"}|>},
+    With[{stagesWithARuleToNoList = {"first" -> {"// of first"}, "stageToNoList" -> 5, "third" -> {"// of third"}}},
       {
         progTestBlocks["progTestKeep", {stagesWithARuleToNoList}],
         progTestProblemsWithStagesExpanded["progTestKeep", {stagesWithARuleToNoList}]
@@ -3770,7 +3772,7 @@ AppendTo[$AllTests,
       {{"first", {"// of first"}}, {None, {"stageToNoList" -> 5}}, {"third", {"// of third"}}},
       {{"ENode", 2, "\"stageToNoList\" -> 5"}}
     },
-    TestID -> "Stage-Check-GivenAnAssociationWithARuleToNoList-ThatRuleIsNoNodeAndTheOthersAreStages"
+    TestID -> "Stage-Check-GivenAListWithARuleToNoList-ThatRuleIsNoNodeAndTheOthersAreStages"
   ]
 ];
 
@@ -4018,10 +4020,10 @@ AppendTo[$AllTests,
 ];
 
 (* Two stages kept by name: the first loads F, and the second loads F and G *)
-progTestStagesThatLoadFAndG = <|
+progTestStagesThatLoadFAndG = {
   "loadsF" -> {Load[progTestFieldF[], "In"]},
   "loadsFAndG" -> {Load[progTestFieldF[], "In"], Load[progTestFieldG[], "In"]}
-|>;
+};
 
 AppendTo[$AllTests,
   VerificationTest[
@@ -4029,8 +4031,8 @@ AppendTo[$AllTests,
     (* block that loads it first in that order *)
     progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldF, progTestFieldG}|>,
       <|
-        "loadsF, then loadsFAndG" -> StageTable["progTestValue", {KeyTake[progTestStagesThatLoadFAndG, {"loadsF", "loadsFAndG"}]}],
-        "loadsFAndG, then loadsF" -> StageTable["progTestValue", {KeyTake[progTestStagesThatLoadFAndG, {"loadsFAndG", "loadsF"}]}]
+        "loadsF, then loadsFAndG" -> StageTable["progTestValue", {OrderedStages[progTestStagesThatLoadFAndG, {"loadsF", "loadsFAndG"}]}],
+        "loadsFAndG, then loadsF" -> StageTable["progTestValue", {OrderedStages[progTestStagesThatLoadFAndG, {"loadsFAndG", "loadsF"}]}]
       |>
     ],
     <|
@@ -4544,7 +4546,7 @@ AppendTo[$AllTests,
     progTestWithPartsOfItsOwn[
       StringEndsQ[
         First[progTestMessageTexts["progTestParts", {Contribution[All]}]],
-        "A stage is name -> nodes, and an association of stages is its rules. In a stage, Contribution[head] stores the part at that stage, and Contribution[All] the parts no other node of the stage stores."
+        "A stage is name -> nodes, a string and a list. In a stage, Contribution[head] stores the part at that stage, and Contribution[All] the parts no other node of the stage stores."
       ]
     ],
     True,
@@ -4682,10 +4684,10 @@ DefineBackend["progTestReload", <|
 AppendTo[$AllTests,
   VerificationTest[
     ResetContext[];
-    With[{stages = <|
+    With[{stages = {
       "initial" -> {Load[progTestFieldF[], "Start"]},
       "later" -> {Load[progTestFieldF[], "Refresh"], Load[progTestFieldF[], "Refresh"]}
-    |>},
+    }},
       {
         progTestGenerate["progTestReload", {OrderedStages[stages, {"initial", "later"}]}],
         progTestMessageTexts["progTestReload", {OrderedStages[stages, {"later", "initial"}]}],
@@ -5093,22 +5095,22 @@ AppendTo[$AllTests,
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a stage that is moved is what the check is for: the stages of one association in two orders. With the *)
+    (* a stage that is moved is what the check is for: the stages of one list in two orders. With the *)
     (* stage that stores first the file is written, and with the stage that reads first the run stops, and the *)
     (* message names both stages *)
     ResetContext[];
     With[
       {
-        stagesOfAStoreAndItsRead = <|
+        stagesOfAStoreAndItsRead = {
           "stageThatStores" -> {Store[progTestStoredTemp[], "Temp"]},
           "stageThatReads" -> {Store[progTestReadsStoredTemp[], "Temp"]}
-        |>
+        }
       },
       <|
         "the stage that stores is the first" ->
-          progTestGenerate["progTestKeep", {KeyTake[stagesOfAStoreAndItsRead, {"stageThatStores", "stageThatReads"}]}],
+          progTestGenerate["progTestKeep", {OrderedStages[stagesOfAStoreAndItsRead, {"stageThatStores", "stageThatReads"}]}],
         "the stage that reads is the first" ->
-          progTestMessageTexts["progTestKeep", {KeyTake[stagesOfAStoreAndItsRead, {"stageThatReads", "stageThatStores"}]}]
+          progTestMessageTexts["progTestKeep", {OrderedStages[stagesOfAStoreAndItsRead, {"stageThatReads", "stageThatStores"}]}]
       |>
     ],
     <|

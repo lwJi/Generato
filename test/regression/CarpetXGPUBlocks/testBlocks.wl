@@ -96,7 +96,8 @@ SetEQN[dtW[], dissW[] + euclid[k, l] dW[-k] dW[-l] - alpha[] W[] Theta[]];
 
     A stage of the kernel is a block of nodes, kept here under its name.
     The stages are a list of rules, which keeps two stages of one name
-    for OrderedStages to stop at, where an association would keep one.
+    for OrderedStages to stop at. An association would keep one, and is
+    not taken.
     A Contribution node in it stores one part of dtTheta, and names no
     stage and no mode: the stage is the block's, so a block that is
     renamed or moved changes no node in it. dtTheta is summed in sumTheta,
