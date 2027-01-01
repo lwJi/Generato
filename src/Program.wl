@@ -20,13 +20,17 @@ Field::usage = "Field[component] is a node of a program for a backend that takes
 
 ExpandField::usage = "ExpandField[table, node] returns the nodes a Field node stands for, as a list. table is the resolved table of the backend, and table[\"Field\"] names the Load modes: \"Stencils\" is the two modes of the stencils of a component, without and with its second derivatives, and \"Derivative\" and \"Dissipation\" are the modes of what is read from them. The nodes of Field[component, nodes] are, in this order: the Load of component with the mode of the stencils, the second where a bound variable declares DerivativeOf the field at order 2 and the first otherwise; nodes, with each Field node among them expanded; a Load with \"Derivative\" of each component that differentiates component, of each bound variable that declares DerivativeOf the field, the variables by their order and the components in the order of their records, one per direction; and a Load with \"Dissipation\" of the component at the slot of component, of each bound variable that declares DissipationOf the field. Where component is no independent component of a bound variable, nothing is read from its stencils: the Load of the stencils is the one node, with nodes, and the check of Generate reports it. Any other node is returned as it is, in a list, and so is a Field node where table has no \"Field\", which the check of Generate reports with Generate::EField.";
 
-Contribution::usage = "Contribution[head, stage] is a node of a program: it stores one part of the equation that SetEQN set in parts for the bound variable head, the part at the stage stage, a string, for every component of the variable. Contribution[component, stage] is the node of one component, written in xAct's notation, say dtgamt[{1, -cart}, {2, -cart}]: an independent component of a bound variable. Contribution[head, stage, SuffixName -> suffix] takes the suffix name the equation was set with. The node names no mode: where the part stands among the stages of its equation decides what it assigns to and how. Where a bound variable declares SumOf -> head, the equation is summed in that variable: its first part declares the sum, a part between adds to it, and the last part is written to the component of head with the sum, with the Store mode \"Out\". Where none does, the equation is summed in head itself, a temporary: its first part declares it and every other part adds to it. Generate checks, with the nodes, that the program stores the parts of every component of every equation that is set in parts, each once and in the order of its stages. A node is inert: building one generates nothing and changes no state.";
+Contribution::usage = "Contribution[head, stage] is a node of a program: it stores one part of the equation that SetEQN set in parts for the bound variable head, the part at the stage stage, a string, for every component of the variable. Contribution[component, stage] is the node of one component, written in xAct's notation, say dtgamt[{1, -cart}, {2, -cart}]: an independent component of a bound variable. Contribution[head, stage, SuffixName -> suffix] takes the suffix name the equation was set with. Contribution[head] and Contribution[component] name no stage, and are nodes in a stage of a program, name -> nodes: the part is the one at that stage, so a stage that is renamed or moved changes no node in it. They take SuffixName too, and a Contribution that names a stage keeps it there. Contribution[All] is a node in a stage too, and takes no option: it stands for the Contribution nodes of every part at that stage that no other Contribution of the stage stores. They are of the equations in the order they were set in parts, each with the suffix name it was set with, and of the components of each in the order of its variable, so a stage that names one component of a variable leaves the others to it, and a stage where no part is left gets no node. The node names no mode: where the part stands among the stages of its equation decides what it assigns to and how. Where a bound variable declares SumOf -> head, the equation is summed in that variable: its first part declares the sum, a part between adds to it, and the last part is written to the component of head with the sum, with the Store mode \"Out\". Where none does, the equation is summed in head itself, a temporary: its first part declares it and every other part adds to it. Generate checks, with the nodes, that the program stores the parts of every component of every equation that is set in parts, each once and in the order of its stages. A node is inert: building one generates nothing and changes no state.";
 
 ExtraReplaceRules::usage = "ExtraReplaceRules -> rules, an option of Store, is a list of rules applied to the right-hand side of each equation and to what it assigns to. What a rule writes into a right-hand side is C code like the rest of it: a number, a declared constant or the C expression of a component.";
 
-Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load, Store, Contribution and Field nodes, and lists of these, nested to any depth; it is flattened and read top to bottom, and a Field node is the Load nodes it stands for, where it stands. A component of a value storage, bound with GridValues or TileValues, is loaded with the mode \"In\" before the first Store that reads it, unless a Load stands before whose formatter the backend marks with LoadsValue: one that reads the value into its local. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, that a Store has an equation, and that a Contribution names a stage of an equation that is set in parts. The parts are checked with the nodes: the program stores the parts of every component of every equation that is set in parts, each once and in the order of its stages. Every problem is reported, one of a node with the position of the node in the flattened program, where the nodes a Field node stands for are counted and not the Field node, and then the run stops and nothing is written. Generate[backend, file, program, KeptAcrossBarriers -> kept] also states what the program keeps across its barriers, and stops, and writes nothing, at a program that keeps anything else.";
+Generate::usage = "Generate[backend, file, program] writes file: the program, rendered by the backend named. program is a list whose elements are lines of text, Load, Store, Contribution and Field nodes, and lists of these, nested to any depth; it is flattened and read top to bottom, and a Field node is the Load nodes it stands for, where it stands. An element may also be a stage of the kernel, name -> nodes: name is a string and nodes a list of lines, nodes and lists of these, which stand where the stage stands, and a Contribution among them that names no stage stores the part at the stage name. Contribution[All] among them is the Contribution nodes of the parts at that stage that no other Contribution of the stage stores, where it stands. An association of stages is its rules, in order, so KeyTake[stages, order] is the stages order names, in that order. A stage holds no stage, and a stage is one block of nodes: two stages of one name are a problem of the program. A component of a value storage, bound with GridValues or TileValues, is loaded with the mode \"In\" before the first Store that reads it, unless a Load stands before whose formatter the backend marks with LoadsValue: one that reads the value into its local. Every node is checked before anything is computed: its shape, that each variable is bound, that a component given alone is an independent one, that the backend has a formatter for the kind of the node, its mode and the storage of each variable, that each variable declares the relation the formatter reads and the variable the relation names is bound, that a Store has an equation, and that a Contribution names a stage of an equation that is set in parts. The parts are checked with the nodes: the program stores the parts of every component of every equation that is set in parts, each once and in the order of its stages. Every problem is reported, one of a node with the position of the node in the flattened program, where the nodes a Field node or Contribution[All] stands for are counted and not the node itself, and the nodes of a stage where the stage stands, and then the run stops and nothing is written. Once the right-hand sides are evaluated, and before a load is placed, the reads are checked: what a node of the program stores or loads is read after that node. A Store that reads a component of a temporary before the first node that stores or loads it, a component that parts are added to before its last part, or a value at the point before the first Load of the script that reads it into its local, is a problem: one per variable, reported with the position of both nodes and the stage each stands in, and then the run stops and nothing is written. A value that no node loads is not held to this, and neither is what no node of the program stores or loads. Generate[backend, file, program, KeptAcrossBarriers -> kept] also states what the program keeps across its barriers, and stops, and writes nothing, at a program that keeps anything else. With KeptAcrossBarriers -> Automatic the call states nothing: the file is written whatever the program keeps, and what it keeps is printed, on one line, as the option.";
 
-KeptAcrossBarriers::usage = "KeptAcrossBarriers -> kept, an option of Generate, states the variables whose value at the point the program keeps across the barriers of a variable: kept is an association from the head of a variable to a list of heads, <|W -> {gamt, alpha}|>. A barrier is a Load whose formatter the backend marks with Barrier, and it is a barrier of the variable of that Load. A component of a value storage is kept across it when a Load that the backend marks with LoadsValue stands before it, one of the script or one Generate placed, and a Store after it reads the component with no such Load between. A variable kept does not name is stated to keep nothing, and kept is empty unless the script gives it: a program that keeps a value across a barrier and states none stops.\nKeptAcrossBarriers[table, statements] returns what a list of statements keeps, in the form of the option: the head of the variable of each barrier to the heads of the variables that have a component kept across one of its barriers, in the order their values are first loaded. table is the resolved table of the backend, which says what each Load statement does, and statements are those PlaceValueLoads returns: a Store statement reads the components of its \"Reads\".";
+KeptAcrossBarriers::usage = "KeptAcrossBarriers -> kept, an option of Generate, states the variables whose value at the point the program keeps across the barriers of a variable: kept is an association from the head of a variable to a list of heads, <|W -> {gamt, alpha}|>. A barrier is a Load whose formatter the backend marks with Barrier, and it is a barrier of the variable of that Load. A component of a value storage is kept across it when a Load that the backend marks with LoadsValue stands before it, one of the script or one Generate placed, and a Store after it reads the component with no such Load between. A variable kept does not name is stated to keep nothing, and kept is empty unless the script gives it: a program that keeps a value across a barrier and states none stops. KeptAcrossBarriers -> Automatic states nothing and nothing is compared: Generate writes the file whatever the program keeps, and prints what it keeps as the option, on one line, KeptAcrossBarriers -> <|W -> {gamt, alpha}|>. That is for a kernel that is not timed yet, and the line is the one to put in the script once it is.\nKeptAcrossBarriers[table, statements] returns what a list of statements keeps, in the form of the option: the head of the variable of each barrier to the heads of the variables that have a component kept across one of its barriers, in the order their values are first loaded. table is the resolved table of the backend, which says what each Load statement does, and statements are those PlaceValueLoads returns: a Store statement reads the components of its \"Reads\".";
+
+StageTable::usage = "StageTable[backend, program] returns the stage table of a program, the association Stages -> of SetEQN takes: the name of each stage of program, in the order of the program, to the heads of the bound variables that first come into scope in it, in the order of the program. backend names the backend and program is the list Generate is handed, so a stage is name -> nodes, an element of it. A component comes into scope at the first node that brings it there: a Load of a component of a value storage whose formatter the backend marks with LoadsValue, a Load of a component of a temporary, which is what a Field node has for a derivative and for a dissipation, and a Store of a component of a temporary. A variable is at the stage of the node where the last of its components comes into scope, and a node that stands in no stage counts for the next stage that has a node. A variable of a value storage that no node loads is at the first stage: Generate loads it where it is first read. A variable that a Contribution names and no bound variable declares SumOf of is summed in itself, so it is whole after its last part: it is at the stage of the last Contribution that names it. Anything else is in no stage: a variable of a grid that is stored, the temporary an equation is summed in, and what comes into scope after the last stage. StageTable reads the backend and the bound variables and no equation, so a script calls it before it sets the equations that are set in parts. An element that is no node, and a node of a variable that is not bound, bring nothing into scope: Generate reports them for the same program. A program without a stage stops the run, and so does one with two stages of one name. StageTable[backend, program, Dropped -> heads] leaves the variables heads names out of the table.";
+
+Dropped::usage = "Dropped -> heads, an option of StageTable, is a list of the heads of the variables that are left out of the stage table: Dropped -> {ddgamt, ddbeta}. A dropped variable is in scope and the kernel does not keep it, say a second derivative that is contracted right after the stencils of its field are taken, so an equation that is set in parts and still reads it stops where it is set. A head that the program brings into scope at no stage stops the run: that is what a misspelt name is.";
 
 LoadStatement::usage = "LoadStatement[config, mode, variable, component] returns the Load statement of one component: the record a backend formatter is handed. variable and component are the records binding wrote, and config is the user configuration.";
 
@@ -117,6 +121,29 @@ Begin["`Private`"];
 
     Contribution[dtgamt, "gamt"]
     Contribution[dtexAt[{1, -cart}, {2, -cart}], "At"]
+
+  A stage of the kernel is an element of a program too: a rule from its
+  name to its nodes, a block. A Contribution in a block names no stage,
+  since the stage is the block's, so a block that is renamed or moved
+  changes no node in it. An association of stages is its rules, in order:
+  a script keeps its stages by name and states their order once. Generate
+  takes a block apart where it expands a Field node (ExpandProgram below).
+
+    "GtDDU" -> {Store[GtDDU, "Temp"], Contribution[R]}
+    KeyTake[stages, {"gamt", "GtDDU", "beta"}]
+
+  Which equations have a part at a stage changes with the order of the
+  stages, so a block whose place is still tried names no part:
+  Contribution[All] stands for the Contribution nodes of every part at the
+  stage that the block does not store by name (ExpandParts below).
+
+    "GtDDU" -> {Store[GtDDU, "Temp"], Contribution[All]}
+
+  The stages of a program say what SetEQN is told of them, the heads a
+  statement can first read at each, so a script asks for that table and
+  writes its order once (StageTable below):
+
+    readable = StageTable[backend, program, Dropped -> {ddgamt}]
 
   The options of a node are named here once. They are read by name, so a
   script may write them as symbols of any context, or as strings. A Load
@@ -519,11 +546,167 @@ ExpandField[table_Association, node : Field[component : Except[_List, _Symbol[__
 ExpandField[table_Association, node_] :=
   {node};
 
-(* A program, flattened, with each Field node expanded: the nodes that are bound *)
-ExpandNodes[table_Association, program_List] :=
-  Catenate[ExpandField[table, #]& /@ Flatten[program]];
+(* A list of nodes, flattened, with each Field node expanded: the nodes a Field node is handed, and those of a stage *)
+ExpandNodes[table_Association, nodes_List] :=
+  Catenate[ExpandField[table, #]& /@ Flatten[nodes]];
 
 Protect[ExpandField];
+
+(*
+  A stage of the kernel is a block of nodes with a name, an element of a
+  program, and an association of stages is its rules, in order:
+
+    "GtDDU" -> {Store[GtDDU, "Temp"], Contribution[R]}
+    <|"gamt" -> {...}, "GtDDU" -> {...}|>
+
+  A block stands for its nodes as a Field node stands for its loads, so it
+  is taken apart in the same step, before a node is bound: binding, the
+  check of the parts, lowering and rendering see the nodes a program
+  without blocks has. Flatten enters a list and nothing else, so a rule
+  and an association reach this step whole.
+
+  The nodes of a block are those of any list of nodes, with each Field
+  node among them expanded. A Contribution among them that names no stage
+  gets the name of the block (PartAtStage), also one a Field node was
+  handed, and one that names a stage keeps it, so the nodes of a program
+  without blocks mean in a block what they mean there. Contribution[All]
+  is left as it is: it names no head, and Generate puts the nodes it
+  stands for in its place in a step of its own (ExpandParts below).
+
+  Like ExpandField this step checks nothing. A rule whose left side is no
+  string or whose right side is no list is passed on as it is, and so is a
+  rule or an association among the nodes of a block, since a block holds
+  no block: BindNode reports each as what is no node. A Contribution
+  without a stage that stands in no block is passed on too, and is no node.
+
+  The answer is the nodes that are bound, in order, so the position of a
+  node is its place among them, with what the blocks say of them: the
+  name of the block each node stands in, or None, and the names of the
+  blocks in the order of the program. A block without a node is named
+  there too, and so are two blocks of one name.
+*)
+PartAtStage[name_String][Contribution[subject : Except[All], options : (_Rule | _RuleDelayed)...]] :=
+  Contribution[subject, name, options];
+
+PartAtStage[name_String][node_] :=
+  node;
+
+(* One element of a flattened program, as {the name of its stage or None, the nodes it stands for} *)
+ElementNodes[table_Association, name_String -> nodes_List] :=
+  {name, PartAtStage[name] /@ ExpandNodes[table, nodes]};
+
+ElementNodes[table_Association, element_] :=
+  {None, ExpandField[table, element]};
+
+ExpandProgram[table_Association, program_List] :=
+  With[{elements = ElementNodes[table, #]& /@ Catenate[Replace[Flatten[program], {stages_Association :> Normal[stages], element_ :> {element}}, {1}]]},
+    <|
+      "Nodes" -> Catenate[Last /@ elements],
+      "StageOf" -> Catenate[ConstantArray[#1, Length[#2]]& @@@ elements],
+      "Stages" -> DeleteCases[First /@ elements, None]
+    |>
+  ];
+
+(*
+  Contribution[All] in a block stands for the Contribution nodes of every
+  part at the stage of the block that no other Contribution of the block
+  stores. Which equations have a part at a stage follows the stage table,
+  and the table the order of the stages, so a block that is moved keeps
+  this node and stores what is there in its new place.
+
+  It is put in place after the blocks are taken apart and before a node is
+  bound, so the nodes it becomes are bound, checked and counted like those
+  a script writes: a position counts them, as it counts the loads of a
+  Field node. It reads the equations that are set in parts, so it is a
+  step of Generate alone. StageTable is asked before they are set and
+  leaves the node as it is.
+
+  What a block stores by name is the parts of its Contribution nodes at
+  the stage of the block, each as {head, suffix name, component}: a head
+  stands for all of its components (Subjects), and a node that names
+  another stage stores no part at this one. What is left is asked per
+  equation, in the order the equations were set in parts (StagedEquations
+  in Equation.wl), for those that have a part at the stage
+  (EquationStages), each with the suffix name it was set with:
+
+    none of its components is stored by name    Contribution[head, stage, SuffixName -> suffix]
+    some are                                    Contribution[component, stage, SuffixName -> suffix],
+                                                for each one left, in the order of the variable
+    all are                                     nothing
+
+  So a block that stores one component where it needs it leaves the others
+  to this node, and a stage where nothing is left gets no node and no
+  message. A variable that is not bound has no component, so its head is
+  left whole and the check reports it.
+
+  Like the two steps before it this one checks nothing. Only
+  Contribution[All] in a block is replaced: with an option, or outside a
+  block, it is passed on and is no node. Two of them in one block each
+  become the same nodes, and the check of the parts reports the parts that
+  are stored twice.
+*)
+PartsStoredByName[name_String, node_] :=
+  Replace[
+    ParseNode[node],
+    {
+      parsed : KeyValuePattern["Stage" -> name] :>
+        Replace[
+          First[Subjects[parsed["Subject"]]],
+          {
+            {variable_Association, components_List} :> ({variable["Head"], parsed["Suffix"], #["Comp"]}& /@ components),
+            _ :> {}
+          }
+        ],
+      _ :> {}
+    }
+  ];
+
+(* The Contribution nodes of what is left of one equation at a stage. stored is the parts the block of the stage stores by name *)
+PartsLeft[name_String, stored_List, {head_Symbol, suffix_String}] :=
+  With[{variable = DeclaredVariable[head]},
+    With[{components = If[BoundQ[variable], #["Comp"]& /@ variable["Components"], {}]},
+      With[{left = Select[components, !MemberQ[stored, {head, suffix, #}]&]},
+        Which[
+          !MemberQ[EquationStages[head, suffix], name], {},
+          left === components, {Contribution[head, name, SuffixName -> suffix]},
+          True, Contribution[#, name, SuffixName -> suffix]& /@ left
+        ]
+      ]
+    ]
+  ];
+
+ExpandParts[expanded_Association] :=
+  Module[{nodes = expanded["Nodes"], stageof = expanded["StageOf"], stored, becomes},
+    (* the parts each block stores by name *)
+    stored = Merge[MapThread[If[#1 === None, Nothing, #1 -> PartsStoredByName[#1, #2]]&, {stageof, nodes}], Catenate];
+    becomes =
+      MapThread[
+        Function[{name, node},
+          If[name =!= None && node === Contribution[All],
+            Catenate[PartsLeft[name, stored[name], #]& /@ StagedEquations[]]
+            ,
+            {node}
+          ]
+        ],
+        {stageof, nodes}
+      ];
+    Join[
+      expanded,
+      <|
+        "Nodes" -> Catenate[becomes],
+        "StageOf" -> Catenate[MapThread[ConstantArray[#1, Length[#2]]&, {stageof, becomes}]]
+      |>
+    ]
+  ];
+
+(*
+  A stage is one block of nodes, so a name that two blocks have is a
+  problem: the parts at a stage would stand in two places. It is a problem
+  of the program and of no node, so it has no position: {"EStageTwice",
+  the name}, one per name, in the order the names first stand in.
+*)
+StageProblems[stages_List] :=
+  {"EStageTwice", QuotedList[{#}]}& /@ Keys[Select[Counts[stages], # > 1&]];
 
 BindNode[table_Association, line_String, position_Integer] :=
   line;
@@ -738,6 +921,15 @@ ReportProblems[problems_List] :=
     ]
   ];
 
+(* Every problem is reported, and then the run stops once: a program without a problem goes on *)
+StopAtProblems[{}] :=
+  Null;
+
+StopAtProblems[problems_List] := (
+  ReportProblems[problems];
+  Stop[Generate::EProblems, Length[problems], If[Length[problems] == 1, "problem", "problems"]]
+);
+
 (*
   Lowering: a bound node becomes its statements, one per component record,
   in the order binding gave them. A line of text is passed on as it is. The
@@ -808,6 +1000,104 @@ NodeStatements[config_Association, values_Association, node_Association] :=
         ComponentStatement[config, values, node, variable, component]
       ] /@ components
     ] @@@ node["Subjects"];
+
+(*
+  The reads of the statements: what a node of the program stores or loads
+  is read after that node. It is asked once the right-hand sides are
+  evaluated, since what an equation reads is known for certain only then,
+  and before a load is placed, so the statements are the script's own and
+  each is of one node: lowered is the statements of each bound node, in
+  the order of the nodes. The order of the nodes is the script's, and the
+  text a backend writes of them may be one scope of declarations, so a
+  stage that is moved before the stage that stores what it reads would be
+  written all the same: as a file that does not compile, or as one that
+  reads a sum that is not whole yet and gives other numbers.
+
+  A statement stores or loads its component where its node brings the
+  component into scope, which is what StageTable asks of a node
+  (BringsIntoScopeQ below): a Store of a component of a temporary, a Load
+  of one, and a Load of a value at the point that the table marks with
+  LoadsValue. So no mode is named here. A Store statement reads a
+  component where its right-hand side holds the "Expr" of the component,
+  the test the value loads are placed with (PlaceValueLoads below), here
+  for every component that a statement stores or loads. A component is
+  known by that "Expr", which is what a statement assigns to.
+
+    what is read                                   is readable after
+    a temporary, a derivative, a dissipation       the first statement that stores or loads it
+    a sum, and a variable that is summed in        its last part: the last statement that
+    itself                                         stores it
+    a value at the point that a node loads         the first statement that loads it
+
+  Parts are added to a component that a Contribution stores, so it is
+  whole after the last of them (ReadableFrom). A read is too early where
+  it stands before the place its component is readable from
+  (FirstReadBefore), and a variable has one problem however many of its
+  components are read too early: the first such read, with the node that
+  stores or loads what it reads. The problems are in the order of those
+  reads.
+
+  Two reads are held to nothing. A value that no node loads is loaded by
+  Generate before its first read (PlaceValueLoads), so a stage that loads
+  no value stands wherever its temporaries allow. And what no node of the
+  program stores or loads may come from around the body.
+
+  A problem is {"ERead", the position of the node that reads, its stage,
+  the head of the variable, the position of the node that stores or loads
+  it, its stage, "stores" or "loads"}. stageof is the name of the stage
+  each node stands in, or None (ExpandProgram above), and a stage is
+  written as the message has it (StageText), between two commas, which is
+  nothing for a node that stands in none.
+*)
+StageText[None] :=
+  "";
+
+StageText[name_String] :=
+  ", in the stage \"" <> name <> "\",";
+
+(* Whether a statement stores or loads its component: a line of text does neither *)
+StoresOrLoadsQ[table_Association, line_String] :=
+  False;
+
+StoresOrLoadsQ[table_Association, statement_Association] :=
+  BringsIntoScopeQ[table, statement, statement["Variable"]];
+
+(* The place a component is readable from. places are those of the statements that store or load it, in order, and nodeof is the position of the node of each statement *)
+ReadableFrom[bound_List, nodeof_List, places_List] :=
+  If[AnyTrue[places, KeyExistsQ[bound[[nodeof[[#]]]], "Stage"]&], Last[places], First[places]];
+
+(* The place of the first Store statement before a place whose right-hand side holds an expression, or None. reads are the Store statements as {place, right-hand side}, in order *)
+FirstReadBefore[reads_List, expr_, place_Integer] :=
+  First[SelectFirst[TakeWhile[reads, First[#] < place&], !FreeQ[Last[#], Verbatim[expr]]&, {None}]];
+
+ReadProblems[table_Association, bound_List, lowered_List, stageof_List] :=
+  Module[{statements = Catenate[lowered], nodeof, reads, places, early},
+    nodeof = Catenate[MapIndexed[ConstantArray[First[#2], Length[#1]]&, lowered]];
+    reads = Cases[Transpose[{Range[Length[statements]], statements}], {place_, statement_Association} /; statement["Kind"] === "Store" :> {place, statement["RHS"]}];
+    (* the places each component is stored or loaded at, by its "Expr" *)
+    places = GroupBy[Select[Range[Length[statements]], StoresOrLoadsQ[table, statements[[#]]]&], statements[[#]]["Component", "Expr"]&];
+    (* {the place of the first read that is too early, the place the component is readable from}, for each component that has such a read *)
+    early =
+      KeyValueMap[
+        Function[{expr, at},
+          With[{from = ReadableFrom[bound, nodeof, at]},
+            {FirstReadBefore[reads, expr, from], from}
+          ]
+        ],
+        places
+      ];
+    early = Sort[DeleteCases[early, {None, _}]];
+    (* one per variable, its first *)
+    Function[{reader, from},
+      {
+        "ERead",
+        nodeof[[reader]], StageText[stageof[[nodeof[[reader]]]]],
+        statements[[from]]["Variable", "Head"],
+        nodeof[[from]], StageText[stageof[[nodeof[[from]]]]],
+        If[statements[[from]]["Kind"] === "Load", "loads", "stores"]
+      }
+    ] @@@ (First /@ Values[GroupBy[early, statements[[Last[#]]]["Variable", "Head"]&]])
+  ];
 
 (*
   Placing the value loads: the last step of lowering. A component of a
@@ -993,6 +1283,13 @@ Protect[KeptAcrossBarriers];
   not generate as before. A table that names a barrier the program does not
   have stops too.
 
+  A kernel that is not timed yet has no table to state: every order of
+  its stages keeps other values. So the option takes Automatic in place of
+  a table, and then nothing is compared: the file is written whatever the
+  program keeps, and what it keeps is printed as the option, on one line
+  (KeptLine), for the script to state once an order is timed. The line is
+  printed in quiet mode too: it is an answer of the run.
+
   A difference is the text of one barrier for Generate::EKept: its
   variable, what the program keeps and what the script states, each in the
   order it was given. Every difference is in the one message, so the
@@ -1015,48 +1312,62 @@ KeptDifferences[stated_Association, kept_Association] :=
     ]
   ] /@ DeleteDuplicates[Join[Keys[kept], Keys[stated]]];
 
+(* What a program keeps, as the option a script states it with: the text a script evaluates to that option *)
+KeptLine[kept_Association] :=
+  ToString[KeptAcrossBarriers -> kept, InputForm];
+
 (*
   The option of Generate is named here once, with what a call without it
   states. Like the options of a node it is read by name, and it has the
   shape the comparison reads: an association from the head of a variable to
-  a list of heads.
+  a list of heads. Automatic is the one other value, and states nothing.
 *)
 Options[Generate] = {KeptAcrossBarriers -> <||>};
 
 GenerateOptionsQ[options_List] :=
   SubsetQ[OptionName /@ Keys[Options[Generate]], OptionName /@ Keys[options]] &&
   With[{stated = OptionValue[Generate, options, KeptAcrossBarriers]},
-    AssociationQ[stated] && MatchQ[Normal[stated], {(_Symbol -> {___Symbol})...}]
+    stated === Automatic || (AssociationQ[stated] && MatchQ[Normal[stated], {(_Symbol -> {___Symbol})...}])
   ];
 
 (*
-  Generate - the one entry point: resolve the backend, put the loads of
-  each Field node in its place, bind every node, check the parts of the
-  equations that are set in parts, then lower, render and
-  write. Nothing is computed before every node is bound, and nothing is
-  written before the last line is rendered, so a run that stops anywhere
-  leaves no file. The configuration is read once and
-  copied into each statement and handed to the write, and the values of the
+  Generate - the one entry point: resolve the backend, put the nodes of
+  each stage, the loads of each Field node and the parts Contribution[All]
+  stands for in their place, bind every node, check the parts of the
+  equations that are set in parts, then lower, render and write. Nothing
+  is computed before every node is bound, and nothing is written before
+  the last line is rendered, so a run that stops anywhere leaves no file.
+  The configuration is read once and copied into each statement and handed
+  to the write, and the values of the
   bound variables are read once, for the guard on each right-hand side.
+  The statements are kept by node until their reads are checked: a
+  statement that reads what a later node stores or loads is a problem of
+  the program, reported like those of the nodes, and a program that has
+  one is lowered no further (ReadProblems above).
   The components of the value storages are read once too, for their loads.
   What the statements keep across their barriers is asked once they are
   whole, with their loads, and nothing is rendered for a program that keeps
-  what the script does not state.
+  what the script does not state. A script that states Automatic is told
+  what they keep, and nothing is compared.
 *)
 Generate[backend_String, file_String, program_List, options : (_Rule | _RuleDelayed)...] /; GenerateOptionsQ[{options}] :=
-  Module[{table = ResolveBackend[backend], bound, problems, config, values, statements, differences},
-    bound = MapIndexed[BindNode[table, #1, First[#2]]&, ExpandNodes[table, program]];
-    problems = Join[Join @@ Cases[bound, Problems[list_List] :> list], PartProblems[bound]];
-    If[problems =!= {},
-      ReportProblems[problems];
-      Stop[Generate::EProblems, Length[problems], If[Length[problems] == 1, "problem", "problems"]]
-    ];
+  Module[{table = ResolveBackend[backend], stated = OptionValue[Generate, {options}, KeptAcrossBarriers], expanded, bound, config, values, lowered, statements, kept, differences},
+    expanded = ExpandParts[ExpandProgram[table, program]];
+    bound = MapIndexed[BindNode[table, #1, First[#2]]&, expanded["Nodes"]];
+    StopAtProblems[Join[StageProblems[expanded["Stages"]], Join @@ Cases[bound, Problems[list_List] :> list], PartProblems[bound]]];
     config = GetConfiguration[];
     values = BoundValues[];
-    statements = PlaceValueLoads[config, table, ValueComponents[], Join @@ (NodeStatements[config, values, #]& /@ bound)];
-    differences = KeptDifferences[OptionValue[Generate, {options}, KeptAcrossBarriers], KeptAcrossBarriers[table, statements]];
-    If[differences =!= {},
-      Stop[Generate::EKept, StringRiffle[differences, "; across the barriers of "]]
+    lowered = NodeStatements[config, values, #]& /@ bound;
+    StopAtProblems[ReadProblems[table, bound, lowered, expanded["StageOf"]]];
+    statements = PlaceValueLoads[config, table, ValueComponents[], Join @@ lowered];
+    kept = KeptAcrossBarriers[table, statements];
+    If[stated === Automatic,
+      System`Print[KeptLine[kept]]
+      ,
+      differences = KeptDifferences[stated, kept];
+      If[differences =!= {},
+        Stop[Generate::EKept, StringRiffle[differences, "; across the barriers of "]]
+      ]
     ];
     Emit[file, Render[table, statements], config]
   ];
@@ -1065,9 +1376,11 @@ Generate[backend_String, file_String, program_List, options : (_Rule | _RuleDela
 Generate[arguments___] :=
   Stop[Generate::EArguments, ShortText[{arguments}]];
 
-Generate::EArguments = "Generate takes the name of a backend, the name of the output file and the program, a list: Generate[backend, file, program]. After the program it takes one option, KeptAcrossBarriers, an association from the head of a variable to a list of heads: KeptAcrossBarriers -> <|W -> {gamt, alpha}|>. It was given the arguments `1`.";
+Generate::EArguments = "Generate takes the name of a backend, the name of the output file and the program, a list: Generate[backend, file, program]. After the program it takes one option, KeptAcrossBarriers, an association from the head of a variable to a list of heads: KeptAcrossBarriers -> <|W -> {gamt, alpha}|>, or Automatic, which compares nothing and prints what the program keeps. It was given the arguments `1`.";
 
-Generate::ENode = "Node `1`: `2` is not a part of a program. A program is made of lines of text, Load[varlist, mode] and Store[varlist, mode] nodes, and lists of these. A node takes the head of a variable, or one component, in place of a varlist. Load takes no option; Store takes SuffixName, a string, and ExtraReplaceRules, a list of rules. Contribution[head, stage] and Contribution[component, stage] are nodes too: of one variable or one component, and a stage, a string; they take SuffixName. Where the backend states the loads of a field, Field[component] and Field[component, nodes] are nodes too: of one component, and a list of nodes.";
+Generate::ENode = "Node `1`: `2` is not a part of a program. A program is made of lines of text, Load[varlist, mode] and Store[varlist, mode] nodes, and lists of these. A node takes the head of a variable, or one component, in place of a varlist. Load takes no option; Store takes SuffixName, a string, and ExtraReplaceRules, a list of rules. Contribution[head, stage] and Contribution[component, stage] are nodes too: of one variable or one component, and a stage, a string; they take SuffixName. Where the backend states the loads of a field, Field[component] and Field[component, nodes] are nodes too: of one component, and a list of nodes. A stage is name -> nodes, and an association of stages is its rules. In a stage, Contribution[head] stores the part at that stage, and Contribution[All] the parts no other node of the stage stores.";
+
+Generate::EStageTwice = "Two stages of the program have the name `1`. A stage is one block of nodes.";
 
 Generate::EField = "Node `1`: backend \"`2`\" states no loads for a field, so `3` stands for no node. A backend that reads what a field has at the point from its stencils states \"Field\" in its table: \"Stencils\", the two Load modes of the stencils of a component, without and with its second derivatives, and \"Derivative\" and \"Dissipation\", the Load modes of what is read from them.";
 
@@ -1095,6 +1408,8 @@ Generate::ESum = "Node `1`: `3` each declare SumOf -> `2`. An equation is summed
 
 Generate::EParts = "The parts of `1` are at the stages `2`, and the program stores `3`.";
 
+Generate::ERead = "Node `1``2` reads `3`, and node `4``5` `6` it after that. What a node of the program stores or loads is read after the node, and a sum after its last part.";
+
 Generate::EProblems = "`1` `2` in the program, nothing was generated.";
 
 Generate::ENoRule = "Node `1`: the equation set for `3``4` gives the component `2` no right-hand side: no rule of it matches the component.";
@@ -1106,6 +1421,174 @@ Generate::ENoValue = "Node `1`: the right-hand side of `2` holds `3`, which is n
 Generate::EKept = "Across the barriers of `1`.";
 
 Protect[Generate];
+
+(*
+  The stage table of a program: what SetEQN is told of the stages of a
+  kernel, the heads a statement can first read at each (Stages in
+  Equation.wl), read from the blocks of the program. A script that writes
+  the table by hand states the order of its stages twice, and nothing
+  compares the two, so a script asks for the table of the program it hands
+  to Generate:
+
+    readable = StageTable["CarpetXGPUBlocks", program, Dropped -> {ddW}];
+    SetEQN[{Stages -> readable}, dtTheta[], ...];
+    Generate["CarpetXGPUBlocks", "testBlocks.hxx", program, ...];
+
+  The program is taken apart as Generate takes it apart (ExpandProgram
+  above), so the nodes are those Generate binds, each with its block, and
+  a node is read as the check reads it (ParseNode, Subjects). Nothing is
+  bound and no equation is read: the table is asked for before the
+  equations that are set in parts, which take it. So nothing is reported
+  here that Generate reports for the same program: an element that is no
+  node, and a node of a variable that is not bound, bring nothing into
+  scope.
+
+  A component comes into scope at the first node that brings it there:
+
+    a Load of a value at the point    the table marks its formatter with
+                                      LoadsValue (LoadEffect in Backend.wl)
+    a Load of a temporary             a derivative and a dissipation, which
+                                      a Field node has a Load for
+    a Store of a temporary            the temporary
+
+  Which load brings a value into scope is the table's to say, so no mode
+  is named here, and a temporary is known by the storage of its variable,
+  which is named here once. A second load of a value changes nothing.
+
+  A head is where the last of its components comes into scope: a statement
+  can read all of it from there on. The place of a component is {the
+  position of its node, the place of its variable among those the node
+  names}, so the heads of one node are in the order the node names them.
+  Two cases have no such node:
+  - a value that no node loads is loaded by Generate before the first
+    statement that reads it (PlaceValueLoads above), so it is in scope
+    from the start: its place is before the first node, in the order the
+    values were bound, and that is the first stage;
+  - a head that a Contribution names and that no bound variable declares
+    SumOf of is summed in itself (PartPlace above), so it is whole after
+    its last part: its place is the last Contribution that names it,
+    whatever else stores it.
+  A variable of a grid that is written, and the temporary an equation is
+  summed in, are brought into scope by no node and are in no stage.
+
+  The stage of a place is the block of its node. A node outside a block
+  counts for the next block that has a node: what is loaded before a
+  block is there for it. What stands after the last block is in no stage,
+  since no part of an equation can read it.
+
+  The answer has every stage of the program, in its order, each with its
+  heads in the order of their places. The heads Dropped names are left
+  out: each is in scope and is not kept, so an equation that still reads
+  one stops where it is set (SetEQN::EStage). A dropped head that is at
+  no stage is what a misspelt name is, and stops the run.
+*)
+$TemporaryStorage = "Temp";
+
+(*
+  The option of StageTable is named here once, with what a call without it
+  states. Like the option of Generate it is read by name, and it has the
+  shape the table reads: a list of heads.
+*)
+Options[StageTable] = {Dropped -> {}};
+
+StageTableOptionsQ[options_List] :=
+  SubsetQ[OptionName /@ Keys[Options[StageTable]], OptionName /@ Keys[options]] &&
+  MatchQ[OptionValue[StageTable, options, Dropped], {___Symbol}];
+
+(* Whether a Load or a Store brings the components of a variable it names into scope. It is asked of a node as ParseNode read it, and of a statement, which has the "Kind" and the "Mode" of its node (ReadProblems above) *)
+BringsIntoScopeQ[table_Association, parsed_Association, variable_Association] :=
+  variable["Storage"] === $TemporaryStorage ||
+  (parsed["Kind"] === "Load" && LoadEffect[table, parsed["Mode"], variable["Storage"]] === "Value");
+
+(* The components a node brings into scope, each with its place: {head, component} -> {position, the place of its variable in the node}. parsed is the node as ParseNode read it *)
+ComponentsInScope[table_Association, None, position_Integer] :=
+  {};
+
+ComponentsInScope[table_Association, parsed_Association, position_Integer] :=
+  If[KeyExistsQ[parsed, "Stage"],
+    {}
+    ,
+    Catenate[
+      MapIndexed[
+        Function[{subject, at},
+          Replace[
+            subject
+            ,
+            {
+              {variable_Association, components_List} /; BringsIntoScopeQ[table, parsed, variable] :>
+                (({variable["Head"], #["Comp"]} -> {position, First[at]})& /@ components),
+              _ :> {}
+            }
+          ]
+        ],
+        Subjects[parsed["Subject"]]
+      ]
+    ]
+  ];
+
+(* The head a Contribution makes whole, with the place of the node, in a list: the head of a bound variable that is summed in itself *)
+HeadsMadeWhole[None, position_Integer] :=
+  {};
+
+HeadsMadeWhole[parsed_Association, position_Integer] :=
+  If[KeyExistsQ[parsed, "Stage"],
+    Replace[
+      First[Subjects[parsed["Subject"]]]
+      ,
+      {
+        {variable_Association, _List} /; RelatedVariables[variable["Head"], "SumOf"] === {} :> {variable["Head"] -> {position, 1}},
+        _ :> {}
+      }
+    ]
+    ,
+    {}
+  ];
+
+StageTable[backend_String, program_List, options : (_Rule | _RuleDelayed)...] /; StageTableOptionsQ[{options}] :=
+  Module[{table = ResolveBackend[backend], dropped = OptionValue[StageTable, {options}, Dropped], expanded, stages, parsed, places, placeof, stageat, stageof, missing, heads},
+    expanded = ExpandProgram[table, program];
+    stages = expanded["Stages"];
+    If[stages === {},
+      Stop[StageTable::ENoStage]
+    ];
+    Replace[StageProblems[stages], {{_String, name_String}, ___} :> Stop[StageTable::EStageTwice, name]];
+    parsed = ParseNode /@ expanded["Nodes"];
+    (* the place of each component: the first node that brings it into scope, and for a value that no node loads a place before the first node *)
+    places =
+      Join[
+        Association[MapIndexed[({#1[[1]]["Head"], #1[[2]]["Comp"]} -> {0, First[#2]})&, ValueComponents[]]],
+        GroupBy[Catenate[MapIndexed[ComponentsInScope[table, #1, First[#2]]&, parsed]], First -> Last, First]
+      ];
+    (* the place of each head: the last of the places of its components, and for a head that is summed in itself its last Contribution *)
+    placeof =
+      Join[
+        GroupBy[Normal[places], (First[First[#]]&) -> Last, Last @* Sort],
+        Association[Catenate[MapIndexed[HeadsMadeWhole[#1, First[#2]]&, parsed]]]
+      ];
+    (* the stage of each node: that of its block, or of the next block that has a node, or None after the last *)
+    stageat = Reverse[Rest[FoldList[If[#2 === None, #1, #2]&, None, Reverse[expanded["StageOf"]]]]];
+    stageof = If[First[#] === 0, First[stages], stageat[[First[#]]]]& /@ placeof;
+    missing = Select[DeleteDuplicates[dropped], Lookup[stageof, #, None] === None&];
+    If[missing =!= {},
+      Stop[StageTable::EDropped, HeadsText[missing]]
+    ];
+    heads = Select[SortBy[Keys[placeof], placeof], !MemberQ[dropped, #]&];
+    AssociationMap[Function[stage, Select[heads, stageof[#] === stage&]], stages]
+  ];
+
+(* Left undefined, a call of another shape would be inert: the script would hand SetEQN what is no stage table *)
+StageTable[arguments___] :=
+  Stop[StageTable::EArguments, ShortText[{arguments}]];
+
+StageTable::EArguments = "StageTable takes the name of a backend and the program, a list: StageTable[backend, program]. After the program it takes one option, Dropped, a list of the heads of variables: Dropped -> {ddgamt, ddbeta}. It was given the arguments `1`.";
+
+StageTable::ENoStage = "The program has no stage. A stage is name -> nodes, an element of the program.";
+
+StageTable::EStageTwice = "Two stages of the program have the name `1`. A stage is one block of nodes.";
+
+StageTable::EDropped = "Dropped names `1`, which the program brings into scope at no stage.";
+
+Protect[StageTable];
 
 (*
   The names of the surface a script had before its program was a value.

@@ -8,6 +8,11 @@
 (* A Field node stands for the loads of one component of a field and of what declares a relation to it, with the modes the backend names *)
 (* A Contribution node stores one part of an equation that is set in parts: its place among the stages of the equation says what it assigns to and how, *)
 (* and a program that does not store each part of each component once, in the order of the stages, is not generated *)
+(* A stage of a kernel is a block of a program, name -> nodes: its nodes stand where it stands, and a Contribution in it that names no stage stores the part at that stage *)
+(* StageTable reads the stage table of a program from its blocks: each head at the block where the last of its components comes into scope *)
+(* Contribution[All] in a block is the Contribution nodes of the parts at its stage that the block does not store by name, *)
+(* and with KeptAcrossBarriers -> Automatic a Generate call compares nothing and prints what the program keeps *)
+(* What a node of a program stores or loads is read after that node, and a sum after its last part: a program with a read that stands before is not generated *)
 (* A name of the surface a script had before, when its main content was held and printed, stops the run *)
 (* The store of the records lasts as long as the kernel, like the xAct tensors, so each test uses heads of its own *)
 
@@ -1680,6 +1685,120 @@ AppendTo[$AllTests,
   ]
 ];
 
+(*
+  What a Generate call printed and what it wrote: <|"Printed" -> one string per Print call, "Lines" -> the lines of
+  the file, or $Failed if the run stopped|>. The run is quiet, so the lines that report a write are not printed
+*)
+progTestPrintedAndLines[backend_String, program_, options___] :=
+  Module[{printed = {}, lines},
+    SetQuietMode[True];
+    lines = Block[{Print = (AppendTo[printed, StringJoin[##]]&)}, progTestGenerate[backend, program, options]];
+    <|"Printed" -> printed, "Lines" -> lines|>
+  ];
+
+progTestLinesOfTheProgramWithBarriersOfVAndG = {
+  "value In progTestFieldF", "value In progTestFieldG", "store Temp progTestReadsFAndG",
+  "stencils Stencils progTestFieldV1",
+  "store Temp progTestReadsF",
+  "stencils Stencils progTestFieldG",
+  "store Temp progTestReadsG"
+};
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* with KeptAcrossBarriers -> Automatic nothing is compared: the file is written whatever the program keeps, *)
+    (* for a program that keeps F across the barrier of V, one that keeps a value across the barriers of V and *)
+    (* of G, and one that keeps nothing. Without the option the first two stop *)
+    ResetContext[];
+    <|
+      "the program keeps F across the barrier of V" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramThatKeepsF, KeptAcrossBarriers -> Automatic]["Lines"],
+      "the program keeps F and G across the barriers of V, and G across those of G" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramWithBarriersOfVAndG, KeptAcrossBarriers -> Automatic]["Lines"],
+      "the program keeps nothing" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramThatKeepsNothing, KeptAcrossBarriers -> Automatic]["Lines"]
+    |>,
+    <|
+      "the program keeps F across the barrier of V" -> progTestLinesOfTheProgramThatKeepsF,
+      "the program keeps F and G across the barriers of V, and G across those of G" -> progTestLinesOfTheProgramWithBarriersOfVAndG,
+      "the program keeps nothing" ->
+        {
+          "value In progTestFieldF", "store Temp progTestReadsF",
+          "stencils Stencils progTestFieldV1",
+          "value In progTestFieldG", "store Temp progTestReadsG"
+        }
+    |>,
+    TestID -> "Generate-Kept-GivenAutomatic-TheFileIsWrittenWhateverTheProgramKeeps"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* with Automatic the run prints one line: what the program keeps, as the option a script states it with. *)
+    (* A barrier that keeps nothing is in it with no variable, and a program without a barrier has an empty table *)
+    ResetContext[];
+    <|
+      "the program keeps F across the barrier of V" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramThatKeepsF, KeptAcrossBarriers -> Automatic]["Printed"],
+      "the program keeps F and G across the barriers of V, and G across those of G" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramWithBarriersOfVAndG, KeptAcrossBarriers -> Automatic]["Printed"],
+      "the barrier of V keeps nothing" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramThatKeepsNothing, KeptAcrossBarriers -> Automatic]["Printed"],
+      "the program has no barrier" ->
+        progTestPrintedAndLines["progTestBarrier", progTestProgramWithoutABarrier, KeptAcrossBarriers -> Automatic]["Printed"]
+    |>,
+    <|
+      "the program keeps F across the barrier of V" ->
+        {"KeptAcrossBarriers -> <|progTestFieldV -> {progTestFieldF}|>"},
+      "the program keeps F and G across the barriers of V, and G across those of G" ->
+        {"KeptAcrossBarriers -> <|progTestFieldV -> {progTestFieldF, progTestFieldG}, progTestFieldG -> {progTestFieldG}|>"},
+      "the barrier of V keeps nothing" ->
+        {"KeptAcrossBarriers -> <|progTestFieldV -> {}|>"},
+      "the program has no barrier" ->
+        {"KeptAcrossBarriers -> <||>"}
+    |>,
+    TestID -> "Generate-Kept-GivenAutomatic-TheOneLinePrintedIsTheOptionThatStatesWhatTheProgramKeeps"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the line is the one a script pins its kernel with: read as an expression and handed to Generate in the *)
+    (* place of Automatic, it states what the program keeps, so the same file is written and nothing is printed *)
+    ResetContext[];
+    With[
+      {
+        lineAutomaticPrinted =
+          First[progTestPrintedAndLines["progTestBarrier", progTestProgramWithBarriersOfVAndG, KeptAcrossBarriers -> Automatic]["Printed"]]
+      },
+      progTestPrintedAndLines["progTestBarrier", progTestProgramWithBarriersOfVAndG, ToExpression[lineAutomaticPrinted]]
+    ],
+    <|"Printed" -> {}, "Lines" -> progTestLinesOfTheProgramWithBarriersOfVAndG|>,
+    TestID -> "Generate-Kept-GivenTheLineAutomaticPrintedAsTheOption-TheSameFileIsWrittenAndNothingIsPrinted"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* Automatic is the one value that is no table: None stops the call like a table of another shape, and the *)
+    (* message names both values the option takes *)
+    ResetContext[];
+    {
+      progTestMessageTexts["progTestKeep", {"// a line"}, KeptAcrossBarriers -> None],
+      FileExistsQ[progTestFile]
+    },
+    {
+      {
+        "Generate takes the name of a backend, the name of the output file and the program, a list: Generate[backend, file, program]. After the program it takes one option, KeptAcrossBarriers, an association from the head of a variable to a list of heads: KeptAcrossBarriers -> <|W -> {gamt, alpha}|>, or Automatic, which compares nothing and prints what the program keeps. It was given the arguments {\"progTestKeep\", "
+        <> ToString[progTestFile, InputForm] <> ", {\"// a line\"}, KeptAcrossBarriers -> None}."
+      },
+      False
+    },
+    {Generate::EArguments},
+    TestID -> "Generate-Kept-GivenAValueThatIsNeitherATableNorAutomatic-StopsAndTheMessageNamesBoth"
+  ]
+];
+
 (* ========================================= *)
 (* Test: a Field node is the loads of one component of a field *)
 (* ========================================= *)
@@ -3193,6 +3312,1564 @@ AppendTo[$AllTests,
     ][[All, 1 ;; 2]],
     {{"ENode", 1}, {"ENode", 2}, {"ENode", 3}, {"ENode", 4}, {"ENode", 5}},
     TestID -> "Part-Check-NotANode"
+  ]
+];
+
+(* ========================================= *)
+(* Test: a stage is a block of nodes with a name *)
+(* ========================================= *)
+
+(*
+  A backend that states the loads of a field and keeps the statement of each store a part is given, for a block
+  that has a Field node and a Contribution
+*)
+DefineBackend["progTestStages", <|
+  "Extends" -> "progTestField",
+  "Store" -> <|"Begin" -> <|"Temp" -> progTestKeepAs["store"]|>, "AddTo" -> <|All -> progTestKeepAs["store"]|>|>
+|>];
+
+(* What Generate takes a program apart into, before a node is bound: its nodes, the stage of each and the stages *)
+progTestExpandProgram[backend_String, program_List] :=
+  Generato`Program`Private`ExpandProgram[ResolveBackend[backend], program];
+
+(* The problems of the nodes of a program with stages: the nodes are those Generate binds, with the nodes of each stage in its place *)
+progTestProblemsWithStagesExpanded[backend_String, program_List] :=
+  With[{table = ResolveBackend[backend]},
+    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, progTestExpandProgram[backend, program]["Nodes"]]
+  ];
+
+(* What the three parts of the scalar that is summed assign, as progTestSetThreePartsOfSummed sets them: the sum is begun, added to and written *)
+progTestAssignmentsOfTheThreePartsOfSummed = {
+  <|"Mode" -> "Begin", "To" -> "progTestPartSum", "RHS" -> "2*progTestPartEarly[[ijk]]"|>,
+  <|"Mode" -> "AddTo", "To" -> "progTestPartSum", "RHS" -> "3*progTestPartMiddle[[ijk]]"|>,
+  <|"Mode" -> "Out", "To" -> "progTestPartSummed", "RHS" -> "progTestPartSum + 5*progTestPartLate[[ijk]]"|>
+};
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a block between two lines: its nodes stand where it stands, a Field node among them as its loads and a *)
+    (* nested list as its elements, each with the name of the block, and a node outside it has no stage *)
+    progTestExpandProgram["progTestField",
+      {
+        "// before the stage",
+        "theStage" -> {Field[progTestBareField[]], {"// nested in the stage"}},
+        "// after the stage"
+      }
+    ],
+    <|
+      "Nodes" -> {"// before the stage", Load[progTestBareField[], "StencilsFirst"], "// nested in the stage", "// after the stage"},
+      "StageOf" -> {None, "theStage", "theStage", None},
+      "Stages" -> {"theStage"}
+    |>,
+    TestID -> "Stage-GivenABlockAmongNodes-ItsNodesStandWhereItStandsEachWithTheNameOfTheBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the position of a problem counts the nodes of a block: the five loads of the scalar field and a line are *)
+    (* six nodes, so the node after the block is the seventh *)
+    progTestProblemsWithStagesExpanded["progTestField",
+      {"theStage" -> {Field[progTestScalarField[]], "// a line of the stage"}, progTestNotANode}
+    ],
+    {{"ENode", 7, "progTestNotANode"}},
+    TestID -> "Stage-GivenANodeAfterABlock-ItsPositionCountsTheNodesOfTheBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* Generate writes the lines of the nodes of a block where the block stands in the program *)
+    ResetContext[];
+    progTestGenerate["progTestField",
+      {"// before the stage", "theStage" -> {Field[progTestBareField[], {"// at the point"}], "// in the stage"}, "// after the stage"}
+    ],
+    {"// before the stage", "stencils StencilsFirst progTestBareField", "// at the point", "// in the stage", "// after the stage"},
+    TestID -> "Generate-Stage-GivenABlock-TheLinesOfItsNodesWhereItStands"
+  ]
+];
+
+(* Three stages kept by name, as a script keeps them, each with one line that says which it is *)
+progTestStagesByName = <|"first" -> {"// of first"}, "second" -> {"// of second"}, "third" -> {"// of third"}|>;
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an association of stages is its rules, in the order it has them *)
+    progTestExpandProgram["progTestKeep", {"// before the stages", progTestStagesByName}],
+    <|
+      "Nodes" -> {"// before the stages", "// of first", "// of second", "// of third"},
+      "StageOf" -> {None, "first", "second", "third"},
+      "Stages" -> {"first", "second", "third"}
+    |>,
+    TestID -> "Stage-GivenAnAssociationOfStages-ItsRulesInOrder"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* KeyTake of the association is the stages that are named, in the order they are asked for: the one list a *)
+    (* script changes to try another order *)
+    progTestExpandProgram["progTestKeep", {KeyTake[progTestStagesByName, {"third", "first"}]}],
+    <|
+      "Nodes" -> {"// of third", "// of first"},
+      "StageOf" -> {"third", "first"},
+      "Stages" -> {"third", "first"}
+    |>,
+    TestID -> "Stage-GivenKeyTakeOfAnAssociation-TheStagesTakenInTheOrderAsked"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a block without a node is a stage of the program all the same: it is named among the stages *)
+    progTestExpandProgram["progTestKeep", {"stageWithoutANode" -> {}, "// after the stage"}],
+    <|
+      "Nodes" -> {"// after the stage"},
+      "StageOf" -> {None},
+      "Stages" -> {"stageWithoutANode"}
+    |>,
+    TestID -> "Stage-GivenABlockWithoutANode-ItIsNamedAmongTheStages"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given an equation with parts at three stages and a block of each name with Contribution[head]: each node *)
+    (* stores the part at the stage of its block, as Contribution[head, stage] does in a program without blocks *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      progTestGenerate["progTestParts",
+        {
+          "early" -> {Contribution[progTestPartSummed]},
+          "middle" -> {Contribution[progTestPartSummed]},
+          "late" -> {Contribution[progTestPartSummed]}
+        }
+      ];
+      progTestAssignments[]
+    ],
+    progTestAssignmentsOfTheThreePartsOfSummed,
+    TestID -> "Stage-GivenContributionsOfAHeadInThreeBlocks-EachStoresThePartAtTheStageOfItsBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the same with Contribution[component], the one component of the scalar *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      progTestGenerate["progTestParts",
+        {
+          "early" -> {Contribution[progTestPartSummed[]]},
+          "middle" -> {Contribution[progTestPartSummed[]]},
+          "late" -> {Contribution[progTestPartSummed[]]}
+        }
+      ];
+      progTestAssignments[]
+    ],
+    progTestAssignmentsOfTheThreePartsOfSummed,
+    TestID -> "Stage-GivenContributionsOfAComponentInThreeBlocks-EachStoresThePartAtTheStageOfItsBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Contribution that names a stage keeps it in a block: the three nodes of a program without blocks, in one *)
+    (* block of a name that is no stage of the equation, store the three parts *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      progTestGenerate["progTestParts",
+        {
+          "aBlockThatIsNoStageOfTheEquation" ->
+            {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "middle"], Contribution[progTestPartSummed, "late"]}
+        }
+      ];
+      progTestAssignments[]
+    ],
+    progTestAssignmentsOfTheThreePartsOfSummed,
+    TestID -> "Stage-GivenContributionsThatNameAStageInABlock-EachStoresThePartAtTheStageItNames"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the Contribution nodes of the block "early", as they are bound: one without a stage gets the name of the *)
+    (* block, before its options, one that names the stage "late" keeps it, and Contribution[All] is left as it is *)
+    progTestExpandProgram["progTestParts",
+      {
+        "early" -> {
+          Contribution[progTestPartSummed],
+          Contribution[progTestPartSummed, SuffixName -> "alt"],
+          Contribution[progTestPartSummed, "late"],
+          Contribution[All]
+        }
+      }
+    ]["Nodes"],
+    {
+      Contribution[progTestPartSummed, "early"],
+      Contribution[progTestPartSummed, "early", SuffixName -> "alt"],
+      Contribution[progTestPartSummed, "late"],
+      Contribution[All]
+    },
+    TestID -> "Stage-GivenTheContributionsOfABlock-OneWithoutAStageGetsTheNameOfTheBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Field node in the block "early" that is handed a Contribution without a stage: the loads of the field *)
+    (* stand in the block with the part right after the stencils, and the part is the one at "early". The block *)
+    (* "late" stores the other part *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartInItself[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
+      {
+        progTestGenerate["progTestStages",
+          {
+            "early" -> {Field[progTestScalarField[], {Contribution[progTestPartInItself]}]},
+            "late" -> {Contribution[progTestPartInItself]}
+          }
+        ],
+        ToString[#["RHS"], InputForm]& /@ Select[progTestStatements, #["Kind"] === "Store"&]
+      }
+    ],
+    {
+      {
+        "stencils StencilsFirst progTestScalarField",
+        "store Begin progTestPartInItself",
+        "derivative FromStencils progTestDScalarField1",
+        "derivative FromStencils progTestDScalarField2",
+        "derivative FromStencils progTestDScalarField3",
+        "dissipation Dissipation progTestDissScalarField",
+        "store AddTo progTestPartInItself"
+      },
+      {"2*progTestPartEarly[[ijk]]", "5*progTestPartLate[[ijk]]"}
+    },
+    TestID -> "Stage-GivenAFieldInABlockHandedAContribution-TheLoadsOfTheFieldAndThePartAtTheStageOfTheBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Contribution without a stage that stands after a block is in no stage, so it is no node: the name of a *)
+    (* block is given to its own nodes and to no other *)
+    progTestProblemsWithStagesExpanded["progTestParts",
+      {"theStage" -> {"// a line of the stage"}, Contribution[progTestPartSummed]}
+    ],
+    {{"ENode", 2, "Contribution[progTestPartSummed]"}},
+    TestID -> "Stage-Check-GivenAContributionWithoutAStageOutsideABlock-IsNoNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a block holds no block: a rule among the nodes of a block, and an association among them, each stay one *)
+    (* element, which is no node. The outer block has a line before each, so they are the second and the fourth *)
+    progTestProblemsWithStagesExpanded["progTestParts",
+      {
+        "outer" -> {
+          "// 1",
+          "inner" -> {"// of the inner block"},
+          "// 3",
+          <|"innerOfAnAssociation" -> {"// of the inner block"}|>
+        }
+      }
+    ],
+    {
+      {"ENode", 2, "\"inner\" -> {\"// of the inner block\"}"},
+      {"ENode", 4, "<|\"innerOfAnAssociation\" -> {\"// of the inner block\"}|>"}
+    },
+    TestID -> "Stage-Check-GivenABlockInABlock-TheInnerBlockIsNoNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a rule of another shape is no stage and stays as it is, so it is no node: one to what is no list, one *)
+    (* whose name is no string, and a delayed rule. Each follows one line, so the positions are 2, 4 and 6 *)
+    progTestProblemsWithStagesExpanded["progTestParts",
+      {
+        "// 1",
+        "stageToNoList" -> "// a line that is in no list",
+        "// 3",
+        progTestStageNameThatIsASymbol -> {"// a line"},
+        "// 5",
+        "stageOfADelayedRule" :> {"// a line"}
+      }
+    ],
+    {
+      {"ENode", 2, "\"stageToNoList\" -> \"// a line that is in no list\""},
+      {"ENode", 4, "progTestStageNameThatIsASymbol -> {\"// a line\"}"},
+      {"ENode", 6, "\"stageOfADelayedRule\" :> {\"// a line\"}"}
+    },
+    TestID -> "Stage-Check-GivenARuleToNoListOrOfANameThatIsNoString-IsNoNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a rule of an association that is no stage stays as that rule, where it stands among the stages, and the *)
+    (* stages before and after it are taken apart *)
+    With[{stagesWithARuleToNoList = <|"first" -> {"// of first"}, "stageToNoList" -> 5, "third" -> {"// of third"}|>},
+      {
+        progTestExpandProgram["progTestKeep", {stagesWithARuleToNoList}],
+        progTestProblemsWithStagesExpanded["progTestKeep", {stagesWithARuleToNoList}]
+      }
+    ],
+    {
+      <|
+        "Nodes" -> {"// of first", "stageToNoList" -> 5, "// of third"},
+        "StageOf" -> {"first", None, "third"},
+        "Stages" -> {"first", "third"}
+      |>,
+      {{"ENode", 2, "\"stageToNoList\" -> 5"}}
+    },
+    TestID -> "Stage-Check-GivenAnAssociationWithARuleToNoList-ThatRuleIsNoNodeAndTheOthersAreStages"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given two blocks of the name "twice": nothing is generated, and the message names the name *)
+    ResetContext[];
+    {
+      progTestMessageTexts["progTestKeep",
+        {"twice" -> {"// of the first block"}, "once" -> {"// of another stage"}, "twice" -> {"// of the second block"}}
+      ],
+      FileExistsQ[progTestFile]
+    },
+    {
+      {
+        "Two stages of the program have the name \"twice\". A stage is one block of nodes.",
+        "1 problem in the program, nothing was generated."
+      },
+      False
+    },
+    {Generate::EStageTwice, Generate::EProblems},
+    TestID -> "Stage-GivenTwoBlocksOfOneName-NothingIsGeneratedAndTheMessageNamesTheName"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a name is one problem however many blocks have it, and the names are in the order they first stand in: *)
+    (* "thrice" has three blocks and "twice" two *)
+    ResetContext[];
+    progTestMessageTexts["progTestKeep",
+      {"thrice" -> {}, "twice" -> {}, "thrice" -> {}, "once" -> {}, "twice" -> {}, "thrice" -> {}}
+    ],
+    {
+      "Two stages of the program have the name \"thrice\". A stage is one block of nodes.",
+      "Two stages of the program have the name \"twice\". A stage is one block of nodes.",
+      "2 problems in the program, nothing was generated."
+    },
+    {Generate::EStageTwice, Generate::EStageTwice, Generate::EProblems},
+    TestID -> "Stage-GivenANameOfThreeBlocksAndOneOfTwo-OneProblemPerName"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the problem of the name is reported with the problems of the nodes, before them, and the run stops once *)
+    ResetContext[];
+    Last[progTestMessageTexts["progTestKeep", {"twice" -> {progTestNotANode}, "twice" -> {}}]],
+    "2 problems in the program, nothing was generated.",
+    {Generate::EStageTwice, Generate::ENode, Generate::EProblems},
+    TestID -> "Stage-GivenTwoBlocksOfOneNameAndWhatIsNoNode-BothAreReportedBeforeTheOneStop"
+  ]
+];
+
+(* ========================================= *)
+(* Test: StageTable reads the stage table of a program from its blocks *)
+(* ========================================= *)
+
+(*
+  The variables last as long as the kernel, and StageTable puts every value that no node loads at the first stage.
+  So a test keeps the store to the variables it is about, in the order they were bound, and the table it expects
+  is the whole table: the store is what it was after the test
+*)
+SetAttributes[progTestWithOnlyTheVariables, HoldRest];
+
+progTestWithOnlyTheVariables[KeyValuePattern["Heads" -> heads_List], body_] :=
+  Block[{Generato`Variable`Private`$Variables = KeySelect[Generato`Variable`Private`$Variables, MemberQ[heads, #]&]}, body];
+
+(* The text of each message a call issues before it stops, as the kernel fills the template of the message *)
+SetAttributes[progTestMessageTextsOfTheCall, HoldAll];
+
+progTestMessageTextsOfTheCall[call_] :=
+  Cases[
+    EvaluationData[Catch[call, GeneratoFailure]]["MessagesExpressions"],
+    Hold[Message[name_, arguments___]] :> ToString[StringForm[name, arguments]]
+  ];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the option is named once, with what a call without it states: nothing is dropped *)
+    Options[StageTable],
+    {Dropped -> {}},
+    TestID -> "StageTable-TheDefaultDropsNothing"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a value that the second and the third block load: it is at the block of its first load, where the *)
+    (* table marks the load with LoadsValue. Where the table does not, the load brings nothing into scope, and the *)
+    (* value is one that no node loads *)
+    With[
+      {
+        programThatLoadsFInTheSecondAndTheThirdBlock = {
+          "first" -> {"// a line"},
+          "second" -> {Load[progTestFieldF[], "In"]},
+          "third" -> {Load[progTestFieldF[], "In"]}
+        }
+      },
+      progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldF}|>,
+        <|
+          "the table marks \"In\" with LoadsValue" -> StageTable["progTestValue", programThatLoadsFInTheSecondAndTheThirdBlock],
+          "the table does not mark \"In\"" -> StageTable["progTestValueNoMark", programThatLoadsFInTheSecondAndTheThirdBlock]
+        |>
+      ]
+    ],
+    <|
+      "the table marks \"In\" with LoadsValue" -> <|"first" -> {}, "second" -> {progTestFieldF}, "third" -> {}|>,
+      "the table does not mark \"In\"" -> <|"first" -> {progTestFieldF}, "second" -> {}, "third" -> {}|>
+    |>,
+    TestID -> "StageTable-GivenTwoLoadsOfAValue-TheValueIsAtTheBlockOfTheFirstLoadTheTableMarks"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Field node in the second block: the derivative and the dissipation of the field are temporaries its *)
+    (* loads bring into scope, so they are at that block, the derivative first. The load of the stencils loads no *)
+    (* value, so the field itself is a value that no node loads *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestScalarField, progTestDScalarField, progTestDissScalarField}|>,
+      StageTable["progTestField", {"first" -> {"// a line"}, "second" -> {Field[progTestScalarField[]]}}]
+    ],
+    <|"first" -> {progTestScalarField}, "second" -> {progTestDScalarField, progTestDissScalarField}|>,
+    TestID -> "StageTable-GivenAFieldNode-ItsDerivativeAndItsDissipationAreAtTheBlockOfTheNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a block that stores a temporary and a variable of the grid: the temporary is at the block, and the *)
+    (* variable of the grid is in no stage *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestReadsF, progTestR}|>,
+      StageTable["progTestKeep", {"first" -> {"// a line"}, "second" -> {Store[progTestReadsF[], "Temp"], Store[progTestR, "Out"]}}]
+    ],
+    <|"first" -> {}, "second" -> {progTestReadsF}|>,
+    TestID -> "StageTable-GivenAStoreOfATemporaryAndOneOfAGridVariable-OnlyTheTemporaryIsAtTheBlock"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a head that no variable declares SumOf of, with a Contribution in the first and in the second block: *)
+    (* it is summed in itself and whole after its last part, so it is at the second block. The head that is *)
+    (* summed in a temporary, and that temporary, are in no stage. No equation is set in parts: none is read *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestPartInItself, progTestPartSummed, progTestPartSum}|>,
+      progTestWithPartsOfItsOwn[
+        StageTable["progTestParts",
+          {
+            "early" -> {Contribution[progTestPartInItself], Contribution[progTestPartSummed]},
+            "middle" -> {Contribution[progTestPartInItself], Contribution[progTestPartSummed]},
+            "late" -> {Contribution[progTestPartSummed]}
+          }
+        ]
+      ]
+    ],
+    <|"early" -> {}, "middle" -> {progTestPartInItself}, "late" -> {}|>,
+    TestID -> "StageTable-GivenContributionsOfAHeadThatIsSummedInItself-ItIsAtTheBlockOfItsLastContribution"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a Contribution that names a stage keeps it, and its head is at the block the node stands in all the same: *)
+    (* the part at "early" is stored in the block "late", so the head is whole there *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestPartInItself}|>,
+      StageTable["progTestParts", {"early" -> {"// a line"}, "late" -> {Contribution[progTestPartInItself, "early"]}}]
+    ],
+    <|"early" -> {}, "late" -> {progTestPartInItself}|>,
+    TestID -> "StageTable-GivenAContributionThatNamesAnotherStage-ItsHeadIsAtTheBlockOfTheNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a vector whose components are loaded in three blocks, the second component last: the vector is at *)
+    (* the block of that load. A component that no node loads is in scope from the start and holds the vector *)
+    (* nowhere: with the first component loaded in the second block and no other, the vector is there *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldV}|>,
+      <|
+        "each component is loaded, the second in the third block" ->
+          StageTable["progTestValue",
+            {
+              "first" -> {Load[progTestFieldV[{1, testCart}], "In"]},
+              "second" -> {Load[progTestFieldV[{3, testCart}], "In"]},
+              "third" -> {Load[progTestFieldV[{2, testCart}], "In"]},
+              "fourth" -> {"// a line"}
+            }
+          ],
+        "only the first component is loaded, in the second block" ->
+          StageTable["progTestValue", {"first" -> {"// a line"}, "second" -> {Load[progTestFieldV[{1, testCart}], "In"]}}]
+      |>
+    ],
+    <|
+      "each component is loaded, the second in the third block" -> <|"first" -> {}, "second" -> {}, "third" -> {progTestFieldV}, "fourth" -> {}|>,
+      "only the first component is loaded, in the second block" -> <|"first" -> {}, "second" -> {progTestFieldV}|>
+    |>,
+    TestID -> "StageTable-GivenTheComponentsOfAHeadInSeveralBlocks-TheHeadIsAtTheBlockOfTheLast"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a node outside a block counts for the next block: the load before the first block, and the store between *)
+    (* the two. What stands after the last block is in no stage, which is not the first stage: G is loaded there *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldF, progTestFieldG, progTestReadsF}|>,
+      StageTable["progTestValue",
+        {
+          Load[progTestFieldF[], "In"],
+          "first" -> {"// a line"},
+          Store[progTestReadsF[], "Temp"],
+          "second" -> {"// a line"},
+          Load[progTestFieldG[], "In"]
+        }
+      ]
+    ],
+    <|"first" -> {progTestFieldF}, "second" -> {progTestReadsF}|>,
+    TestID -> "StageTable-GivenNodesOutsideABlock-EachCountsForTheNextBlockAndOneAfterTheLastForNone"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given three values of which the second block loads G: F and V, which no node loads, are at the first *)
+    (* stage, in the order they were bound, since Generate loads each where it is first read *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldF, progTestFieldG, progTestFieldV}|>,
+      StageTable["progTestValue", {"first" -> {"// a line"}, "second" -> {Load[progTestFieldG[], "In"]}}]
+    ],
+    <|"first" -> {progTestFieldF, progTestFieldV}, "second" -> {progTestFieldG}|>,
+    TestID -> "StageTable-GivenValuesThatNoNodeLoads-TheyAreAtTheFirstStageInTheOrderBound"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the heads of one stage are in the order of the program: the value that no node loads, then each head where *)
+    (* its node stands, and the two temporaries of the first node as the node names them, G before F, which is *)
+    (* neither the order they were bound in nor that of their names *)
+    progTestWithOnlyTheVariables[
+      <|"Heads" -> {progTestFieldF, progTestFieldG, progTestFieldV, progTestReadsF, progTestReadsG, progTestReadsFAndG}|>,
+      StageTable["progTestValue",
+        {
+          "only" -> {
+            Store[{progTestReadsG, progTestReadsF}, "Temp"],
+            Load[progTestFieldG[], "In"],
+            Store[progTestReadsFAndG[], "Temp"],
+            Load[progTestFieldF[], "In"]
+          }
+        }
+      ]
+    ],
+    <|"only" -> {progTestFieldV, progTestReadsG, progTestReadsF, progTestFieldG, progTestReadsFAndG, progTestFieldF}|>,
+    TestID -> "StageTable-GivenSeveralNodesInOneBlock-ItsHeadsAreInTheOrderOfTheProgram"
+  ]
+];
+
+(* Two stages kept by name: the first loads F, and the second loads F and G *)
+progTestStagesThatLoadFAndG = <|
+  "loadsF" -> {Load[progTestFieldF[], "In"]},
+  "loadsFAndG" -> {Load[progTestFieldF[], "In"], Load[progTestFieldG[], "In"]}
+|>;
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the table follows the one list a script changes: its stages are in the order of the list, and F is at the *)
+    (* block that loads it first in that order *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldF, progTestFieldG}|>,
+      <|
+        "loadsF, then loadsFAndG" -> StageTable["progTestValue", {KeyTake[progTestStagesThatLoadFAndG, {"loadsF", "loadsFAndG"}]}],
+        "loadsFAndG, then loadsF" -> StageTable["progTestValue", {KeyTake[progTestStagesThatLoadFAndG, {"loadsFAndG", "loadsF"}]}]
+      |>
+    ],
+    <|
+      "loadsF, then loadsFAndG" -> <|"loadsF" -> {progTestFieldF}, "loadsFAndG" -> {progTestFieldG}|>,
+      "loadsFAndG, then loadsF" -> <|"loadsFAndG" -> {progTestFieldF, progTestFieldG}, "loadsF" -> {}|>
+    |>,
+    TestID -> "StageTable-GivenTheStagesTakenInTwoOrders-TheTableFollowsTheOrder"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what Generate reports for the program brings nothing into scope and stops nothing here: what is no node, *)
+    (* and a load of a variable that is declared and not bound. The temporary after them is at the block *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestD, progTestReadsF}|>,
+      StageTable["progTestKeep", {"only" -> {progTestNotANode, Load[progTestD, "In"], Store[progTestReadsF[], "Temp"]}}]
+    ],
+    <|"only" -> {progTestReadsF}|>,
+    TestID -> "StageTable-GivenWhatIsNoNodeAndAVariableThatIsNotBound-TheyBringNothingIntoScope"
+  ]
+];
+
+(* A program whose first block stores the temporary that reads F and whose second block stores the one that reads G *)
+progTestProgramThatStoresReadsFThenReadsG = {
+  "first" -> {Store[progTestReadsF[], "Temp"]},
+  "second" -> {Store[progTestReadsG[], "Temp"]}
+};
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a head Dropped names is left out of its stage, which stays in the table, and the option is read by name *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestReadsF, progTestReadsG}|>,
+      <|
+        "nothing is dropped" -> StageTable["progTestKeep", progTestProgramThatStoresReadsFThenReadsG],
+        "Dropped names the temporary that reads G" ->
+          StageTable["progTestKeep", progTestProgramThatStoresReadsFThenReadsG, Dropped -> {progTestReadsG}],
+        "the option is named by a string" ->
+          StageTable["progTestKeep", progTestProgramThatStoresReadsFThenReadsG, "Dropped" -> {progTestReadsG}]
+      |>
+    ],
+    <|
+      "nothing is dropped" -> <|"first" -> {progTestReadsF}, "second" -> {progTestReadsG}|>,
+      "Dropped names the temporary that reads G" -> <|"first" -> {progTestReadsF}, "second" -> {}|>,
+      "the option is named by a string" -> <|"first" -> {progTestReadsF}, "second" -> {}|>
+    |>,
+    TestID -> "StageTable-GivenDropped-TheHeadsItNamesAreLeftOutOfTheirStage"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a program without a block has no stage, whatever nodes it has, and so has an empty program *)
+    progTestWithOnlyTheVariables[<|"Heads" -> {progTestFieldF}|>,
+      <|
+        "nodes and no block" -> progTestMessageTextsOfTheCall[StageTable["progTestValue", {Load[progTestFieldF[], "In"], "// a line"}]],
+        "an empty program" -> progTestMessageTextsOfTheCall[StageTable["progTestValue", {}]]
+      |>
+    ],
+    <|
+      "nodes and no block" -> {"The program has no stage. A stage is name -> nodes, an element of the program."},
+      "an empty program" -> {"The program has no stage. A stage is name -> nodes, an element of the program."}
+    |>,
+    {StageTable::ENoStage, StageTable::ENoStage},
+    TestID -> "StageTable-GivenAProgramWithoutABlock-StopsAndTheMessageSaysWhatAStageIs"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given two blocks of the name "twice": the call stops, and the message names the name *)
+    {
+      Catch[StageTable["progTestKeep", {"twice" -> {"// of the first block"}, "once" -> {"// of another stage"}, "twice" -> {"// of the second block"}}], GeneratoFailure],
+      progTestMessageTextsOfTheCall[
+        StageTable["progTestKeep", {"twice" -> {"// of the first block"}, "once" -> {"// of another stage"}, "twice" -> {"// of the second block"}}]
+      ]
+    },
+    {
+      $Failed,
+      {"Two stages of the program have the name \"twice\". A stage is one block of nodes."}
+    },
+    {StageTable::EStageTwice, StageTable::EStageTwice},
+    TestID -> "StageTable-GivenTwoBlocksOfOneName-StopsAndTheMessageNamesTheName"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a head Dropped names must be at a stage. Three that are at none: a name nothing declares, a variable of *)
+    (* the grid that a block stores, and a temporary that is stored after the last block. The message names each *)
+    (* head that is at no stage, in the order Dropped names them, and not the one that is at a stage *)
+    With[
+      {
+        programThatStoresRInTheBlockAndReadsGAfterIt = {
+          "only" -> {Store[progTestReadsF[], "Temp"], Store[progTestR, "Out"]},
+          Store[progTestReadsG[], "Temp"]
+        }
+      },
+      progTestWithOnlyTheVariables[<|"Heads" -> {progTestReadsF, progTestReadsG, progTestR}|>,
+        <|
+          "a name nothing declares" ->
+            progTestMessageTextsOfTheCall[
+              StageTable["progTestKeep", programThatStoresRInTheBlockAndReadsGAfterIt, Dropped -> {progTestNothingDeclaresThis}]
+            ],
+          "a temporary of the block, a grid variable it stores and a temporary after the last block" ->
+            progTestMessageTextsOfTheCall[
+              StageTable["progTestKeep", programThatStoresRInTheBlockAndReadsGAfterIt, Dropped -> {progTestReadsF, progTestR, progTestReadsG}]
+            ]
+        |>
+      ]
+    ],
+    <|
+      "a name nothing declares" ->
+        {"Dropped names progTestNothingDeclaresThis, which the program brings into scope at no stage."},
+      "a temporary of the block, a grid variable it stores and a temporary after the last block" ->
+        {"Dropped names progTestR, progTestReadsG, which the program brings into scope at no stage."}
+    |>,
+    {StageTable::EDropped, StageTable::EDropped},
+    TestID -> "StageTable-GivenADroppedHeadThatIsAtNoStage-StopsAndTheMessageNamesTheHead"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a program that is an association and no list stops the call, and the message says what a call takes and *)
+    (* what it was given: left inert, the script would hand SetEQN what is no stage table *)
+    {
+      Catch[StageTable["progTestKeep", <|"only" -> {"// a line"}|>], GeneratoFailure],
+      progTestMessageTextsOfTheCall[StageTable["progTestKeep", <|"only" -> {"// a line"}|>]]
+    },
+    {
+      $Failed,
+      {
+        "StageTable takes the name of a backend and the program, a list: StageTable[backend, program]. After the program it takes one option, Dropped, a list of the heads of variables: Dropped -> {ddgamt, ddbeta}. It was given the arguments {\"progTestKeep\", <|\"only\" -> {\"// a line\"}|>}."
+      }
+    },
+    {StageTable::EArguments, StageTable::EArguments},
+    TestID -> "StageTable-GivenAProgramThatIsNoList-StopsAndTheMessageSaysWhatACallTakes"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a call of another shape stops like one whose program is no list: an option StageTable does not have, and *)
+    (* a Dropped that is one head and no list of heads *)
+    <|
+      "an option StageTable does not have" ->
+        Catch[StageTable["progTestKeep", {"only" -> {"// a line"}}, progTestNoSuchOption -> True], GeneratoFailure],
+      "a Dropped that is one head" ->
+        Catch[StageTable["progTestKeep", {"only" -> {Store[progTestReadsF[], "Temp"]}}, Dropped -> progTestReadsF], GeneratoFailure]
+    |>,
+    <|
+      "an option StageTable does not have" -> $Failed,
+      "a Dropped that is one head" -> $Failed
+    |>,
+    {StageTable::EArguments, StageTable::EArguments},
+    TestID -> "StageTable-GivenACallOfAnotherShape-Stops"
+  ]
+];
+
+(* ========================================= *)
+(* Test: Contribution[All] is the Contribution nodes of the parts at its stage that the block does not store by name *)
+(* ========================================= *)
+
+(* The nodes Generate binds: those ExpandProgram takes a program apart into, with each Contribution[All] of a stage as the nodes it stands for *)
+progTestExpandParts[backend_String, program_List] :=
+  Generato`Program`Private`ExpandParts[progTestExpandProgram[backend, program]];
+
+(* The problems of those nodes, each with its position among them *)
+progTestProblemsWithPartsExpanded[backend_String, program_List] :=
+  With[{table = ResolveBackend[backend]},
+    Join @@ MapIndexed[Generato`Program`Private`NodeProblems[table, #1, First[#2]]&, progTestExpandParts[backend, program]["Nodes"]]
+  ];
+
+(* The equation of the vector that is summed, with a part at the first and at the last of the three stages *)
+progTestSetTwoPartsOfSummedVector[] :=
+  SetEQN[{Stages -> progTestPartStages}, progTestPartSummedVector[i_], 2 progTestPartEarlyVector[i] + 5 progTestPartLateVector[i]];
+
+(* The equation of the scalar that is summed in itself, with a part at each of the three stages *)
+progTestSetThreePartsOfInItself[] :=
+  SetEQN[{Stages -> progTestPartStages}, progTestPartInItself[], 2 progTestPartEarly[] + 3 progTestPartMiddle[] + 5 progTestPartLate[]];
+
+(* A block per stage of the three, each with Contribution[All] and no named part *)
+progTestProgramOfThreeBlocksOfContributionAll = {
+  "// before the stages",
+  "early" -> {"// of early", Contribution[All]},
+  "middle" -> {Contribution[All]},
+  "late" -> {Contribution[All], "// after the parts of late"}
+};
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given the vector set in parts before the scalar: each Contribution[All] becomes one node per equation that *)
+    (* has a part at the stage of its block, a node of the head and of that stage, in the order the equations *)
+    (* were set, which is not the order of their names. The vector has no part at "middle", and the nodes each *)
+    (* Contribution[All] becomes are in its block *)
+    progTestWithPartsOfItsOwn[
+      progTestSetTwoPartsOfSummedVector[];
+      progTestSetThreePartsOfInItself[];
+      progTestExpandParts["progTestParts", progTestProgramOfThreeBlocksOfContributionAll]
+    ],
+    <|
+      "Nodes" -> {
+        "// before the stages",
+        "// of early",
+        Contribution[progTestPartSummedVector, "early", SuffixName -> ""],
+        Contribution[progTestPartInItself, "early", SuffixName -> ""],
+        Contribution[progTestPartInItself, "middle", SuffixName -> ""],
+        Contribution[progTestPartSummedVector, "late", SuffixName -> ""],
+        Contribution[progTestPartInItself, "late", SuffixName -> ""],
+        "// after the parts of late"
+      },
+      "StageOf" -> {None, "early", "early", "early", "middle", "late", "late", "late"},
+      "Stages" -> {"early", "middle", "late"}
+    |>,
+    TestID -> "Stage-All-GivenTwoEquationsSetInParts-ItIsANodePerEquationWithAPartAtTheStageInTheOrderSet"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the statements of the same program: at each stage the equations in the order they were set, the vector *)
+    (* before the scalar, and the components of the vector in the order of the variable *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetTwoPartsOfSummedVector[];
+      progTestSetThreePartsOfInItself[];
+      progTestGenerate["progTestParts", progTestProgramOfThreeBlocksOfContributionAll]
+    ],
+    {
+      "// before the stages",
+      "// of early",
+      "store Begin progTestPartSumVector1", "store Begin progTestPartSumVector2", "store Begin progTestPartSumVector3",
+      "store Begin progTestPartInItself",
+      "store AddTo progTestPartInItself",
+      "store Out progTestPartSummedVector1", "store Out progTestPartSummedVector2", "store Out progTestPartSummedVector3",
+      "store AddTo progTestPartInItself",
+      "// after the parts of late"
+    },
+    TestID -> "Stage-All-GivenAVectorSetInPartsBeforeAScalar-TheStatementsAreByEquationThenByComponent"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation is stored with the suffix name it was set with. Given the scalar set in parts under "alt": the *)
+    (* nodes name "alt". Given it set under no suffix name too, and a block that stores that one by name: the *)
+    (* part under "alt" is left, since a node without the suffix name stores no part of it *)
+    ResetContext[];
+    <|
+      "the equation is set under \"alt\"" ->
+        progTestWithPartsOfItsOwn[
+          SetEQN[{Stages -> progTestPartStages, SuffixName -> "alt"}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
+          {
+            progTestExpandParts["progTestParts", {"early" -> {Contribution[All]}, "late" -> {Contribution[All]}}]["Nodes"],
+            progTestGenerate["progTestParts", {"early" -> {Contribution[All]}, "late" -> {Contribution[All]}}]
+          }
+        ],
+      "it is set under \"alt\" and under no suffix name, and the block names the second" ->
+        progTestWithPartsOfItsOwn[
+          SetEQN[{Stages -> progTestPartStages, SuffixName -> "alt"}, progTestPartSummed[], 2 progTestPartEarly[]];
+          SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 3 progTestPartEarly[]];
+          progTestExpandParts["progTestParts", {"early" -> {Contribution[progTestPartSummed], Contribution[All]}}]["Nodes"]
+        ]
+    |>,
+    <|
+      "the equation is set under \"alt\"" ->
+        {
+          {Contribution[progTestPartSummed, "early", SuffixName -> "alt"], Contribution[progTestPartSummed, "late", SuffixName -> "alt"]},
+          {"store Begin progTestPartSum", "store Out progTestPartSummed"}
+        },
+      "it is set under \"alt\" and under no suffix name, and the block names the second" ->
+        {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "early", SuffixName -> "alt"]}
+    |>,
+    TestID -> "Stage-All-GivenAnEquationSetInPartsUnderASuffixName-ItsNodesNameTheSuffix"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a block that names the second component of the vector: Contribution[All] is a node of the first and *)
+    (* one of the third, in the order of the variable, where it stands. What the block names counts wherever it *)
+    (* stands in the block, also after Contribution[All]. The block "late" names nothing, so its node is of the head *)
+    progTestWithPartsOfItsOwn[
+      progTestSetTwoPartsOfSummedVector[];
+      <|
+        "the named component stands before Contribution[All]" ->
+          progTestExpandParts["progTestParts",
+            {
+              "early" -> {Contribution[progTestPartSummedVector[{2, testCart}]], "// between", Contribution[All]},
+              "late" -> {Contribution[All]}
+            }
+          ]["Nodes"],
+        "the named component stands after Contribution[All]" ->
+          progTestExpandParts["progTestParts",
+            {
+              "early" -> {Contribution[All], "// between", Contribution[progTestPartSummedVector[{2, testCart}]]},
+              "late" -> {Contribution[All]}
+            }
+          ]["Nodes"]
+      |>
+    ],
+    <|
+      "the named component stands before Contribution[All]" ->
+        {
+          Contribution[progTestPartSummedVector[{2, testCart}], "early"],
+          "// between",
+          Contribution[progTestPartSummedVector[{1, testCart}], "early", SuffixName -> ""],
+          Contribution[progTestPartSummedVector[{3, testCart}], "early", SuffixName -> ""],
+          Contribution[progTestPartSummedVector, "late", SuffixName -> ""]
+        },
+      "the named component stands after Contribution[All]" ->
+        {
+          Contribution[progTestPartSummedVector[{1, testCart}], "early", SuffixName -> ""],
+          Contribution[progTestPartSummedVector[{3, testCart}], "early", SuffixName -> ""],
+          "// between",
+          Contribution[progTestPartSummedVector[{2, testCart}], "early"],
+          Contribution[progTestPartSummedVector, "late", SuffixName -> ""]
+        }
+    |>,
+    TestID -> "Stage-All-GivenABlockThatNamesOneComponent-TheOtherComponentsAreLeftToIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the statements of a block that names the second component: that component where its node stands, then *)
+    (* the two that are left, and each component is stored once at each stage *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetTwoPartsOfSummedVector[];
+      progTestGenerate["progTestParts",
+        {
+          "early" -> {Contribution[progTestPartSummedVector[{2, testCart}]], "// between", Contribution[All]},
+          "late" -> {Contribution[All]}
+        }
+      ]
+    ],
+    {
+      "store Begin progTestPartSumVector2",
+      "// between",
+      "store Begin progTestPartSumVector1", "store Begin progTestPartSumVector3",
+      "store Out progTestPartSummedVector1", "store Out progTestPartSummedVector2", "store Out progTestPartSummedVector3"
+    },
+    TestID -> "Stage-All-GivenABlockThatNamesOneComponent-EachComponentIsStoredOnceAtTheStage"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a stage where no part is left gets no node and no message: a block that names the head, one that names *)
+    (* the one component of the scalar, and a block of a name no equation has a part at. The block "middle" *)
+    (* names nothing, so its Contribution[All] is the one node of the three that is there *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      With[
+        {
+          programWithNothingLeftAtThreeOfItsFourStages = {
+            "early" -> {Contribution[progTestPartSummed], Contribution[All]},
+            "aStageNoEquationHasAPartAt" -> {Contribution[All]},
+            "middle" -> {Contribution[All]},
+            "late" -> {Contribution[progTestPartSummed[]], Contribution[All]}
+          }
+        },
+        {
+          progTestExpandParts["progTestParts", programWithNothingLeftAtThreeOfItsFourStages]["Nodes"],
+          progTestGenerate["progTestParts", programWithNothingLeftAtThreeOfItsFourStages];
+          progTestAssignments[]
+        }
+      ]
+    ],
+    {
+      {
+        Contribution[progTestPartSummed, "early"],
+        Contribution[progTestPartSummed, "middle", SuffixName -> ""],
+        Contribution[progTestPartSummed[], "late"]
+      },
+      progTestAssignmentsOfTheThreePartsOfSummed
+    },
+    TestID -> "Stage-All-GivenAStageWhereNoPartIsLeft-ItIsNoNodeAndNothingIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what a block stores by name is the parts at its own stage: given the one block "late" with a Contribution *)
+    (* that names the stage "early", the part at "late" is left to Contribution[All], and the two are the equation *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartSummed[], 2 progTestPartEarly[] + 5 progTestPartLate[]];
+      With[{programOfOneBlockThatNamesThePartOfAnotherStage = {"late" -> {Contribution[progTestPartSummed, "early"], Contribution[All]}}},
+        {
+          progTestExpandParts["progTestParts", programOfOneBlockThatNamesThePartOfAnotherStage]["Nodes"],
+          progTestGenerate["progTestParts", programOfOneBlockThatNamesThePartOfAnotherStage]
+        }
+      ]
+    ],
+    {
+      {Contribution[progTestPartSummed, "early"], Contribution[progTestPartSummed, "late", SuffixName -> ""]},
+      {"store Begin progTestPartSum", "store Out progTestPartSummed"}
+    },
+    TestID -> "Stage-All-GivenAContributionOfTheBlockThatNamesAnotherStage-ThePartAtTheStageOfTheBlockIsLeft"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the position of a problem counts the nodes Contribution[All] becomes: the vector and the scalar each have *)
+    (* a part at "early", which are two nodes, so the node after the block is the third *)
+    progTestWithPartsOfItsOwn[
+      progTestSetTwoPartsOfSummedVector[];
+      progTestSetThreePartsOfInItself[];
+      progTestProblemsWithPartsExpanded["progTestParts", {"early" -> {Contribution[All]}, progTestNotANode}]
+    ],
+    {{"ENode", 3, "progTestNotANode"}},
+    TestID -> "Stage-All-GivenANodeAfterIt-ItsPositionCountsTheNodesItBecomes"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an equation of a variable that is not bound has no component to leave out, so its node is of the head, *)
+    (* and the check reports it as it reports a node the script wrote *)
+    progTestWithPartsOfItsOwn[
+      SetEQN[{Stages -> progTestPartStages}, progTestPartNotBound[], 2 progTestPartEarly[]];
+      progTestProblemsWithPartsExpanded["progTestParts", {"early" -> {Contribution[All]}}]
+    ],
+    {{"EUnbound", 1, progTestPartNotBound}},
+    TestID -> "Stage-All-GivenAnEquationOfAVariableThatIsNotBound-ItsNodeIsOfTheHeadAndIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given two Contribution[All] in the block "early": each becomes the part at "early", so the part is stored *)
+    (* twice, and that is a problem of the parts. Nothing is generated *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      {
+        progTestMessageTexts["progTestParts",
+          {"early" -> {Contribution[All], Contribution[All]}, "middle" -> {Contribution[All]}, "late" -> {Contribution[All]}}
+        ],
+        FileExistsQ[progTestFile]
+      }
+    ],
+    {
+      {
+        "The parts of progTestPartSummed[] are at the stages \"early\", \"middle\", \"late\", and the program stores \"early\", \"early\", \"middle\", \"late\".",
+        "1 problem in the program, nothing was generated."
+      },
+      False
+    },
+    {Generate::EParts, Generate::EProblems},
+    TestID -> "Stage-All-GivenTwoInOneBlock-ThePartIsStoredTwiceAndTheMessageHasItsStageTwice"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* only Contribution[All], and only in a block, stands for nodes: outside a block, and in a block with an *)
+    (* option, it stays as it is and is no node, though the equation has a part at "early" *)
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      progTestProblemsWithPartsExpanded["progTestParts",
+        {Contribution[All], "early" -> {Contribution[All, SuffixName -> "alt"]}}
+      ]
+    ],
+    {
+      {"ENode", 1, "Contribution[All]"},
+      {"ENode", 2, "Contribution[All, SuffixName -> \"alt\"]"}
+    },
+    TestID -> "Stage-All-Check-GivenItOutsideABlockOrWithAnOption-IsNoNode"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the message of what is no node says what a stage is and what the two Contribution nodes of a stage store *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      StringEndsQ[
+        First[progTestMessageTexts["progTestParts", {Contribution[All]}]],
+        "A stage is name -> nodes, and an association of stages is its rules. In a stage, Contribution[head] stores the part at that stage, and Contribution[All] the parts no other node of the stage stores."
+      ]
+    ],
+    True,
+    {Generate::ENode, Generate::EProblems},
+    TestID -> "Stage-All-Check-TheMessageOfWhatIsNoNodeSaysWhatItStoresInAStage"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* StageTable leaves Contribution[All] as it is: it reads no equation, and the node names no head. So a head *)
+    (* that is summed in itself is in no stage where Contribution[All] stores its parts, though its equation is *)
+    (* set in parts, and is at the block of its last part where the blocks store them by name *)
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfInItself[];
+      progTestWithOnlyTheVariables[<|"Heads" -> {progTestPartInItself, progTestReadsF}|>,
+        <|
+          "Contribution[All] stores the parts" ->
+            StageTable["progTestParts",
+              {
+                "early" -> {Store[progTestReadsF[], "Temp"], Contribution[All]},
+                "middle" -> {Contribution[All]},
+                "late" -> {Contribution[All]}
+              }
+            ],
+          "the blocks store the parts by name" ->
+            StageTable["progTestParts",
+              {
+                "early" -> {Store[progTestReadsF[], "Temp"], Contribution[progTestPartInItself]},
+                "middle" -> {Contribution[progTestPartInItself]},
+                "late" -> {Contribution[progTestPartInItself]}
+              }
+            ]
+        |>
+      ]
+    ],
+    <|
+      "Contribution[All] stores the parts" -> <|"early" -> {progTestReadsF}, "middle" -> {}, "late" -> {}|>,
+      "the blocks store the parts by name" -> <|"early" -> {progTestReadsF}, "middle" -> {}, "late" -> {progTestPartInItself}|>
+    |>,
+    TestID -> "Stage-All-GivenStageTableOnBlocksOfContributionAll-AHeadSummedInItselfIsInNoStage"
+  ]
+];
+
+(* ========================================= *)
+(* Test: what a node stores or loads is read after that node *)
+(* ========================================= *)
+
+(*
+  What the reads are of, and the temporaries whose equations read them. The tests before these reset the
+  configuration, and a component has the point index of where it is bound
+  - a temporary scalar that a node stores, and a temporary that reads it
+  - a temporary vector that a node stores, a temporary that reads its second and third component and one that
+    reads its first
+  - a temporary that reads the first derivative in the first direction and the dissipation of progTestScalarField,
+    which a Field node loads
+  - a temporary that reads progTestPartSum, the temporary progTestPartSummed is summed in, and one that reads
+    progTestPartInItself, which is summed in itself
+  progTestReadsF, bound above, reads the value of the field progTestFieldF at the point
+*)
+SetGridPointIndex["[[ijk]]"];
+
+progTestStoredVarlist = TempTensors[{progTestStoredTemp[]}, {progTestStoredVector[i]}];
+
+progTestReadsStoredVarlist =
+  TempTensors[
+    {progTestReadsStoredTemp[]},
+    {progTestReadsStoredVector2And3[]},
+    {progTestReadsStoredVector1[]},
+    {progTestReadsStencils[]},
+    {progTestReadsSum[]},
+    {progTestReadsInItself[]}
+  ];
+
+SetEQN[progTestStoredTemp[], 2 progTestS[]];
+
+SetEQN[progTestStoredVector[i_], progTestU[i]];
+
+SetEQN[progTestReadsStoredTemp[], 3 progTestStoredTemp[]];
+
+SetEQN[progTestReadsStoredVector2And3[], progTestStoredVector[{2, testCart}] + progTestStoredVector[{3, testCart}]];
+
+SetEQN[progTestReadsStoredVector1[], 5 progTestStoredVector[{1, testCart}]];
+
+SetEQN[progTestReadsStencils[], progTestDScalarField[{1, -testCart}] + progTestDissScalarField[]];
+
+SetEQN[progTestReadsSum[], 7 progTestPartSum[]];
+
+SetEQN[progTestReadsInItself[], 7 progTestPartInItself[]];
+
+(* The second sentence of Generate::ERead, which every message of a read that is too early ends with *)
+progTestRuleOfTheReads = "What a node of the program stores or loads is read after the node, and a sum after its last part.";
+
+progTestOneProblemAndNothingGenerated = "1 problem in the program, nothing was generated.";
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Store of a temporary and a Store that reads it: with the read before the store the run stops, the *)
+    (* message names the node that reads, the temporary and the node that stores it, and nothing is written. With *)
+    (* the read after the store the file is written *)
+    ResetContext[];
+    <|
+      "the read stands before the store" ->
+        progTestMessageTexts["progTestKeep", {Store[progTestReadsStoredTemp[], "Temp"], Store[progTestStoredTemp[], "Temp"]}],
+      "a file is left by the run that stopped" -> FileExistsQ[progTestFile],
+      "the read stands after the store" ->
+        progTestGenerate["progTestKeep", {Store[progTestStoredTemp[], "Temp"], Store[progTestReadsStoredTemp[], "Temp"]}]
+    |>,
+    <|
+      "the read stands before the store" ->
+        {
+          "Node 1 reads progTestStoredTemp, and node 2 stores it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "a file is left by the run that stopped" -> False,
+      "the read stands after the store" -> {"store Temp progTestStoredTemp", "store Temp progTestReadsStoredTemp"}
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenAStoreThatReadsATemporary-ItStopsBeforeTheNodeThatStoresTheTemporaryAndGeneratesAfterIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Store that reads a derivative and the dissipation of a field: before the Field node that loads *)
+    (* them each is a problem, of the node that loads it. The Field node is the stencils, node 2, the three *)
+    (* derivatives, nodes 3 to 5, and the dissipation, node 6, and the equation reads the first derivative. After *)
+    (* the Field node the file is written *)
+    ResetContext[];
+    <|
+      "the read stands before the Field node" ->
+        progTestMessageTexts["progTestField", {Store[progTestReadsStencils[], "Temp"], Field[progTestScalarField[]]}],
+      "the read stands after the Field node" ->
+        progTestGenerate["progTestField", {Field[progTestScalarField[]], Store[progTestReadsStencils[], "Temp"]}]
+    |>,
+    <|
+      "the read stands before the Field node" ->
+        {
+          "Node 1 reads progTestDScalarField, and node 3 loads it after that. " <> progTestRuleOfTheReads,
+          "Node 1 reads progTestDissScalarField, and node 6 loads it after that. " <> progTestRuleOfTheReads,
+          "2 problems in the program, nothing was generated."
+        },
+      "the read stands after the Field node" ->
+        {
+          "stencils StencilsFirst progTestScalarField",
+          "derivative FromStencils progTestDScalarField1",
+          "derivative FromStencils progTestDScalarField2",
+          "derivative FromStencils progTestDScalarField3",
+          "dissipation Dissipation progTestDissScalarField",
+          "store Temp progTestReadsStencils"
+        }
+    |>,
+    {Generate::ERead, Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenAStoreThatReadsADerivativeAndADissipation-ItStopsBeforeTheFieldNodeThatLoadsThemAndGeneratesAfterIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given an equation with parts at three stages that is summed in progTestPartSum, and a Store that reads the *)
+    (* sum: the sum is whole after the last part that is added to it, the one at "middle", since the part at *)
+    (* "late" is written to the variable. Between the two parts of the sum the run stops and names the second, and *)
+    (* after them the file is written *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfSummed[];
+      <|
+        "the read stands between the two parts of the sum" ->
+          progTestMessageTexts["progTestParts",
+            {
+              Contribution[progTestPartSummed, "early"],
+              Store[progTestReadsSum[], "Temp"],
+              Contribution[progTestPartSummed, "middle"],
+              Contribution[progTestPartSummed, "late"]
+            }
+          ],
+        "the read stands after the last part of the sum" ->
+          progTestGenerate["progTestParts",
+            {
+              Contribution[progTestPartSummed, "early"],
+              Contribution[progTestPartSummed, "middle"],
+              Store[progTestReadsSum[], "Temp"],
+              Contribution[progTestPartSummed, "late"]
+            }
+          ]
+      |>
+    ],
+    <|
+      "the read stands between the two parts of the sum" ->
+        {
+          "Node 2 reads progTestPartSum, and node 3 stores it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "the read stands after the last part of the sum" ->
+        {"store Begin progTestPartSum", "store AddTo progTestPartSum", "store Temp progTestReadsSum", "store Out progTestPartSummed"}
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenAStoreThatReadsASumBetweenItsParts-ItStopsAndNamesTheLastPartOfTheSumAndGeneratesAfterIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given an equation with parts at three stages that is summed in its own variable, and a Store that reads *)
+    (* that variable: it is whole after its last part, at "late". Before that part the run stops, though the *)
+    (* variable is declared by its first part, and after it the file is written *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfInItself[];
+      <|
+        "the read stands before the last part" ->
+          progTestMessageTexts["progTestParts",
+            {
+              Contribution[progTestPartInItself, "early"],
+              Contribution[progTestPartInItself, "middle"],
+              Store[progTestReadsInItself[], "Temp"],
+              Contribution[progTestPartInItself, "late"]
+            }
+          ],
+        "the read stands after the last part" ->
+          progTestGenerate["progTestParts",
+            {
+              Contribution[progTestPartInItself, "early"],
+              Contribution[progTestPartInItself, "middle"],
+              Contribution[progTestPartInItself, "late"],
+              Store[progTestReadsInItself[], "Temp"]
+            }
+          ]
+      |>
+    ],
+    <|
+      "the read stands before the last part" ->
+        {
+          "Node 3 reads progTestPartInItself, and node 4 stores it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "the read stands after the last part" ->
+        {"store Begin progTestPartInItself", "store AddTo progTestPartInItself", "store AddTo progTestPartInItself", "store Temp progTestReadsInItself"}
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenAStoreThatReadsAVariableSummedInItself-ItStopsBeforeItsLastPartAndGeneratesAfterIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given a Load of the value of a field that the table marks with LoadsValue, and a Store that reads the *)
+    (* value: before the Load the run stops, since Generate would place a load of its own before the Store and *)
+    (* the script's would then load the value a second time. After the Load the file is written *)
+    ResetContext[];
+    <|
+      "the read stands before the load" ->
+        progTestMessageTexts["progTestValue", {Store[progTestReadsF[], "Temp"], Load[progTestFieldF[], "In"]}],
+      "the read stands after the load" ->
+        progTestGenerate["progTestValue", {Load[progTestFieldF[], "In"], Store[progTestReadsF[], "Temp"]}]
+    |>,
+    <|
+      "the read stands before the load" ->
+        {
+          "Node 1 reads progTestFieldF, and node 2 loads it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "the read stands after the load" -> {"value In progTestFieldF", "store Temp progTestReadsF"}
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenAStoreThatReadsAValueANodeLoads-ItStopsBeforeTheLoadAndGeneratesAfterIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* which load brings a value into scope is the table's to say: under a backend whose "In" on a grid value is *)
+    (* not marked with LoadsValue, the same Load after the Store is no load of the value, so nothing is reported. *)
+    (* The value is then one that no node loads, and Generate places its load before the Store *)
+    ResetContext[];
+    progTestGenerate["progTestValueNoMark", {Store[progTestReadsF[], "Temp"], Load[progTestFieldF[], "In"]}],
+    {"unmarked In progTestFieldF", "store Temp progTestReadsF", "unmarked In progTestFieldF"},
+    TestID -> "Read-GivenALoadOfAValueTheTableDoesNotMark-ItIsNoLoadOfTheValueAndNothingIsReported"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* what no node of the program stores or loads is held to nothing: a value that no node loads, which Generate *)
+    (* loads before the Store that reads it, and a temporary that no node stores, which may come from around the *)
+    (* body. Each program is the one Store that reads it, and each is written *)
+    ResetContext[];
+    <|
+      "a value that no node loads" -> progTestGenerate["progTestValue", {Store[progTestReadsF[], "Temp"]}],
+      "a temporary that no node stores" -> progTestGenerate["progTestKeep", {Store[progTestReadsStoredTemp[], "Temp"]}]
+    |>,
+    <|
+      "a value that no node loads" -> {"value In progTestFieldF", "store Temp progTestReadsF"},
+      "a temporary that no node stores" -> {"store Temp progTestReadsStoredTemp"}
+    |>,
+    TestID -> "Read-GivenAReadOfWhatNoNodeStoresOrLoads-TheFileIsWritten"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a variable is one problem however many of its components are read too early, of the first node that reads *)
+    (* one: node 2 reads the second and the third component of the vector and node 3 the first, before node 4 *)
+    (* stores the vector. Node 1 is three statements, so the message counts nodes and not statements *)
+    ResetContext[];
+    progTestMessageTexts["progTestKeep",
+      {
+        Store[progTestV, "Temp"],
+        Store[progTestReadsStoredVector2And3[], "Temp"],
+        Store[progTestReadsStoredVector1[], "Temp"],
+        Store[progTestStoredVector, "Temp"]
+      }
+    ],
+    {
+      "Node 2 reads progTestStoredVector, and node 4 stores it after that. " <> progTestRuleOfTheReads,
+      progTestOneProblemAndNothingGenerated
+    },
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenTwoNodesThatReadComponentsOfOneVariableTooEarly-OneProblemOfTheFirstNodeThatReads"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a read is held to the statement that stores what it reads, not to its node: one node of the two *)
+    (* temporaries stores them in the order it names them. With the one that reads first, the node is named as *)
+    (* the one that reads and as the one that stores, and with it second the file is written *)
+    ResetContext[];
+    <|
+      "the node names the temporary that reads first" ->
+        progTestMessageTexts["progTestKeep", {Store[{progTestReadsStoredTemp, progTestStoredTemp}, "Temp"]}],
+      "the node names the temporary that reads second" ->
+        progTestGenerate["progTestKeep", {Store[{progTestStoredTemp, progTestReadsStoredTemp}, "Temp"]}]
+    |>,
+    <|
+      "the node names the temporary that reads first" ->
+        {
+          "Node 1 reads progTestStoredTemp, and node 1 stores it after that. " <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        },
+      "the node names the temporary that reads second" -> {"store Temp progTestStoredTemp", "store Temp progTestReadsStoredTemp"}
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenOneNodeOfTheTemporaryThatReadsAndTheOneItReads-TheOrderOfItsStatementsDecides"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* the message names the stage of a node that stands in one, between two commas, and none for a node that *)
+    (* stands in no stage: here the node that stores, and then the node that reads *)
+    ResetContext[];
+    <|
+      "only the node that stores stands in a stage" ->
+        First[progTestMessageTexts["progTestKeep",
+          {Store[progTestReadsStoredTemp[], "Temp"], "stageThatStores" -> {Store[progTestStoredTemp[], "Temp"]}}
+        ]],
+      "only the node that reads stands in a stage" ->
+        First[progTestMessageTexts["progTestKeep",
+          {"stageThatReads" -> {Store[progTestReadsStoredTemp[], "Temp"]}, Store[progTestStoredTemp[], "Temp"]}
+        ]]
+    |>,
+    <|
+      "only the node that stores stands in a stage" ->
+        "Node 1 reads progTestStoredTemp, and node 2, in the stage \"stageThatStores\", stores it after that. " <> progTestRuleOfTheReads,
+      "only the node that reads stands in a stage" ->
+        "Node 1, in the stage \"stageThatReads\", reads progTestStoredTemp, and node 2 stores it after that. " <> progTestRuleOfTheReads
+    |>,
+    {Generate::ERead, Generate::EProblems, Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenANodeInAStage-TheMessageNamesTheStageAndNoneForANodeOutsideOne"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a stage that is moved is what the check is for: the stages of one association in two orders. With the *)
+    (* stage that stores first the file is written, and with the stage that reads first the run stops, and the *)
+    (* message names both stages *)
+    ResetContext[];
+    With[
+      {
+        stagesOfAStoreAndItsRead = <|
+          "stageThatStores" -> {Store[progTestStoredTemp[], "Temp"]},
+          "stageThatReads" -> {Store[progTestReadsStoredTemp[], "Temp"]}
+        |>
+      },
+      <|
+        "the stage that stores is the first" ->
+          progTestGenerate["progTestKeep", {KeyTake[stagesOfAStoreAndItsRead, {"stageThatStores", "stageThatReads"}]}],
+        "the stage that reads is the first" ->
+          progTestMessageTexts["progTestKeep", {KeyTake[stagesOfAStoreAndItsRead, {"stageThatReads", "stageThatStores"}]}]
+      |>
+    ],
+    <|
+      "the stage that stores is the first" -> {"store Temp progTestStoredTemp", "store Temp progTestReadsStoredTemp"},
+      "the stage that reads is the first" ->
+        {
+          "Node 1, in the stage \"stageThatReads\", reads progTestStoredTemp, and node 2, in the stage \"stageThatStores\", stores it after that. "
+          <> progTestRuleOfTheReads,
+          progTestOneProblemAndNothingGenerated
+        }
+    |>,
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenTheStagesOfAStoreAndItsReadInTwoOrders-OneGeneratesAndTheOtherStopsAndNamesBothStages"
+  ]
+];
+
+(*
+  The program of early.wl, which the request of the stop was written with: testBlocks.wl with the Store of invW
+  moved before the Field node that is handed the load of W. Its variables, with the names early.wl has after
+  progTestEarly: the two outputs, the three fields, whose values at the point are locals, their derivatives and
+  dissipations, the temporary dtTheta is summed in, and the temporaries invW and lapW. An equation reads one
+  derivative where early.wl contracts them, which is the same read
+*)
+progTestEarlyOutVarlist = GridTensors[{progTestEarlyDtW[]}, {progTestEarlyDtTheta[]}];
+
+progTestEarlyFieldVarlist = GridValues[{progTestEarlyW[]}, {progTestEarlyTheta[]}, {progTestEarlyAlpha[]}];
+
+progTestEarlyFromStencilsVarlist =
+  TempTensors[
+    {progTestEarlyDW[-k], DerivativeOf -> progTestEarlyW},
+    {progTestEarlyDDW[-k, -l], DerivativeOf -> progTestEarlyW},
+    {progTestEarlyDTheta[-k], DerivativeOf -> progTestEarlyTheta},
+    {progTestEarlyDissW[], DissipationOf -> progTestEarlyW},
+    {progTestEarlyDissTheta[], DissipationOf -> progTestEarlyTheta}
+  ];
+
+progTestEarlySumVarlist = TempTensors[{progTestEarlySumTheta[], SumOf -> progTestEarlyDtTheta}];
+
+progTestEarlyTempVarlist = TempTensors[{progTestEarlyInvW[]}, {progTestEarlyLapW[]}];
+
+SetEQN[progTestEarlyInvW[], progTestEarlyW[] ^ -1];
+
+SetEQN[progTestEarlyLapW[], progTestEarlyDDW[{1, -testCart}, {1, -testCart}]];
+
+SetEQN[progTestEarlyDtW[], progTestEarlyDissW[] + progTestEarlyDW[{1, -testCart}] - progTestEarlyAlpha[] progTestEarlyW[] progTestEarlyTheta[]];
+
+(* The stage table early.wl writes by hand, without the metric, which these equations do not read *)
+progTestEarlyStages = <|
+  "Theta" -> {progTestEarlyW, progTestEarlyAlpha, progTestEarlyTheta, progTestEarlyDTheta, progTestEarlyDissTheta},
+  "invW" -> {progTestEarlyInvW},
+  "W" -> {progTestEarlyDW, progTestEarlyDissW, progTestEarlyLapW}
+|>;
+
+progTestSetThreePartsOfEarlyDtTheta[] :=
+  SetEQN[{Stages -> progTestEarlyStages}, progTestEarlyDtTheta[],
+    progTestEarlyDissTheta[] + progTestEarlyAlpha[] progTestEarlyDTheta[{1, -testCart}] - progTestEarlyAlpha[] progTestEarlyTheta[] ^ 2
+    + progTestEarlyAlpha[] progTestEarlyInvW[] progTestEarlyTheta[]
+    + progTestEarlyAlpha[] progTestEarlyW[] progTestEarlyLapW[]
+  ];
+
+(* The program of early.wl, node for node. The Store of invW is node 4, and the Field node of Theta is the stencils, node 5, and then the two loads it is handed: W is node 6 *)
+progTestProgramOfEarly = {
+  Load[progTestEarlyOutVarlist, "Out"],
+  Load[progTestEarlyFieldVarlist, "Pointer"],
+  "",
+  Store[progTestEarlyInvW[], "Temp"],
+  Field[progTestEarlyTheta[], {Load[progTestEarlyW[], "InAgain"], Load[progTestEarlyAlpha[], "In"]}],
+  Contribution[progTestEarlyDtTheta, "Theta"],
+  "",
+  Contribution[progTestEarlyDtTheta, "invW"],
+  "",
+  Field[progTestEarlyW[], {Load[progTestEarlyW[], "Again"]}],
+  Store[progTestEarlyLapW[], "Temp"],
+  Store[progTestEarlyDtW[], "Out"],
+  Contribution[progTestEarlyDtTheta, "W"]
+};
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* given the program of early.wl under the backend it is written for: the Store of invW reads W before the *)
+    (* load "InAgain" of the script, where Generate wrote two declarations of W before this stop. The run stops, *)
+    (* the message names the two nodes and no stage, since the program has none, and nothing is written *)
+    ResetContext[];
+    progTestWithPartsOfItsOwn[
+      progTestSetThreePartsOfEarlyDtTheta[];
+      {
+        progTestMessageTexts["CarpetXGPUBlocks", progTestProgramOfEarly, KeptAcrossBarriers -> <|progTestEarlyW -> {progTestEarlyAlpha, progTestEarlyTheta}|>],
+        FileExistsQ[progTestFile]
+      }
+    ],
+    {
+      {
+        "Node 4 reads progTestEarlyW, and node 6 loads it after that. " <> progTestRuleOfTheReads,
+        progTestOneProblemAndNothingGenerated
+      },
+      False
+    },
+    {Generate::ERead, Generate::EProblems},
+    TestID -> "Read-GivenTheProgramOfEarlyWl-TheStoreOfInvWReadsWBeforeTheLoadOfTheScriptAndNothingIsWritten"
   ]
 ];
 

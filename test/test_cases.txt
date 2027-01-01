@@ -46,6 +46,12 @@ CarpetXGPU:failOldSurface:.hxx:fails
 CarpetXGPU:failBackendImport:.hxx:fails
 # The blocks backend, which extends CarpetXGPU: a field as one Field node, which is its stencils with "First" or "Second", its derivatives with "Stencil" and its dissipation, declared with DissipationOf, with "Dissipation"; a value loaded with "InAgain" and "Again", an equation that is set in parts with Stages and stored with Contribution nodes, summed over three stages in the temporary that declares SumOf, a store to the grid under `store`, and what the program keeps across its barrier, stated with KeptAcrossBarriers
 CarpetXGPUBlocks:testBlocks:.hxx
+# A kernel whose order of stages is still tried: the stages of testBlocks with Contribution[All] in place of each named part, no load of a value, so Generate places each, a temporary of the stage W that reads one of the stage invW, and KeptAcrossBarriers -> Automatic, which prints what the program keeps and compares nothing. Here the order is Theta, invW, W
+CarpetXGPUBlocks:testOrderA:.hxx
+# The same script with the order invW, Theta, W and no other difference: the stage table, the parts of dtTheta and the loads of the values follow the one list
+CarpetXGPUBlocks:testOrderB:.hxx
+# A failure after the right-hand sides are evaluated, before a load is placed: the same script with the order W, Theta, invW, so the stage W reads a temporary the stage invW stores after it, and the one message names both stages
+CarpetXGPUBlocks:failOrder:.hxx:fails
 # A failure where an equation is set in parts: it reads a tensor that is in no stage of its stage table, since the rule that was to replace the tensor is left out
 CarpetXGPUBlocks:failNoStage:.hxx:fails
 # A failure before a right-hand side is evaluated: the program of testBlocks without one part of the equation that is stored in parts
