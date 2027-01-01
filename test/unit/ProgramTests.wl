@@ -3408,7 +3408,7 @@ AppendTo[$AllTests,
 AppendTo[$AllTests,
   VerificationTest[
     (* KeyTake of the association is an association: the stages that are named, in the order they are asked for. *)
-    (* It leaves out a name the association lacks, so a script hands over Lookup of each name, as below *)
+    (* It leaves out a name the association lacks, so a script hands over OrderedStages, as below *)
     progTestExpandProgram["progTestKeep", {KeyTake[progTestStagesByName, {"third", "first"}]}],
     <|
       "Nodes" -> {"// of third", "// of first"},
@@ -3419,33 +3419,129 @@ AppendTo[$AllTests,
   ]
 ];
 
+(* The text of each message a call issues before it stops, as the kernel fills the template of the message *)
+SetAttributes[progTestMessageTextsOfTheCall, HoldAll];
+
+progTestMessageTextsOfTheCall[call_] :=
+  Cases[
+    EvaluationData[Catch[call, GeneratoFailure]]["MessagesExpressions"],
+    Hold[Message[name_, arguments___]] :> ToString[StringForm[name, arguments]]
+  ];
+
 AppendTo[$AllTests,
   VerificationTest[
-    (* each name of an order with its block, as a script hands them over: the one list it changes to try another *)
-    (* order. A name that is there twice is two blocks of one name, which Generate stops at *)
-    With[{order = {"third", "first", "third"}},
-      progTestExpandProgram["progTestKeep", {Thread[order -> Lookup[progTestStagesByName, order]]}]
+    (* the stages a script keeps by name, in the order it states: the one list it changes to try another order. *)
+    (* The answer is the association of the stages in that order, which a program takes as its rules *)
+    With[{ordered = OrderedStages[progTestStagesByName, {"third", "first", "second"}]},
+      {ordered, progTestExpandProgram["progTestKeep", {"// before the stages", ordered}]}
     ],
-    <|
-      "Nodes" -> {"// of third", "// of first", "// of third"},
-      "StageOf" -> {"third", "first", "third"},
-      "Stages" -> {"third", "first", "third"}
-    |>,
-    TestID -> "Stage-GivenTheNamesOfAnOrderEachWithItsBlock-TheStagesInThatOrderAndARepeatedNameTwice"
+    {
+      <|"third" -> {"// of third"}, "first" -> {"// of first"}, "second" -> {"// of second"}|>,
+      <|
+        "Nodes" -> {"// before the stages", "// of third", "// of first", "// of second"},
+        "StageOf" -> {None, "third", "first", "second"},
+        "Stages" -> {"third", "first", "second"}
+      |>
+    },
+    TestID -> "OrderedStages-GivenAnOrderThatNamesEveryStageOnce-TheStagesInThatOrder"
   ]
 ];
 
 AppendTo[$AllTests,
   VerificationTest[
-    (* a name of the order that no block has gets no list from Lookup, so its rule is no stage and is no node: *)
-    (* the run stops at a misspelt name, where KeyTake would leave the stage out *)
-    With[{order = {"first", "thrid"}},
-      progTestProblemsWithStagesExpanded["progTestParts", {Thread[order -> Lookup[progTestStagesByName, order]]}]
-    ],
+    (* no stage and an empty order is every stage once *)
+    OrderedStages[<||>, {}],
+    <||>,
+    TestID -> "OrderedStages-GivenNoStageAndAnEmptyOrder-NoStage"
+  ]
+];
+
+(* The kernel stops printing a message at its third in one evaluation, so a test below has two stops at most *)
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an order that is not every stage once stops the call, where KeyTake would return the stages without what *)
+    (* is wrong: a name that no stage has, and a stage that is left out *)
+    <|
+      "a name that no stage has" -> progTestMessageTextsOfTheCall[OrderedStages[progTestStagesByName, {"first", "second", "third", "fourth"}]],
+      "a stage that is left out" -> progTestMessageTextsOfTheCall[OrderedStages[progTestStagesByName, {"third", "first"}]]
+    |>,
+    <|
+      "a name that no stage has" -> {"An order names every stage once, and this one names \"fourth\", which no stage has."},
+      "a stage that is left out" -> {"An order names every stage once, and this one leaves out \"second\"."}
+    |>,
+    {OrderedStages::EOrder, OrderedStages::EOrder},
+    TestID -> "OrderedStages-GivenANameThatNoStageHasOrAStageLeftOut-StopsAndTheMessageNamesIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a name that is there twice stops too, and a misspelt name is a name that no stage has and a stage that *)
+    (* is left out, both in the one message *)
+    <|
+      "a name that is there twice" -> progTestMessageTextsOfTheCall[OrderedStages[progTestStagesByName, {"first", "second", "first", "third"}]],
+      "a misspelt name" -> progTestMessageTextsOfTheCall[OrderedStages[progTestStagesByName, {"first", "secnod", "third"}]]
+    |>,
+    <|
+      "a name that is there twice" -> {"An order names every stage once, and this one names \"first\" more than once."},
+      "a misspelt name" -> {"An order names every stage once, and this one names \"secnod\", which no stage has; leaves out \"second\"."}
+    |>,
+    {OrderedStages::EOrder, OrderedStages::EOrder},
+    TestID -> "OrderedStages-GivenANameTwiceOrAMisspeltName-StopsAndTheMessageNamesIt"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* every name that is wrong is in the one message: each kind once, the names that no stage has and those *)
+    (* that are repeated in the order of the list, those left out in that of the stages. The call returns nothing *)
     {
-      {"ENode", 2, "\"thrid\" -> Missing[\"KeyAbsent\", \"thrid\"]"}
+      Catch[OrderedStages[progTestStagesByName, {"thrid", "first", "first", "frist", "thrid"}], GeneratoFailure],
+      progTestMessageTextsOfTheCall[OrderedStages[progTestStagesByName, {"thrid", "first", "first", "frist", "thrid"}]]
     },
-    TestID -> "Stage-Check-GivenANameOfTheOrderThatNoBlockHas-ItsRuleIsNoNode"
+    {
+      $Failed,
+      {
+        "An order names every stage once, and this one names \"thrid\", \"frist\", which no stage has; leaves out \"second\", \"third\"; names \"thrid\", \"first\" more than once."
+      }
+    },
+    {OrderedStages::EOrder, OrderedStages::EOrder},
+    TestID -> "OrderedStages-GivenSeveralNamesThatAreWrong-TheOneMessageHasThemAll"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* a call of another shape stops: stages that are a list of rules, and a stage whose name is no string *)
+    <|
+      "stages that are a list of rules" -> Catch[OrderedStages[{"first" -> {"// of first"}}, {"first"}], GeneratoFailure],
+      "a stage whose name is no string" -> Catch[OrderedStages[<|progTestStageNameThatIsASymbol -> {"// a line"}|>, {"first"}], GeneratoFailure]
+    |>,
+    <|
+      "stages that are a list of rules" -> $Failed,
+      "a stage whose name is no string" -> $Failed
+    |>,
+    {OrderedStages::EArguments, OrderedStages::EArguments},
+    TestID -> "OrderedStages-GivenStagesThatAreNoAssociationOfNames-Stops"
+  ]
+];
+
+AppendTo[$AllTests,
+  VerificationTest[
+    (* an order that is no list of names stops the call, and the message says what a call takes and what it was *)
+    (* given: left inert, what is no stage would stand in the program *)
+    {
+      Catch[OrderedStages[progTestStagesByName, "first"], GeneratoFailure],
+      progTestMessageTextsOfTheCall[OrderedStages[progTestStagesByName, "first"]]
+    },
+    {
+      $Failed,
+      {
+        "OrderedStages takes the stages of a kernel, an association from the name of each stage, a string, to its nodes, and their order, a list of names: OrderedStages[stages, order]. It was given the arguments {<|\"first\" -> {\"// of first\"}, \"second\" -> {\"// of second\"}, \"third\" -> {\"// of third\"}|>, \"first\"}."
+      }
+    },
+    {OrderedStages::EArguments, OrderedStages::EArguments},
+    TestID -> "OrderedStages-GivenAnOrderThatIsNoListOfNames-StopsAndTheMessageSaysWhatACallTakes"
   ]
 ];
 
@@ -3724,15 +3820,6 @@ SetAttributes[progTestWithOnlyTheVariables, HoldRest];
 
 progTestWithOnlyTheVariables[KeyValuePattern["Heads" -> heads_List], body_] :=
   Block[{Generato`Variable`Private`$Variables = KeySelect[Generato`Variable`Private`$Variables, MemberQ[heads, #]&]}, body];
-
-(* The text of each message a call issues before it stops, as the kernel fills the template of the message *)
-SetAttributes[progTestMessageTextsOfTheCall, HoldAll];
-
-progTestMessageTextsOfTheCall[call_] :=
-  Cases[
-    EvaluationData[Catch[call, GeneratoFailure]]["MessagesExpressions"],
-    Hold[Message[name_, arguments___]] :> ToString[StringForm[name, arguments]]
-  ];
 
 AppendTo[$AllTests,
   VerificationTest[

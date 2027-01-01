@@ -1,8 +1,9 @@
 (* ::Package:: *)
 
 (* failOrderName.wl *)
-(* A run that must fail before a right-hand side is evaluated: the list order has a name that no stage has. It is *)
-(* testOrderA.wl with the stores of dtW in a stage of their own, "dtW", which order misspells as "dTW" *)
+(* A run that must fail where the program is built, before an equation is set in parts: the list order does not *)
+(* name every stage once. It is testOrderA.wl with the stores of dtW in a stage of their own, "dtW", which order *)
+(* misspells as "dTW" *)
 
 (* (c) Liwei Ji, 01/2027 *)
 
@@ -126,9 +127,10 @@ stages = <|
 (*
     The order of the stages: the one line a trial changes, and here its last
     name is misspelt. Nothing reads what the stage dtW stores, so a program
-    without the stage would generate: a file that never stores dtW. Lookup
-    gives "dTW" no nodes, so the rule is no stage, and Generate stops at it
-    and names it.
+    without the stage would generate: a file that never stores dtW, which
+    is also what an order without the name would give. OrderedStages holds
+    the order to the stages, and stops here: its one message has the name
+    that no stage has and the stage that is left out.
 *)
 order = {"Theta", "invW", "W", "dTW"};
 
@@ -136,9 +138,8 @@ program = {
   Load[dtEvolVarlist, "Out"],
   Load[EvolVarlist, "Pointer"],
   "",
-  (* each name of order with its block. Lookup gives a name that no block has no nodes, so that name is no *)
-  (* stage and Generate stops at it, where KeyTake would leave it out (failOrderName.wl) *)
-  Thread[order -> Lookup[stages, order]]
+  (* the stages in that order: OrderedStages stops unless order names every stage once (failOrderName.wl) *)
+  OrderedStages[stages, order]
 };
 
 (*
