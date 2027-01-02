@@ -65,7 +65,8 @@
     it, here or there.
 
     The two value loads bring the value into scope, so they are registered
-    with LoadsValue. Every other store is the one of CarpetXGPU or of the
+    with LoadsValue. Their roles tell Generate which one must come first.
+    Every other store is the one of CarpetXGPU or of the
     defaults in src/Backend.wl: "Begin" declares a sum with its first terms,
     which is a temporary, and "AddTo" adds to it.
 
@@ -131,8 +132,8 @@ With[
         "Second" -> <|"GridValue" -> Barrier[stencilsSecond]|>,
         "Stencil" -> <|"Temp" -> Requires["DerivativeOf", fromStencils]|>,
         "Dissipation" -> <|"Temp" -> Requires["DissipationOf", dissipation]|>,
-        "InAgain" -> <|"GridValue" -> LoadsValue[valueLoadAgain]|>,
-        "Again" -> <|"GridValue" -> LoadsValue[valueAgain]|>
+        "InAgain" -> <|"GridValue" -> LoadsValue[valueLoadAgain, "Mutable"]|>,
+        "Again" -> <|"GridValue" -> LoadsValue[valueAgain, "Reload"]|>
       |>,
       "Store" -> <|"Out" -> <|"Grid" -> storeIf|>|>,
       "Field" -> <|"Stencils" -> {"First", "Second"}, "Derivative" -> "Stencil", "Dissipation" -> "Dissipation"|>

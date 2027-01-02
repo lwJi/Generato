@@ -22,7 +22,8 @@
                       variable it is the time derivative of. It reads the
                       relation, so it is registered with Requires
       moreInOutLoad   any other variable of the node is read at its own index
-      declare         a temporary is declared, to be assigned later
+      declare         a temporary is declared, to be assigned later. It gives
+                      the temporary no value, so it is registered with Declares
 
     A store is rendered by the defaults in src/Backend.wl: the table states no
     "Store" key.
@@ -72,7 +73,7 @@ With[
         "In" -> <|"Grid" -> inLoad|>,
         "Out" -> <|"Grid" -> Requires["TimeDerivativeOf", outLoad]|>,
         "MoreInOut" -> <|"Grid" -> moreInOutLoad|>,
-        "Temp" -> <|"Temp" -> declare|>
+        "Temp" -> <|"Temp" -> Declares[declare]|>
       |>
     |>]
   ]

@@ -142,22 +142,28 @@ AppendTo[$AllTests,
 *)
 AppendTo[$AllTests,
   VerificationTest[
-    (* given a load marked with LoadsValue or Barrier, its row says what the load does, as the row of a formatter *)
+    (* given a load marked with LoadsValue, Barrier or Declares, its row says what the load does, as the row of a formatter *)
     (* marked with Requires says the relation: {kind, mode, storage, formatter, relation, what the load does} *)
     GeneratoInternals`Private`TableRows[<|
       "Extends" -> "internalsTestBase",
       "Load" -> <|
         "In" -> <|"GridValue" -> LoadsValue[internalsTestValueLoad], "Grid" -> internalsTestGridLoad|>,
+        "Start" -> <|"GridValue" -> LoadsValue[internalsTestStart, "Mutable"]|>,
+        "Refresh" -> <|"GridValue" -> LoadsValue[internalsTestRefresh, "Reload"]|>,
         "Second" -> <|"GridValue" -> Barrier[internalsTestStencils]|>,
-        "Derivs" -> <|"Temp" -> Requires["DerivativeOf", internalsTestDerivLoad]|>
+        "Derivs" -> <|"Temp" -> Requires["DerivativeOf", internalsTestDerivLoad]|>,
+        "Temp" -> <|"Temp" -> Declares[internalsTestDeclare]|>
       |>,
       "Store" -> <|"Out" -> <|All -> internalsTestStore|>|>
     |>],
     {
       {"Load", "In", "GridValue", "internalsTestValueLoad", "", "loads the value"},
       {"Load", "In", "Grid", "internalsTestGridLoad", "", ""},
+      {"Load", "Start", "GridValue", "internalsTestStart", "", "loads into a new mutable local"},
+      {"Load", "Refresh", "GridValue", "internalsTestRefresh", "", "reloads a mutable local"},
       {"Load", "Second", "GridValue", "internalsTestStencils", "", "ends with a barrier"},
       {"Load", "Derivs", "Temp", "internalsTestDerivLoad", "DerivativeOf", ""},
+      {"Load", "Temp", "Temp", "internalsTestDeclare", "", "declares, assigns nothing"},
       {"Store", "Out", "any", "internalsTestStore", "", ""}
     },
     TestID -> "Internals-GivenAMarkedLoad-ItsRowSaysWhatTheLoadDoes"

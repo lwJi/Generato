@@ -1,0 +1,74 @@
+/* testOrderB.hxx */
+/* Produced with Generato */
+
+const auto dtW = gf_dtW;
+const auto dtTheta = gf_dtTheta;
+const auto p_W = gf_W;
+const auto p_Theta = gf_Theta;
+const auto p_alpha = gf_alpha;
+
+const auto W = p_W[ijk];
+const auto
+invW
+=
+1/W
+;
+
+const auto Theta = p_Theta[ijk];
+const auto alpha = p_alpha[ijk];
+auto
+sumTheta
+=
+alpha*(invW - Theta)*Theta
+;
+
+
+const auto st_Theta = stencils.first(p_Theta + ijk);
+const auto dTheta1 = st_Theta.d1;
+const auto dTheta2 = st_Theta.d2;
+const auto dTheta3 = st_Theta.d3;
+const auto dissTheta = st_Theta.diss;
+sumTheta
++=
+dissTheta + (Power(dTheta1,2) + Power(dTheta2,2) + Power(dTheta3,2))*alpha
+;
+
+
+const auto st_W = stencils.second(p_W + ijk);
+const auto dW1 = st_W.d1;
+const auto dW2 = st_W.d2;
+const auto dW3 = st_W.d3;
+const auto ddW11 = st_W.dd11;
+const auto ddW12 = st_W.dd12;
+const auto ddW13 = st_W.dd13;
+const auto ddW22 = st_W.dd22;
+const auto ddW23 = st_W.dd23;
+const auto ddW33 = st_W.dd33;
+const auto dissW = st_W.diss;
+const auto
+lapW
+=
+ddW11 + ddW22 + ddW33
+;
+
+const auto
+lapWinvW
+=
+invW*lapW
+;
+
+if (store)
+dtW[ijk]
+=
+dissW + Power(dW1,2) + Power(dW2,2) + Power(dW3,2) + lapWinvW - alpha*Theta*W
+;
+
+if (store)
+dtTheta[ijk]
+=
+sumTheta + lapW*alpha*W
+;
+
+
+
+/* testOrderB.hxx */

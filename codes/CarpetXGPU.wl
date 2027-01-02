@@ -19,7 +19,8 @@
                   has the order, and the record of the component its
                   directions and the component it differentiates. It reads
                   the relation, so it is registered with Requires
-      declare     a temporary is declared, to be assigned later
+      declare     a temporary is declared, to be assigned later. It gives
+                  the temporary no value, so it is registered with Declares
 
     A component of a value storage is a local that holds its value at the
     point, so its pointer has a name of its own, p_<name>, and it has two
@@ -98,7 +99,7 @@ With[
       "Out" -> <|"Grid" -> gridLoad, "Tile" -> tileLoad|>,
       "Pointer" -> <|"GridValue" -> gridPointer, "TileValue" -> tilePointer|>,
       "Derivs" -> <|"Temp" -> Requires["DerivativeOf", derivLoad]|>,
-      "Temp" -> <|"Temp" -> declare|>
+      "Temp" -> <|"Temp" -> Declares[declare]|>
     |>,
     "Store" -> <|"Temp" -> <|All -> DeclareAssign|>|>
   |>]

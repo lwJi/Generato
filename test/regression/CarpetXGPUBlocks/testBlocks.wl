@@ -3,7 +3,8 @@
 (* testBlocks.wl *)
 (* Integration test for CarpetXGPUBlocks: the body of a kernel that reads the derivatives of a field from its stencils *)
 (* It is SpacetimeX Z4cowGPU/wolfram/Z4cowGPU_set_rhs_blocks.wl in small: two fields, one barrier, a value that is *)
-(* loaded again and a time derivative whose equation is stored in three parts, one per stage *)
+(* loaded again and a time derivative whose equation is stored in three parts, one per stage, each stage a block of the program. *)
+(* The order of the stages is one list, and the stage table the equation is split with is read from the blocks *)
 
 (* (c) Liwei Ji, 12/2026 *)
 
@@ -77,17 +78,82 @@ SetEQN[lapW[], euclid[k, l] ddW[-k, -l]];
 SetEQN[dtW[], dissW[] + euclid[k, l] dW[-k] dW[-l] - alpha[] W[] Theta[]];
 
 (*
-    The stages of the kernel, in its order, and what a statement can first
-    read at each: the values at the point and the derivatives the stage
-    takes, and what is stored in it. The metric is a number at every stage.
-    The second derivatives of W are in no stage: they are contracted where
-    the stencils of W are taken, and are not kept.
+    The body finds ijk, store and stencils where it is pasted
+    (codes/CarpetXGPUBlocks.wl). A field is one Field node, of its one
+    component: Generate finds its derivatives and its dissipation from
+    their declarations and puts the loads there. The stencils are taken
+    once, with "First", or with "Second" where a second derivative of the
+    field is bound, as ddW is, and the derivatives and the dissipation are
+    read from them. Right after the stencils stand the loads the node is
+    handed: those of the values the statements up to the next field read.
+
+    "Second" ends with a barrier. alpha and Theta are loaded before the
+    barrier of W and read after it, so they are kept across it. W is not:
+    it is loaded again after the barrier, with "Again", so its first load,
+    with "InAgain", declares a local that is not const. The load of Theta
+    is in no node: Generate puts it before the first statement that reads
+    Theta, and puts no second load of W or alpha.
+
+    A stage of the kernel is a block of nodes, kept here under its name.
+    The stages are a list of rules, which keeps two stages of one name
+    for OrderedStages to stop at. An association would keep one, and is
+    not taken.
+    A Contribution node in it stores one part of dtTheta, and names no
+    stage and no mode: the stage is the block's, so a block that is
+    renamed or moved changes no node in it. dtTheta is summed in sumTheta,
+    which declares SumOf of it: the first part declares the sum, the next
+    adds to it, and the last writes its terms and the sum to the grid.
 *)
-readable = <|
-  "Theta" -> {euclid, W, alpha, Theta, dTheta, dissTheta},
-  "invW" -> {invW},
-  "W" -> {dW, dissW, lapW}
-|>;
+stages = {
+  "Theta" -> {
+    Field[Theta[], {Load[W[], "InAgain"], Load[alpha[], "In"]}],
+    Contribution[dtTheta],
+    ""
+  },
+
+  (* It takes no derivative *)
+  "invW" -> {
+    Store[invW[], "Temp"],
+    Contribution[dtTheta],
+    ""
+  },
+
+  "W" -> {
+    Field[W[], {Load[W[], "Again"]}],
+    Store[lapW[], "Temp"],
+    Store[dtW[], "Out"],
+    Contribution[dtTheta]
+  }
+};
+
+(* The order of the stages, stated once: the program has the blocks in it, and the stage table follows the program *)
+order = {"Theta", "invW", "W"};
+
+program = {
+  Load[dtEvolVarlist, "Out"],
+  Load[EvolVarlist, "Pointer"],
+  "",
+  (* the stages in that order: OrderedStages stops unless order names every stage once (failOrderName.wl) *)
+  OrderedStages[stages, order]
+};
+
+(*
+    What a statement can first read at each stage: the values at the point
+    and the derivatives the stage takes, and what is stored in it.
+    StageTable reads it from the blocks, so it is written nowhere:
+
+      "Theta" -> {Theta, W, alpha, dTheta, dissTheta}
+      "invW"  -> {invW}
+      "W"     -> {dW, dissW, lapW}
+
+    Theta is loaded by no node, so it is there from the first stage on.
+    The second derivatives of W are dropped: they are contracted where the
+    stencils of W are taken, and are not kept. The metric is a number at
+    every stage, and no node brings it into scope, so the script adds it.
+*)
+readable = StageTable["CarpetXGPUBlocks", program, Dropped -> {ddW}];
+
+AppendTo[readable[First[order]], euclid];
 
 (*
     dtTheta is stored in parts. A term is added at the first stage that has
@@ -111,28 +177,10 @@ SetEQN[{Stages -> readable}, dtTheta[],
 ];
 
 (*
-    The body finds ijk, store and stencils where it is pasted
-    (codes/CarpetXGPUBlocks.wl). A field is one Field node, of its one
-    component: Generate finds its derivatives and its dissipation from
-    their declarations and puts the loads there. The stencils are taken
-    once, with "First", or with "Second" where a second derivative of the
-    field is bound, as ddW is, and the derivatives and the dissipation are
-    read from them. Right after the stencils stand the loads the node is
-    handed: those of the values the statements up to the next field read.
-
-    "Second" ends with a barrier. alpha and Theta are loaded before the
-    barrier of W and read after it, so they are kept across it. W is not:
-    it is loaded again after the barrier, with "Again", so its first load,
-    with "InAgain", declares a local that is not const. The load of Theta
-    is in no node: Generate puts it before the first statement that reads
-    Theta, and puts no second load of W or alpha.
-
-    A Contribution node stores one part of dtTheta, and names its stage and
-    no mode. dtTheta is summed in sumTheta, which declares SumOf of it: the
-    first part declares the sum, the next adds to it, and the last writes
-    its terms and the sum to the grid. Generate stops unless each part is
-    stored once, in the order of the stages (failPartLeftOut.wl,
-    failPartRepeated.wl, failPartMoved.wl).
+    Generate stops unless each part is stored once, in the order of the
+    stages (failPartLeftOut.wl, failPartRepeated.wl, failPartMoved.wl,
+    whose programs have no block, name the stage on each Contribution and
+    write their stage table by hand).
 
     What is kept across a barrier is in a register where the stencils are
     taken, and no build without a device can tell a kernel that keeps one
@@ -140,24 +188,4 @@ SetEQN[{Stages -> readable}, dtTheta[],
     program, and Generate stops at a program that keeps anything else
     (failReloadAdded.wl, failReloadRemoved.wl).
 *)
-Generate["CarpetXGPUBlocks", "testBlocks.hxx", {
-  Load[dtEvolVarlist, "Out"],
-  Load[EvolVarlist, "Pointer"],
-  "",
-
-  (* The stage Theta *)
-  Field[Theta[], {Load[W[], "InAgain"], Load[alpha[], "In"]}],
-  Contribution[dtTheta, "Theta"],
-  "",
-
-  (* The stage invW, which takes no derivative *)
-  Store[invW[], "Temp"],
-  Contribution[dtTheta, "invW"],
-  "",
-
-  (* The stage W *)
-  Field[W[], {Load[W[], "Again"]}],
-  Store[lapW[], "Temp"],
-  Store[dtW[], "Out"],
-  Contribution[dtTheta, "W"]
-}, KeptAcrossBarriers -> <|W -> {alpha, Theta}|>];
+Generate["CarpetXGPUBlocks", "testBlocks.hxx", program, KeptAcrossBarriers -> <|W -> {alpha, Theta}|>];
